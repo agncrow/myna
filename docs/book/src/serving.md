@@ -8,7 +8,9 @@ row, plus whatever files the model reads (its weights).
 **Serving.** `POST /serve/:model/:ref/invocations` takes a version
 number, an alias or `@alias` as `:ref`. The body may be any of MLflow's
 input forms: `dataframe_split`, `dataframe_records`, `instances` or
-`inputs`. The answer is `{"predictions": […]}`.
+`inputs`. The answer is `{"predictions": […]}`. Once the workspace has
+users the call carries a [token](workspace.md#tokens), as a call to
+MLflow's API does.
 
 The model runs by the crow on the PATH, interpreted, in a scratch copy
 of its folder (`.serving/<id>`) and under a time limit. So a slow or

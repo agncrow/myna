@@ -8,13 +8,17 @@
 use web, ui
 use myna.workspace
 use myna.workbench
+use myna.access
+use myna.projects
 use myna.tracking
 use myna.registry
 use myna.serving
 use myna.experiments
 
 --- the list
-models_tab = 'models'
+--- the list shown, as its tab names it (`Models`, `Prompts`; an
+--- address's `?models_tab=prompts` of before is read in any case)
+models_tab = 'Models'
 name_filter = ''
 creating = false
 new_model_name = ''
@@ -52,7 +56,7 @@ derive listed
     want = lower[trim[name_filter]]
     for m in all_models
         prompt = m.name in prompt_names
-        if prompt eq (models_tab eq 'prompts') and (want eq '' or want in lower[m.name])
+        if prompt eq (lower[models_tab] eq 'prompts') and (want eq '' or want in lower[m.name])
             out = push[out, m]
     return out
 
@@ -160,7 +164,9 @@ derive variables
 --- ------------------------------------------------------------ doing
 
 fn show_list_tab[name]
-    models_tab = name
+    models_tab = 'Models'
+    if lower[name] eq 'prompts'
+        models_tab = 'Prompts'
 
 fn ask_model[]
     new_model_name = ''
@@ -171,6 +177,9 @@ fn close_creating[]
     creating = false
 
 fn create_model_now[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     m = registry.create_model[new_model_name, new_model_note]
     if not m.ok
         notice['The model was not registered: `m.reason`']
@@ -193,6 +202,9 @@ fn edit_about[]
     editing_about = true
 
 fn save_about[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     d = registry.describe_model[model_name, about_text]
     editing_about = false
     asked = asked + 1
@@ -203,18 +215,27 @@ fn cancel_about[]
     editing_about = false
 
 fn delete_shown_model[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     d = registry.delete_model[model_name]
     asked = asked + 1
     if not d.ok
         notice['The model was not deleted: `d.reason`']
 
 fn move_to[stage]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     t = registry.transition[model_name, version, stage, false]
     asked = asked + 1
     if not t.ok
         notice['The version was not moved: `t.reason`']
 
 fn add_alias[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     a = registry.set_alias[model_name, alias_text, version]
     asked = asked + 1
     if not a.ok
@@ -223,12 +244,18 @@ fn add_alias[]
     alias_text = ''
 
 fn drop_alias[name]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     d = registry.delete_alias[model_name, name]
     asked = asked + 1
     if not d.ok
         notice['The alias was not removed: `d.reason`']
 
 fn delete_opened[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     d = registry.delete_version[model_name, version]
     asked = asked + 1
     if not d.ok
@@ -278,10 +305,6 @@ fn _plain_text[t]
 fn _when[ms]
     return experiments.when_ms[ms]
 
-view _list_tab[name, label]
-    if models_tab eq name
-        return button[label, click = show_list_tab[name], class = 'boardtab on']
-    return button[label, click = show_list_tab[name], class = 'boardtab']
 
 view _model_line[m, newest_version, words]
     latest = '—'
@@ -298,13 +321,13 @@ view _list_body[]
     lines = for i in range[len[listed]]
         _model_line[listed[i], newest[i], alias_words[i]]
     empty_words = 'No registered models yet. A run\'s model is registered from a notebook with registry.register, or by MLflow\'s client with mlflow.register_model.'
-    if models_tab eq 'prompts'
+    if lower[models_tab] eq 'prompts'
         empty_words = 'No prompts yet. A prompt is registered with registry.register_prompt, or by MLflow\'s client with mlflow.genai.register_prompt.'
     shown = p[empty_words, color = 'muted', size = 's']
     if len[listed] gt 0
         shown = table[thead[tr[th['Name'], th['Latest'], th['Aliases'], th['Updated'], th['Description']]], tbody[lines]]
     return stack[
-        row[_list_tab['models', 'Models'], _list_tab['prompts', 'Prompts'], gap = 'none', wrap = true, class = 'boardtabs'],
+        tabs[['Models', 'Prompts'], models_tab],
         row[field['Filter by name', name_filter, type = 'text'], gap = 's', align = 'end'],
         shown,
         gap = 'm']
@@ -512,3 +535,34 @@ test models_list_and_a_model_page[]
     change[m, 'model_name', 'nobody']
     assert['No such model' in html[m]]
     gone = rm[workspace.code[]]
+
+--- a reader with a viewer's grant on the open project registers no model,
+--- and an editor's grant lets them
+test a_viewer_registers_no_model[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    lab = projects.test_project['lab']
+    assert[lab.ok]
+    assert[projects.open_folder[lab].ok]
+    tracking.ready[]
+    assert[access.grant['bo', 'Proj', 'viewer'].ok]
+    a = app[render, wide = true]
+    change[a, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    click[a, ask_model]
+    change[a, 'new_model_name', 'pricer']
+    click[a, create_model_now]
+    assert[registry.model_named['pricer'].id eq '', 'a viewer registers no model']
+    assert[access.grant['bo', 'Proj', 'editor'].ok]
+    b = app[render, wide = true]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    click[b, ask_model]
+    change[b, 'new_model_name', 'pricer']
+    click[b, create_model_now]
+    assert[registry.model_named['pricer'].id ne '', 'an editor registers one']
+    done = projects.close_project[]
+    gone = rm[workspace.base[]]

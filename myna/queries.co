@@ -1,9 +1,10 @@
---- A query over a table of the workspace, as the Query page asks it: one
+--- A query over a table of the open project (or one shared with it, named
+--- `project:table`: myna/workspace.co's `at`), as the Query page asks it: one
 --- of Magpie's reading verbs with its options, every field text as the
 --- page's fields hold it (a map of text, keyed by the field). `answer`
 --- runs it, `code` writes it as the Crow a notebook cell runs, and `named`
---- says it in a line. The saved queries are a log of the workspace
---- (workspace.put_query); the page, and later the dashboards and Ask,
+--- says it in a line. The saved queries are files of the project
+--- (workspace.put_query: queries/<name>.json); the page and the dashboards
 --- read them through here.
 ---
 --- The verbs: `latest` (the newest row of each key, the columns named or
@@ -147,7 +148,7 @@ fn _list_code[xs]
     return '[`joined`]'
 
 --- the query as the Crow a notebook cell runs: the table by its name,
---- since a notebook runs in the workspace's folder
+--- since a notebook's cells run in the project's data folder
 fn code[q]
     verb = field_of[q, 'verb']
     t = quoted[field_of[q, 'table']]

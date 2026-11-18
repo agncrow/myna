@@ -1,0 +1,9 @@
+workflow:
+  id: close-sidebar
+  kind: task
+  label: The sidebar closes and opens again
+  from: dashboards
+  steps:
+    - press: sidebar-close
+    - press: sidebar-close
+    - shows: dashboard-list

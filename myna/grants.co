@@ -1,9 +1,13 @@
---- Access: who may do what in a project (myna/access.co). An admin, or
+--- Access: who may do what in each project of the workspace, and what
+--- each project shares (myna/access.co, myna/workspace.co). An admin, or
 --- the project's owner, grants a user a role on it — viewer (read),
 --- editor (read and write), owner (read, write and grant) — and takes a
---- grant away. The project is picked among the ones the workspace knows
---- (the Projects page), the open one first; `project` is in the URL.
-use web, ui, frame
+--- grant away; and shares one of the project's tables with another
+--- project, or with every project of the workspace, whose readers then
+--- read it under `project:table`. The project is picked among the ones
+--- the workspace holds (the Projects page), by its name, the open one
+--- first; `project` is in the URL.
+use web, ui, frame, magpie
 use myna.workspace
 use myna.workbench
 use myna.projects
@@ -13,33 +17,43 @@ project = ''
 changed = 0
 grant_user = ''
 grant_role = 'viewer'
+share_tbl = ''
+share_with = 'every project'
 
---- the projects the workspace knows, their folders, the open one first
-derive folders
+--- the workspace's projects by name, the open one first
+derive known
     seen = changed
     tick = now[]
     found = []
-    here = projects.current[]
+    here = projects.current_name[]
     if here ne ''
         found = push[found, here]
     for p in projects.projects[]
-        if p.folder not in found
-            found = push[found, p.folder]
+        if p.name not in found
+            found = push[found, p.name]
     return found
 
 --- the project the page is on: the one picked, else the open one, else
---- the first known
+--- the first the workspace holds
 derive picked
-    if project ne '' and project in folders
+    if project ne '' and project in known
         return project
-    if len[folders] eq 0
+    if len[known] eq 0
         return ''
-    return folders[0]
+    return known[0]
 
-derive picked_name
+--- the picked project's folder: the open project's, or where the
+--- registry says it is
+derive picked_folder
+    seen = changed
     if picked eq ''
         return ''
-    return projects.project_of[picked].name
+    if picked eq projects.current_name[]
+        return projects.current[]
+    p = projects.project_named[picked]
+    if not p.ok
+        return ''
+    return p.folder
 
 derive listing
     seen = changed
@@ -56,23 +70,63 @@ derive user_names
             found = push[found, u.user]
     return found
 
---- whether the reader may grant on the picked project: an admin, or its
---- owner
+--- whether the reader may grant on the picked project, and share its
+--- tables: an admin, or its owner
 derive may_here
     if access.reader_id eq ''
         return false
     return access.allowed[access.reader_role, access.role_in[access.reader_id, picked], picked, 'grant']
 
+--- the tables the picked project may share: its own, in its data folder
+derive own_tables
+    seen = changed
+    tick = now[]
+    if picked_folder eq ''
+        return []
+    p = projects.project_of[picked_folder]
+    return workspace.tables_in['`p.folder`/`p.data`']
+
+--- whom the picked project may share with: each other project, then all
+derive share_targets
+    seen = changed
+    found = []
+    for n in known
+        if n ne picked
+            found = push[found, n]
+    return push[found, 'every project']
+
+--- the tables the picked project shares, and the ones shared with it
+derive shared_out
+    seen = changed
+    tick = now[]
+    found = []
+    for s in workspace.table_shares[]
+        if s.source eq picked
+            found = push[found, s]
+    return found
+
+derive shared_in
+    seen = changed
+    tick = now[]
+    found = []
+    for s in workspace.table_shares[]
+        if s.source ne picked and (s.target eq '*' or s.target eq picked)
+            found = push[found, s]
+    return found
+
 fn give[]
     if not may_here
         notice['Only an admin, or the project\'s owner, grants on it']
         return
-    r = access.grant[grant_user, picked, grant_role]
+    whom = grant_user
+    if whom eq '' and len[user_names] gt 0
+        whom = user_names[0]
+    r = access.grant[whom, picked, grant_role]
     if not r.ok
         notice[r.reason]
         return
     changed = changed + 1
-    notice['`grant_user` is `grant_role` of `picked_name`']
+    notice['`whom` is `grant_role` of `picked`']
 
 fn take[user]
     if not may_here
@@ -83,7 +137,40 @@ fn take[user]
         notice[r.reason]
         return
     changed = changed + 1
-    notice['`user` has no grant on `picked_name` now']
+    notice['`user` has no grant on `picked` now']
+
+fn share_it[]
+    if not may_here
+        notice['Only an admin, or the project\'s owner, shares its tables']
+        return
+    tbl = share_tbl
+    if tbl eq '' and len[own_tables] gt 0
+        tbl = own_tables[0]
+    whom = share_with
+    if whom eq 'every project' or whom eq ''
+        whom = '*'
+    r = workspace.put_share[picked, tbl, whom, access.reader_id, true]
+    if not r.ok
+        notice[r.reason]
+        return
+    changed = changed + 1
+    notice['`tbl` of `picked` is shared: its readers find it as `picked`:`tbl`']
+
+--- a share taken back: the key is the table, a bar, and whom it is
+--- shared with
+fn stop_share[key]
+    if not may_here
+        notice['Only an admin, or the project\'s owner, takes a share back']
+        return
+    cut = split[key, '|']
+    if len[cut] ne 2
+        return
+    r = workspace.put_share[picked, cut[0], cut[1], access.reader_id, false]
+    if not r.ok
+        notice[r.reason]
+        return
+    changed = changed + 1
+    notice['`cut[0]` of `picked` is shared no more']
 
 view _grant_row[g]
     return row[
@@ -111,26 +198,88 @@ view _form[]
             gap = 's', align = 'end', wrap = true],
         submit = give]
 
+fn _with_words[target]
+    if target eq '*'
+        return 'with every project'
+    return 'with `target`'
+
+view _share_row[s]
+    key = '`s.tbl`|`s.target`'
+    return row[
+        row[p[s.tbl, weight = 'bold', font = 'mono'], p[_with_words[s.target], color = 'muted', size = 's'], gap = 's', align = 'center'],
+        button['Remove', click = stop_share[key], confirm = 'Stop sharing this table?'],
+        justify = 'between', align = 'center', gap = 'm']
+
+view _shared_out[]
+    if len[shared_out] eq 0
+        return p['This project shares no table', color = 'muted', size = 's']
+    rows = for s in shared_out
+        _share_row[s]
+    return stack[rows, gap = 's']
+
+view _share_form[]
+    if not may_here
+        return stack[]
+    if len[own_tables] eq 0
+        return p['This project holds no table to share yet', color = 'muted', size = 's']
+    return form[
+        row[
+            select[own_tables, share_tbl],
+            p['with', color = 'muted', size = 's'],
+            select[share_targets, share_with],
+            button['Share', class = 'primary'],
+            gap = 's', align = 'end', wrap = true],
+        submit = share_it]
+
+view _in_row[s]
+    return row[p['`s.source`:`s.tbl`', font = 'mono', size = 's'], p['a table of `s.source`', color = 'muted', size = 's'], gap = 's', align = 'center']
+
+view _shared_in[]
+    if len[shared_in] eq 0
+        return stack[]
+    rows = for s in shared_in
+        _in_row[s]
+    return stack[p['Shared with this project', color = 'muted', size = 'xs', weight = 'bold'], stack[rows, gap = 'xs'], gap = 's']
+
 view _project[]
-    if len[folders] eq 0
-        return p['No project is known yet: open one on the Projects page', color = 'muted', size = 's']
+    if len[known] eq 0
+        return p['The workspace holds no project yet: open one on the Projects page', color = 'muted', size = 's']
     return stack[
-        row[p['Project', color = 'muted', size = 'xs', weight = 'bold'], select[folders, project], gap = 's', align = 'center', wrap = true],
-        h2[picked_name],
-        p[picked, color = 'muted', size = 'xs', font = 'mono'],
+        row[p['Project', color = 'muted', size = 'xs', weight = 'bold'], select[known, project], gap = 's', align = 'center', wrap = true],
+        h2[picked],
+        p[picked_folder, color = 'muted', size = 'xs', font = 'mono'],
         gap = 's']
+
+view _people[]
+    if len[known] eq 0
+        return stack[]
+    return stack[h2['People'], _grants[], _form[], gap = 'm', pad = 'm', surface = 'card', border = true]
+
+view _tables[]
+    if len[known] eq 0
+        return stack[]
+    return stack[
+        h2['Shared tables'],
+        p['A table shared is read by the other project\'s readers under project:table — in its Catalog, on its Query page, on its dashboards — and written by nobody there.', color = 'muted', size = 's'],
+        _shared_out[],
+        _share_form[],
+        _shared_in[],
+        gap = 'm', pad = 'm', surface = 'card', border = true]
 
 view _body[]
     return stack[
-        row[h1['Access'], p['who may read, write and grant in each project; an admin needs no grant', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
-        stack[_project[], _grants[], _form[], gap = 'm', pad = 'm', surface = 'card', border = true],
+        row[h1['Access'], p['who may read, write and grant in each project of the workspace, and the tables each shares; an admin needs no grant', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
+        stack[_project[], gap = 'm', pad = 'm', surface = 'card', border = true],
+        _people[],
+        _tables[],
         gap = 'm']
 
 view render[]
     return workbench.screen['Access', 'Access', workbench.new_notebook[], _body[]]
 
 --- an admin grants a member a role on a project and takes it away; the
---- member, no owner, grants nothing; the project's owner grants
+--- member, no owner, grants nothing; the project's owner grants. A grant
+--- is kept under the project's name
 test grants_are_given_and_taken[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[workspace.base[]]
@@ -144,12 +293,13 @@ test grants_are_given_and_taken[]
     assert[r.ok]
     a = app[render, wide = true]
     change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
-    assert[a.picked eq folder]
+    assert[a.picked eq 'Proj']
+    assert[a.picked_folder eq folder]
     assert['Nobody has a grant' in html[a]]
     change[a, 'grant_user', 'bo']
     change[a, 'grant_role', 'owner']
     click[a, give]
-    assert[access.role_in['bo', folder] eq 'owner']
+    assert[access.role_in['bo', 'Proj'] eq 'owner']
     assert['bo' in html[a]]
     b = app[render, wide = true]
     change[b, 'reader', map[id = 'cy', name = 'Cy', role = 'member']]
@@ -157,14 +307,51 @@ test grants_are_given_and_taken[]
     change[b, 'grant_user', 'cy']
     change[b, 'grant_role', 'editor']
     click[b, give]
-    assert[access.role_in['cy', folder] eq '', 'a member with no grant grants nothing']
+    assert[access.role_in['cy', 'Proj'] eq '', 'a member with no grant grants nothing']
     c = app[render, wide = true]
     change[c, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
     assert[c.may_here, 'the owner grants']
     change[c, 'grant_user', 'cy']
     change[c, 'grant_role', 'editor']
     click[c, give]
-    assert[access.role_in['cy', folder] eq 'editor']
+    assert[access.role_in['cy', 'Proj'] eq 'editor']
     click[a, take['cy']]
-    assert[access.role_in['cy', folder] eq '']
+    assert[access.role_in['cy', 'Proj'] eq '']
+    gone = rm[workspace.base[]]
+
+--- an admin shares a table of a project with every project of the
+--- workspace and takes the share back; a member who is no owner of the
+--- project shares nothing and takes nothing back
+test tables_are_shared_and_taken_back[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    folder = projects.test_project['sharing']
+    assert[folder.ok]
+    r = projects._register[projects.project_of[folder], true]
+    assert[r.ok]
+    w = magpie.batch['`folder`/data/orders', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+    assert[w.ok]
+    a = app[render, wide = true]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    assert[a.own_tables eq ['orders']]
+    assert['This project shares no table' in html[a]]
+    b = app[render, wide = true]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    click[b, share_it]
+    assert[len[workspace.table_shares[]] eq 0, 'a member who is no owner shares nothing']
+    click[a, share_it]
+    kept = workspace.table_shares[]
+    assert[len[kept] eq 1]
+    assert[kept[0].source eq 'Proj']
+    assert[kept[0].tbl eq 'orders']
+    assert[kept[0].target eq '*']
+    assert[kept[0].who eq 'ann']
+    assert['with every project' in html[a]]
+    click[b, stop_share['orders|*']]
+    assert[len[workspace.table_shares[]] eq 1, 'a member who is no owner takes no share back']
+    click[a, stop_share['orders|*']]
+    assert[len[workspace.table_shares[]] eq 0]
     gone = rm[workspace.base[]]

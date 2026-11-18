@@ -10,6 +10,7 @@
 - [Dashboards](dashboards.md)
 - [Jobs and the Scheduler](jobs.md)
 - [The Workspace and Settings](workspace.md)
+- [The Room (retired): a page in a headset now](room.md)
 
 # Part II — Experiments and Models
 

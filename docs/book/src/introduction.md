@@ -10,8 +10,11 @@ does with data in one place:
 - experiments and models, as MLflow keeps them;
 - the jobs that run all of it on a schedule.
 
-Every piece of its state is a Magpie log in one folder, the workspace.
-The notebooks' tables sit beside Myna's own records. There is no second
+Its work is organised in workspaces of projects. A project's code —
+its notebooks, saved queries, dashboards and schedules — is files in the
+project's folder, and everything it produces is a Magpie log in its data
+folder, the notebooks' tables beside Myna's own records. A workspace
+holds the projects, the users and their grants. There is no second
 database, no Python and no JavaScript framework: the pages are Crow
 views, served by Crow, in both of its modes.
 
@@ -20,14 +23,16 @@ views, served by Crow, in both of its modes.
 | Part | Written in | Kept in |
 |---|---|---|
 | The pages | Crow views (`use ui`) | nothing: they are derived from the logs |
-| Notebooks and their runs | Crow, run by the crow on the PATH | `_notebooks`, `_runs` |
-| Queries and dashboards | Magpie's reading verbs | `_queries`, `_dashboards`, `_tiles` |
+| Notebooks and their runs | Crow, run by the crow on the PATH | `notebooks/*.co` in the project; the runs in `_runs` |
+| Queries and dashboards | Magpie's reading verbs | `queries/*.json` and `myna.json` in the project; each tile's answer in `_answers` |
 | Experiments and models | Crow, answering MLflow's own client | `_ml_*` logs and `.mlartifacts/` |
-| The scheduler | a Crow program of its own | `_schedules`, `_runs` |
+| The scheduler | a Crow program of its own | the schedules in `myna.json`; the runs in `_runs` |
+| The workspace | Crow | `_projects`, `_users`, `_grants`, `_shares` in the workspace's folder |
 
 ## Reading this book
 
-Part I walks through the workbench, one page at a time. Part II is
+Part I walks through the workbench, one page at a time, and ends with
+the workspace: its projects, its users and what the projects share. Part II is
 experiments and models: what MLflow's parts are, how Myna holds them,
 and how a notebook, the pages and MLflow's own client reach them. Part
 III is the reference: tests, the code, and what is not built.

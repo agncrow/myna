@@ -4,10 +4,19 @@
 --- name, its data folder (the folder of its Magpie logs), the programs
 --- it compiles and its dashboards — each a program Run runs with its
 --- parameters, and tiles of queries over the tables the program writes.
---- Opening a project points Myna at its folder (`.project` beside the
---- registry) and registers it in `_projects`; its notebooks, queries and
---- dashboards are then the project's files, and Myna's own logs
---- (`_runs`, `_answers`, …) live in its data folder.
+--- Opening a project on a workspace's own server points that server at
+--- its folder (`.project` in the server's own folder) and registers it in
+--- the workspace (`_projects`); its notebooks, queries and dashboards are
+--- then the project's files, and Myna's own logs (`_runs`, `_answers`, …)
+--- live in its data folder.
+---
+--- A workspace holds several projects (docs/platform.md, Workspaces),
+--- each known in it by its name: the registry says where a project's
+--- folder is, and `_servers` where its own server answers when it has an
+--- app. An app serves its own project for as long as it runs — it opens
+--- no other — and belongs to the workspace of its own folder until it
+--- joins another (`join_workspace`), whose users, grants, projects and
+--- shares it reads from then on.
 ---
 --- A program is compiled when `bin/<name>` is there and its stamp holds
 --- the fingerprint of the project's sources as they are now (computed as
@@ -38,17 +47,20 @@ struct Compiling [running, code, log]
 --- ---- the registry and the open project ----
 
 fn _registry[]
-    return '`workspace.base[]`/_projects'
+    return '`workspace.ws_dir[]`/_projects'
 
 fn _pointer[name]
     return '`workspace.base[]`/`name`'
 
---- the folder of the open project, '' where none is open
+--- the folder of the open project, '' where none is open: an app's own
+--- project, else the one the workspace's own server has open
 fn current[]
-    t = read[_pointer['.project']]
-    if not t.ok
-        return ''
-    return trim[t]
+    return workspace.project[]
+
+--- the open project's name in its workspace, '' where none is open:
+--- what grants and shares are kept under
+fn current_name[]
+    return workspace.current_name[]
 
 --- text quoted for the shell
 fn sq[text]
@@ -86,20 +98,19 @@ fn inside[path]
 fn project_of[folder]
     f = _bare[folder]
     m = workspace.manifest_of[f]
-    name = m.name
-    if name eq ''
-        name = _base_name[f]
-    return Project[name, f, m.data, m.about]
+    return Project[workspace.name_in[f], f, m.data, m.about]
 
---- every project the registry holds, newest opened first
-fn projects[]
+--- every project a workspace's registry holds (the workspace's folder
+--- given), newest opened first
+fn _projects_in[ws]
     found = []
-    h = magpie.head[_registry[]]
+    dir = '`ws`/_projects'
+    h = magpie.head[dir]
     if not h.ok
         return found
     if h lt 0
         return found
-    f = magpie.latest[_registry[]]
+    f = magpie.latest[dir]
     if not f.ok
         return found
     kept = sort[f, 'at', desc = true]
@@ -110,15 +121,54 @@ fn projects[]
             found = push[found, Project[workspace.text_of[kept.name[i]], workspace.text_of[kept.folder[i]], workspace.text_of[kept.workspace[i]], workspace.text_of[kept.about[i]]]]
     return found
 
-fn _register[p, live]
-    if not exists[workspace.base[]]
-        made = mkdir[workspace.base[]]
+--- every project of the workspace, newest opened first
+fn projects[]
+    return _projects_in[workspace.ws_dir[]]
+
+--- the workspace's project of a name, or why there is none
+fn project_named[name]
+    for p in projects[]
+        if p.name eq name
+            return p
+    return error['The workspace has no project named `name`', 'myna']
+
+--- whether the workspace's registry holds a name for a folder: a
+--- project's grants and shares are its own only then
+fn holds[name, folder]
+    f = _bare[folder]
+    for p in projects[]
+        if p.name eq name
+            return p.folder eq f
+    return false
+
+fn _write_row[ws, p, live]
     --- (the registry's `workspace` column is the data folder: the first
     --- registries named it so)
-    return magpie.batch[_registry[], frame.new[folder = [p.folder], name = [p.name], workspace = [p.data], about = [p.about], at = [str[now[]]], live = ['`live`']], by = ['folder']]
+    return magpie.batch['`ws`/_projects', frame.new[folder = [p.folder], name = [p.name], workspace = [p.data], about = [p.about], at = [str[now[]]], live = ['`live`']], by = ['folder']]
 
---- a project opened: Myna pointed at its folder and the project
---- registered; answers the project, or why it was not opened
+--- a project written to a workspace's registry (taken off it with `live`
+--- false). A project is known in its workspace by its name, which its
+--- grants and shares are kept under: a name another folder holds is
+--- refused while that folder is still a project, and taken over where it
+--- is not (a project moved keeps its name, and so its grants and shares)
+fn _register_in[ws, p, live]
+    if not exists[ws]
+        made = mkdir[ws]
+    if live
+        for q in _projects_in[ws]
+            if q.name eq p.name and q.folder ne p.folder
+                if exists['`q.folder`/crowfile']
+                    return error['The workspace has a project named `p.name` already, at `q.folder`: give one of them another name in its myna.json', 'myna']
+                moved = _write_row[ws, q, false]
+    return _write_row[ws, p, live]
+
+fn _register[p, live]
+    return _register_in[workspace.ws_dir[], p, live]
+
+--- a project opened: registered in the workspace, and — on a workspace's
+--- own server — the server pointed at its folder; answers the project, or
+--- why it was not opened. An app's server holds its own project and opens
+--- no other
 fn open_folder[folder]
     f = _bare[folder]
     if not starts[f, '/']
@@ -128,31 +178,164 @@ fn open_folder[folder]
         return error['There is no folder `f`', 'myna']
     if not exists['`f`/crowfile']
         return error['`f` has no crowfile: a project is a Crow project (New project makes one)', 'myna']
+    mine = workspace.own_project[]
+    if mine ne '' and mine ne f
+        return error['This server is its own project\'s: `f` is opened on the workspace\'s own server, or by starting its app', 'myna']
     p = project_of[f]
     data_dir = sq['`f`/`p.data`']
     books = sq['`f`/notebooks']
     asks = sq['`f`/queries']
     made = shell['mkdir -p `data_dir` `books` `asks`']
-    if not exists[workspace.base[]]
-        made_base = mkdir[workspace.base[]]
-    w1 = write[_pointer['.project'], f]
-    if not w1.ok
-        return error['Myna could not note the project: `w1.reason`', 'myna']
     r = _register[p, true]
+    if not r.ok
+        return r
+    if mine eq ''
+        --- (Myna among the project's packages, for its notebooks' cells)
+        packaged = workspace.project_packages[f]
+        if not exists[workspace.base[]]
+            made_base = mkdir[workspace.base[]]
+        w1 = write[_pointer['.project'], f]
+        if not w1.ok
+            return error['Myna could not note the project: `w1.reason`', 'myna']
     return p
 
---- the open project closed: Myna works in its scratch project again
+--- the open project closed on a workspace's own server, which works in
+--- its scratch project again (an app's project is its own: nothing
+--- closes it)
 fn close_project[]
     a = rm[_pointer['.project']]
     b = rm[_pointer['.home']]
     return 1
 
---- a project taken off the registry (its folder is left as it is)
+--- a project taken off the workspace's registry (its folder is left as
+--- it is; an app's own project stays while the app serves it)
 fn forget[folder]
     p = project_of[folder]
+    if workspace.own_project[] eq _bare[folder]
+        return error['This server is that project\'s own: it leaves a workspace (Leave), it is not taken off its own', 'myna']
     if current[] eq _bare[folder]
         c = close_project[]
     return _register[p, false]
+
+--- ---- where a project's own server answers ----
+
+fn _servers_log[]
+    return '`workspace.ws_dir[]`/_servers'
+
+fn _server_key[folder]
+    if folder eq ''
+        return '*'
+    return _bare[folder]
+
+--- a server's address noted in the workspace as it starts: the project
+--- whose app it is (its folder; '' for the workspace's own server) and
+--- the port it answers on, on this machine
+fn note_server[folder, port]
+    d = workspace.ws_dir[]
+    if not exists[d]
+        made = mkdir[d]
+    return magpie.batch[_servers_log[], frame.new[folder = [_server_key[folder]], url = ['http://localhost:`port`'], at = [str[now[]]]], by = ['folder']]
+
+--- every address noted, by the project's folder (`*`: the workspace's
+--- own server)
+fn server_urls[]
+    found = map[]
+    if workspace._empty[_servers_log[]]
+        return found
+    f = magpie.latest[_servers_log[]]
+    if not f.ok
+        return found
+    for i in range[len[f]]
+        found = set[found, workspace.text_of[f.folder[i]], workspace.text_of[f.url[i]]]
+    return found
+
+--- where a project's own server answered when it last started ('' where
+--- it has none noted); '' asks for the workspace's own server
+fn server_of[folder]
+    urls = server_urls[]
+    key = _server_key[folder]
+    if key in urls
+        return urls[key]
+    return ''
+
+--- whether a project has an app of its own: a main.co at its top that
+--- uses Myna as a package
+fn is_app_folder[folder]
+    t = read['`_bare[folder]`/main.co']
+    if not t.ok
+        return false
+    return 'use myna' in t
+
+--- ---- an app and its workspace ----
+
+--- an app's own project registered in its workspace as it starts
+fn register_member[folder]
+    p = project_of[folder]
+    r = _register[p, true]
+    if not r.ok
+        return r
+    return p
+
+--- whether a folder is a workspace's: it holds a workspace's records
+fn is_workspace[path]
+    return exists['`path`/workspace.json'] or exists['`path`/_projects'] or exists['`path`/_users'] or exists['`path`/scratch']
+
+fn _own_port[]
+    t = read['`workspace.base[]`/.port']
+    if not t.ok
+        return ''
+    return trim[t]
+
+--- this app's project joined to a workspace, named by its folder's whole
+--- path: the workspace's registry takes the project and the pointer is
+--- written, so this program reads the workspace's users, grants,
+--- projects and shares from then on (its own records stay in its folder,
+--- unread). Answers the project, or why it did not join
+fn join_workspace[path]
+    w = _bare[path]
+    if not starts[w, '/']
+        return error['Name the workspace\'s folder by its whole path, from /', 'myna']
+    mine = workspace.own_project[]
+    if mine eq ''
+        return error['A workspace\'s own server joins none: an app\'s project joins a workspace', 'myna']
+    if env['MYNA_WORKSPACE', ''] ne ''
+        return error['This app\'s workspace is the one MYNA_WORKSPACE names: start it without that to join another', 'myna']
+    if not is_workspace[w]
+        return error['`w` is no workspace\'s folder: name the myna_data folder of the workspace\'s own server', 'myna']
+    p = project_of[mine]
+    r = _register_in[w, p, true]
+    if not r.ok
+        return r
+    if not exists[workspace.base[]]
+        made = mkdir[workspace.base[]]
+    wrote = write['`workspace.base[]`/.workspace', '`w`\n']
+    if not wrote.ok
+        return error['The workspace was not noted: `wrote.reason`', 'myna']
+    port = _own_port[]
+    if port ne ''
+        noted = note_server[mine, port]
+    return p
+
+--- this app's project taken out of the workspace it joined: the
+--- workspace's registry lets it go, and the project is a workspace of its
+--- own again. Answers the project, or why it did not leave
+fn leave_workspace[]
+    mine = workspace.own_project[]
+    if mine eq ''
+        return error['A workspace\'s own server is no member of one', 'myna']
+    if env['MYNA_WORKSPACE', ''] ne ''
+        return error['This app\'s workspace is the one MYNA_WORKSPACE names: start it without that to leave', 'myna']
+    w = workspace.ws_dir[]
+    if w eq workspace.base[]
+        return error['This project joined no workspace', 'myna']
+    p = project_of[mine]
+    let_go = _register_in[w, p, false]
+    removed = rm['`workspace.base[]`/.workspace']
+    back = _register[p, true]
+    port = _own_port[]
+    if port ne ''
+        noted = note_server[mine, port]
+    return p
 
 --- a new project made in a folder (made where it is not there yet): a
 --- crowfile using magpie, a manifest with one dashboard, that dashboard's
@@ -385,7 +568,10 @@ fn run_program[folder, program, given, limit]
     if fresh_binary[f, program]
         mode = 'compiled'
         cmd = sq['bin/`binary_name[program]`']
-    r = shell['cd `sq[f]` && `_timed[limit]` `cmd` `quoted_args[given]` 2>&1']
+    --- (told where the server's own folder is, as a notebook's cells are:
+    --- a program that imports Myna finds the project the server has open)
+    told = 'MYNA_DATA=`sq[workspace.base_path[]]`'
+    r = shell['cd `sq[f]` && `told` `_timed[limit]` `cmd` `quoted_args[given]` 2>&1']
     if not r.ok
         return Ran[mode, 1, 0, 'the program could not be started']
     said = _output_of[r.stdout]
@@ -581,3 +767,85 @@ test a_project_is_opened_run_and_closed[]
     assert[workspace.home[] eq '`workspace.base[]`/scratch/data']
     assert[workspace.scratch[]]
     gone = rm[workspace.code[]]
+
+--- a workspace holds several projects, each known by its name: a second
+--- folder under a name another holds is refused; a table one shares is
+--- read by the project it is shared with, as `project:table`, and by no
+--- other; an app's server holds its own project and opens no other; an
+--- app joins a workspace, whose records it then reads, and leaves it
+test projects_belong_to_a_workspace[]
+    if workspace.base[] ne 'myna_data'
+        c = close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    one = test_project['one']
+    two = test_project['two']
+    dup = test_project['dup']
+    assert[one.ok]
+    assert[two.ok]
+    assert[dup.ok]
+    w = write['`one`/myna.json', hello_manifest['One']]
+    w = write['`two`/myna.json', hello_manifest['Two']]
+    w = write['`dup`/myna.json', hello_manifest['One']]
+    assert[open_folder[one].ok]
+    assert[open_folder[two].ok]
+    assert[len[projects[]] eq 2]
+    assert[current[] eq two]
+    assert[current_name[] eq 'Two']
+    assert[project_named['One'].folder eq one]
+    assert[not project_named['Nope'].ok]
+    assert[not open_folder[dup].ok, 'a name another project holds is refused']
+    assert[current[] eq two, 'the project open stays open']
+    --- where each one's own server answers
+    assert[server_of[one] eq '']
+    assert[note_server[one, 3900].ok]
+    assert[note_server['', 3800].ok]
+    assert[server_of[one] eq 'http://localhost:3900']
+    assert[server_of[''] eq 'http://localhost:3800']
+    assert[not is_app_folder[one]]
+    wm = write['`one`/main.co', 'use web, ui\nuse myna\n']
+    assert[is_app_folder[one]]
+    --- One shares a table with Two
+    r = run_program[one, 'dashboards/hello.co', ['who=crow', 'times=2'], 120]
+    assert[r.status eq 0, r.output]
+    assert[workspace.put_share['One', 'greetings', 'Two', 'you', true].ok]
+    assert[workspace.shared_tables[] eq ['One:greetings']]
+    f = queries.answer[map[verb = 'latest', table = 'One:greetings', columns = 'greeting', k = '10']]
+    assert[f.ok]
+    assert[len[f] eq 2]
+    assert[workspace.table_count['One:greetings'] eq 2]
+    assert[sort[workspace.tables_in['`one`/data']] eq ['greetings', 'hello_summary']]
+    assert[open_folder[one].ok]
+    assert[workspace.shared_tables[] eq [], 'a project is shared no table of its own']
+    assert[not queries.answer[map[verb = 'latest', table = 'Two:greetings', k = '10']].ok]
+    assert[open_folder[two].ok]
+    assert[workspace.put_share['One', 'greetings', 'Two', 'you', false].ok]
+    assert[workspace.shared_tables[] eq []]
+    assert[not queries.answer[map[verb = 'latest', table = 'One:greetings', k = '10']].ok, 'a share taken back is read no more']
+    --- an app: its project is its own, and it joins a workspace
+    done = close_project[]
+    wa = write['`workspace.base[]`/.app', one]
+    assert[current[] eq one]
+    assert[not open_folder[two].ok, 'an app opens no other project']
+    assert[open_folder[one].ok]
+    assert[not forget[one].ok, 'an app is not taken off its own workspace']
+    hub = '`slice[one, 0, len[one] - 4]`/hub'
+    made = mkdir[hub]
+    assert[not join_workspace['relative/hub'].ok]
+    assert[not join_workspace[hub].ok, 'a folder with no records is no workspace']
+    wj = write['`hub`/workspace.json', '{"name": "Hub"}\n']
+    j = join_workspace[hub]
+    assert[j.ok]
+    assert[workspace.ws_dir[] eq hub]
+    assert[workspace.ws_name[] eq 'Hub']
+    inside_hub = projects[]
+    assert[len[inside_hub] eq 1]
+    assert[inside_hub[0].name eq 'One']
+    l = leave_workspace[]
+    assert[l.ok]
+    assert[workspace.ws_dir[] eq workspace.base[]]
+    assert[len[_projects_in[hub]] eq 0]
+    assert[not leave_workspace[].ok]
+    gone2 = rm['`workspace.base[]`/.app']
+    gone = rm[workspace.base[]]

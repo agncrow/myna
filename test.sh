@@ -11,7 +11,7 @@ set -euo pipefail
 crow="${1:-crow}"
 cd "$(dirname "$0")"
 export MYNA_DATA=test_data
-parts="myna/tally.co myna/workspace.co myna/engine.co myna/queries.co myna/query.co myna/tiles.co myna/projects.co myna/access.co myna/dashboards.co myna/project.co myna/users.co myna/grants.co myna/code.co myna/catalog.co myna/jobs.co myna/settings.co myna/tracking.co myna/search.co myna/registry.co myna/traces.co myna/mlapi.co myna/charts.co myna/experiments.co myna/runs.co myna/serving.co myna/models.co myna/drawn.co"
+parts="myna/tally.co myna/workspace.co myna/engine.co myna/queries.co myna/query.co myna/tiles.co myna/projects.co myna/access.co myna/tokens.co myna/dashboards.co myna/project.co myna/users.co myna/grants.co myna/code.co myna/catalog.co myna/jobs.co myna/settings.co myna/tracking.co myna/search.co myna/registry.co myna/traces.co myna/mlapi.co myna/charts.co myna/experiments.co myna/runs.co myna/serving.co myna/models.co myna/drawn.co"
 for part in $parts; do
     echo "== $part"
     "$crow" test "$part"
@@ -22,15 +22,18 @@ for part in myna/query.co myna/dashboards.co myna/project.co myna/users.co myna/
 done
 rm -rf test_data
 # what Lory draws for Myna (drawn/): the workbench (main.co) and the Code
-# page's editor (editor.co, edit.co), their own tests, run where Lory is
-# installed beside them (crow install in drawn/)
-if [ -e drawn/crow_modules/lory ]; then
+# page's editor (editor.co, edit.co), their own tests, run where Lory, Kite
+# and Lory's window are installed beside them (`cd drawn && crow install`).
+# (The room, drawn/room.co, that pictured a page for a headset is retired:
+# a page is drawn from its own view at /_drawn<path> by Lory's drawn page,
+# held by Lory's tests/drawn. Its source is left unhooked.)
+if [ -e drawn/crow_modules/lory ] && [ -e drawn/crow_modules/kite ] && [ -e drawn/crow_modules/window ]; then
     for part in main.co editor.co edit.co; do
         echo "== drawn/$part"
         (cd drawn && "$crow" test "$part")
     done
 else
-    echo "== drawn/ skipped: Lory is not installed (crow install in drawn/)"
+    echo "== drawn/ skipped: Lory, Kite and Lory's window are not all installed in drawn/crow_modules/ (cd drawn && crow install)"
 fi
 # a model trained, tracked, registered, evaluated and served, every number
 # held to the same model trained in Python (needs scikit-learn: the venv

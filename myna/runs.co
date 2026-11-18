@@ -8,13 +8,17 @@
 use web, ui
 use myna.workspace
 use myna.workbench
+use myna.access
 use myna.tracking
 use myna.charts
 use myna.experiments
 
 --- the run shown: the page's address names it (`/runs/<id>`)
 run_id = ''
-run_tab = 'overview'
+--- the tab shown, as the tabs name it (`Overview`, `Metrics`,
+--- `Artifacts`; an address's `?run_tab=metrics` of before is read in any
+--- case)
+run_tab = 'Overview'
 folder = ''
 opened_file = ''
 axis = 'step'
@@ -266,7 +270,11 @@ fn _metric_of[key, ms]
 --- ------------------------------------------------------------ doing
 
 fn show_run_tab[name]
-    run_tab = name
+    run_tab = 'Overview'
+    if lower[name] eq 'metrics'
+        run_tab = 'Metrics'
+    if lower[name] eq 'artifacts'
+        run_tab = 'Artifacts'
 
 fn open_folder[path]
     folder = path
@@ -283,6 +291,9 @@ fn edit_note[]
     editing_note = true
 
 fn save_note[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     d = tracking.describe_run[run_id, note_text]
     editing_note = false
     asked = asked + 1
@@ -417,15 +428,10 @@ view _artifacts_tab[]
         stack[_preview[], gap = 'xs', pad = 's', fill = 'true', surface = 'card', border = true],
         gap = 'm', align = 'start', below = 'tablet', becomes = 'stack']
 
-view _run_tab_link[name, label]
-    if run_tab eq name
-        return button[label, click = show_run_tab[name], class = 'boardtab on']
-    return button[label, click = show_run_tab[name], class = 'boardtab']
-
 view _run_tab_body[]
-    if run_tab eq 'metrics'
+    if lower[run_tab] eq 'metrics'
         return _metrics_tab[]
-    if run_tab eq 'artifacts'
+    if lower[run_tab] eq 'artifacts'
         return _artifacts_tab[]
     return _overview[]
 
@@ -454,7 +460,7 @@ view _run_body[]
             _fact_cell['Lifecycle', r.stage],
             stack[p['Files', size = 'xs', color = 'muted'], p[_in_workspace[r.artifacts], size = 'xs', font = 'mono', title = r.artifacts], gap = 'none'],
             columns = 4, gap = 's', pad = 's', surface = 'card', border = true, class = 'runfacts'],
-        row[_run_tab_link['overview', 'Overview'], _run_tab_link['metrics', 'Metrics'], _run_tab_link['artifacts', 'Artifacts'], gap = 'none', wrap = true, class = 'boardtabs'],
+        tabs[['Overview', 'Metrics', 'Artifacts'], run_tab],
         _run_tab_body[],
         gap = 'm']
 

@@ -13,6 +13,7 @@ use myna.tracking
 use myna.registry
 use myna.search
 use myna.traces
+use myna.tokens
 
 --- ------------------------------------------------------------ reading
 
@@ -29,14 +30,17 @@ fn args_of[body, query_json]
         return q
     return json['{}']
 
-fn _s[a, key]
-    v = a[key]
+--- (the arguments are named `given` where they are indexed: `a[…]` is
+--- the page's link element wherever ui is among a file's imports, and
+--- myna/tokens.co brings myna/access.co's)
+fn _s[given, key]
+    v = given[key]
     if not v.ok
         return ''
     return '`v`'
 
-fn _has[a, key]
-    v = a[key]
+fn _has[given, key]
+    v = given[key]
     return v.ok
 
 fn _int[a, key]
@@ -72,10 +76,10 @@ fn _truth[a, key]
     return t eq 'true' or t eq '1'
 
 --- a list in the arguments, or none
-fn _items[a, key]
-    v = a[key]
+fn _items[given, key]
+    v = given[key]
     found = for x in range[0]
-        a
+        given
     if not v.ok
         return found
     --- a guard narrows only where it leaves, and only a `while` goes on
@@ -90,9 +94,9 @@ fn _items[a, key]
     return found
 
 --- a field that is a list of text, or one text
-fn _texts[a, key]
+fn _texts[given, key]
     found = []
-    v = a[key]
+    v = given[key]
     if not v.ok
         return found
     t = '`v`'
@@ -123,9 +127,9 @@ fn _pairs_in[a, key]
     return found
 
 --- a map of text in the arguments as pairs: trace tags and metadata
-fn _map_pairs[a, key]
+fn _map_pairs[given, key]
     found = []
-    v = a[key]
+    v = given[key]
     if not v.ok
         return found
     for k in keys[v]
@@ -914,12 +918,16 @@ fn api_version_stage[a]
 
 --- ----------------------------------------------------------- traces
 
+--- a field of the arguments, as it was sent
+fn _sent[given, key]
+    return given[key]
+
 fn api_trace_start[a]
     tracking.ready[]
-    tr = a['trace']
-    if not tr.ok
+    whole = _sent[a, 'trace']
+    if not whole.ok
         return error['a trace is sent as {"trace": {"trace_info": …}}', 'invalid']
-    info = tr.trace_info
+    info = whole.trace_info
     if not info.ok
         return error['a trace is sent as {"trace": {"trace_info": …}}', 'invalid']
     place = info.trace_location
@@ -1086,12 +1094,22 @@ fn error_json[sort_of, reason]
 --- each route's handler: the request's arguments to its endpoint, the
 --- answer as JSON, a failure as MLflow's error body with its status
 
+--- a caller refused (myna/tokens.co): MLflow's error body, 401 where no
+--- token says who calls, 403 where its user may not. Every handler but
+--- the version's asks first — to read, or to write — and a workspace
+--- with no users refuses nobody
+fn refused[no]
+    return respond[tokens.status_of[no], '{"error_code": `_q[tokens.code_of[no]]`, "message": `_q[tokens.reason_of[no]]`}']
+
 --- the MLflow version Myna answers as: its client asks before it uses
 --- the newer endpoints
 fn h_version[req]
     return text['3.18.0']
 
 fn h_experiment_create[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_create[a]
     if not v.ok
@@ -1099,6 +1117,9 @@ fn h_experiment_create[req]
     return json[json[v]]
 
 fn h_experiment_get[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_get[a]
     if not v.ok
@@ -1106,6 +1127,9 @@ fn h_experiment_get[req]
     return json[json[v]]
 
 fn h_experiment_by_name[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_by_name[a]
     if not v.ok
@@ -1113,6 +1137,9 @@ fn h_experiment_by_name[req]
     return json[json[v]]
 
 fn h_experiment_search[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_search[a]
     if not v.ok
@@ -1120,6 +1147,9 @@ fn h_experiment_search[req]
     return json[json[v]]
 
 fn h_experiment_update[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_update[a]
     if not v.ok
@@ -1127,6 +1157,9 @@ fn h_experiment_update[req]
     return json[json[v]]
 
 fn h_experiment_delete[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_delete[a]
     if not v.ok
@@ -1134,6 +1167,9 @@ fn h_experiment_delete[req]
     return json[json[v]]
 
 fn h_experiment_restore[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_restore[a]
     if not v.ok
@@ -1141,6 +1177,9 @@ fn h_experiment_restore[req]
     return json[json[v]]
 
 fn h_experiment_tag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_tag[a]
     if not v.ok
@@ -1148,6 +1187,9 @@ fn h_experiment_tag[req]
     return json[json[v]]
 
 fn h_experiment_untag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_experiment_untag[a]
     if not v.ok
@@ -1155,6 +1197,9 @@ fn h_experiment_untag[req]
     return json[json[v]]
 
 fn h_run_create[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_run_create[a]
     if not v.ok
@@ -1162,6 +1207,9 @@ fn h_run_create[req]
     return json[json[v]]
 
 fn h_run_get[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_run_get[a]
     if not v.ok
@@ -1169,6 +1217,9 @@ fn h_run_get[req]
     return json[json[v]]
 
 fn h_run_update[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_run_update[a]
     if not v.ok
@@ -1176,6 +1227,9 @@ fn h_run_update[req]
     return json[json[v]]
 
 fn h_run_delete[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_run_delete[a]
     if not v.ok
@@ -1183,6 +1237,9 @@ fn h_run_delete[req]
     return json[json[v]]
 
 fn h_run_restore[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_run_restore[a]
     if not v.ok
@@ -1190,6 +1247,9 @@ fn h_run_restore[req]
     return json[json[v]]
 
 fn h_log_metric[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_log_metric[a]
     if not v.ok
@@ -1197,6 +1257,9 @@ fn h_log_metric[req]
     return json[json[v]]
 
 fn h_log_param[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_log_param[a]
     if not v.ok
@@ -1204,6 +1267,9 @@ fn h_log_param[req]
     return json[json[v]]
 
 fn h_set_tag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_set_tag[a]
     if not v.ok
@@ -1211,6 +1277,9 @@ fn h_set_tag[req]
     return json[json[v]]
 
 fn h_delete_tag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_delete_tag[a]
     if not v.ok
@@ -1218,6 +1287,9 @@ fn h_delete_tag[req]
     return json[json[v]]
 
 fn h_log_batch[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_log_batch[a]
     if not v.ok
@@ -1225,6 +1297,9 @@ fn h_log_batch[req]
     return json[json[v]]
 
 fn h_log_inputs[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_log_inputs[a]
     if not v.ok
@@ -1232,6 +1307,9 @@ fn h_log_inputs[req]
     return json[json[v]]
 
 fn h_log_outputs[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_log_outputs[a]
     if not v.ok
@@ -1239,6 +1317,9 @@ fn h_log_outputs[req]
     return json[json[v]]
 
 fn h_run_search[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_run_search[a]
     if not v.ok
@@ -1246,6 +1327,9 @@ fn h_run_search[req]
     return json[json[v]]
 
 fn h_metric_history[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_metric_history[a]
     if not v.ok
@@ -1253,6 +1337,9 @@ fn h_metric_history[req]
     return json[json[v]]
 
 fn h_artifacts_list[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_artifacts_list[a]
     if not v.ok
@@ -1260,6 +1347,9 @@ fn h_artifacts_list[req]
     return json[json[v]]
 
 fn h_logged_create[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_logged_create[a]
     if not v.ok
@@ -1267,6 +1357,9 @@ fn h_logged_create[req]
     return json[json[v]]
 
 fn h_logged_search[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_logged_search[a]
     if not v.ok
@@ -1274,6 +1367,9 @@ fn h_logged_search[req]
     return json[json[v]]
 
 fn h_logged_get[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_logged_get[req.params.id]
     if not v.ok
@@ -1281,6 +1377,9 @@ fn h_logged_get[req]
     return json[json[v]]
 
 fn h_logged_finalize[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_logged_finalize[req.params.id, a]
     if not v.ok
@@ -1288,6 +1387,9 @@ fn h_logged_finalize[req]
     return json[json[v]]
 
 fn h_logged_delete[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_logged_delete[req.params.id]
     if not v.ok
@@ -1295,6 +1397,9 @@ fn h_logged_delete[req]
     return json[json[v]]
 
 fn h_logged_tags[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_logged_tags[req.params.id, a]
     if not v.ok
@@ -1302,6 +1407,9 @@ fn h_logged_tags[req]
     return json[json[v]]
 
 fn h_logged_untag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_logged_untag[req.params.id, req.params.key]
     if not v.ok
@@ -1309,6 +1417,9 @@ fn h_logged_untag[req]
     return json[json[v]]
 
 fn h_model_create[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_model_create[a]
     if not v.ok
@@ -1316,6 +1427,9 @@ fn h_model_create[req]
     return json[json[v]]
 
 fn h_model_get[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_model_get[a]
     if not v.ok
@@ -1323,6 +1437,9 @@ fn h_model_get[req]
     return json[json[v]]
 
 fn h_model_rename[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_model_rename[a]
     if not v.ok
@@ -1330,6 +1447,9 @@ fn h_model_rename[req]
     return json[json[v]]
 
 fn h_model_update[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_model_update[a]
     if not v.ok
@@ -1337,6 +1457,9 @@ fn h_model_update[req]
     return json[json[v]]
 
 fn h_model_delete[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_model_delete[a]
     if not v.ok
@@ -1344,6 +1467,9 @@ fn h_model_delete[req]
     return json[json[v]]
 
 fn h_model_search[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_model_search[a]
     if not v.ok
@@ -1351,6 +1477,9 @@ fn h_model_search[req]
     return json[json[v]]
 
 fn h_model_tag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_model_tag[a]
     if not v.ok
@@ -1358,6 +1487,9 @@ fn h_model_tag[req]
     return json[json[v]]
 
 fn h_model_untag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_model_untag[a]
     if not v.ok
@@ -1365,6 +1497,9 @@ fn h_model_untag[req]
     return json[json[v]]
 
 fn h_alias_set[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_alias_set[a]
     if not v.ok
@@ -1372,6 +1507,9 @@ fn h_alias_set[req]
     return json[json[v]]
 
 fn h_alias_get[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_alias_get[a]
     if not v.ok
@@ -1379,6 +1517,9 @@ fn h_alias_get[req]
     return json[json[v]]
 
 fn h_alias_delete[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_alias_delete[a]
     if not v.ok
@@ -1386,6 +1527,9 @@ fn h_alias_delete[req]
     return json[json[v]]
 
 fn h_latest_versions[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_latest_versions[a]
     if not v.ok
@@ -1393,6 +1537,9 @@ fn h_latest_versions[req]
     return json[json[v]]
 
 fn h_version_create[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_create[a]
     if not v.ok
@@ -1400,6 +1547,9 @@ fn h_version_create[req]
     return json[json[v]]
 
 fn h_version_get[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_get[a]
     if not v.ok
@@ -1407,6 +1557,9 @@ fn h_version_get[req]
     return json[json[v]]
 
 fn h_version_update[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_update[a]
     if not v.ok
@@ -1414,6 +1567,9 @@ fn h_version_update[req]
     return json[json[v]]
 
 fn h_version_delete[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_delete[a]
     if not v.ok
@@ -1421,6 +1577,9 @@ fn h_version_delete[req]
     return json[json[v]]
 
 fn h_version_search[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_search[a]
     if not v.ok
@@ -1428,6 +1587,9 @@ fn h_version_search[req]
     return json[json[v]]
 
 fn h_version_uri[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_uri[a]
     if not v.ok
@@ -1435,6 +1597,9 @@ fn h_version_uri[req]
     return json[json[v]]
 
 fn h_version_tag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_tag[a]
     if not v.ok
@@ -1442,6 +1607,9 @@ fn h_version_tag[req]
     return json[json[v]]
 
 fn h_version_untag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_untag[a]
     if not v.ok
@@ -1449,6 +1617,9 @@ fn h_version_untag[req]
     return json[json[v]]
 
 fn h_version_stage[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_version_stage[a]
     if not v.ok
@@ -1456,6 +1627,9 @@ fn h_version_stage[req]
     return json[json[v]]
 
 fn h_trace_start[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_trace_start[a]
     if not v.ok
@@ -1463,6 +1637,9 @@ fn h_trace_start[req]
     return json[json[v]]
 
 fn h_trace_search[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_trace_search[a]
     if not v.ok
@@ -1470,6 +1647,9 @@ fn h_trace_search[req]
     return json[json[v]]
 
 fn h_trace_delete[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_trace_delete[a]
     if not v.ok
@@ -1477,6 +1657,9 @@ fn h_trace_delete[req]
     return json[json[v]]
 
 fn h_trace_batch[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_trace_batch[_texts[a, 'trace_ids']]
     if not v.ok
@@ -1484,6 +1667,9 @@ fn h_trace_batch[req]
     return json[json[v]]
 
 fn h_trace_get[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_trace_get[_s[a, 'trace_id']]
     if not v.ok
@@ -1491,6 +1677,9 @@ fn h_trace_get[req]
     return json[json[v]]
 
 fn h_trace_tag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_trace_tag[req.params.id, a]
     if not v.ok
@@ -1498,6 +1687,9 @@ fn h_trace_tag[req]
     return json[json[v]]
 
 fn h_trace_untag[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_trace_untag[req.params.id, _s[a, 'key']]
     if not v.ok
@@ -1505,6 +1697,9 @@ fn h_trace_untag[req]
     return json[json[v]]
 
 fn h_assessment_create[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_assessment_create[req.params.id, a]
     if not v.ok
@@ -1512,6 +1707,9 @@ fn h_assessment_create[req]
     return json[json[v]]
 
 fn h_assessment_get[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_assessment_get[req.params.id, req.params.aid]
     if not v.ok
@@ -1519,6 +1717,9 @@ fn h_assessment_get[req]
     return json[json[v]]
 
 fn h_assessment_delete[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_assessment_delete[req.params.id, req.params.aid]
     if not v.ok
@@ -1594,8 +1795,8 @@ test the_api_answers_as_mlflow_does[]
     dv = api_version_delete[json['{"name": "price", "version": "1"}']]
     gone_alias = api_alias_get[json['{"name": "price", "alias": "champion"}']]
     assert[gone_alias.kind eq 'missing']
-    tr = json[api_trace_start[json['{"trace": {"trace_info": {"trace_id": "tr-abc", "trace_location": {"type": "MLFLOW_EXPERIMENT", "mlflow_experiment": {"experiment_id": "`exp`"}}, "request_time": "2026-11-06T22:34:56.762Z", "execution_duration": "1.5s", "state": "OK", "trace_metadata": {"mlflow.user": "ada"}, "tags": {"mlflow.traceName": "add"}, "request_preview": "{}", "response_preview": "5"}}}']]]
-    ti = tr['trace'].trace_info
+    made = json[api_trace_start[json['{"trace": {"trace_info": {"trace_id": "tr-abc", "trace_location": {"type": "MLFLOW_EXPERIMENT", "mlflow_experiment": {"experiment_id": "`exp`"}}, "request_time": "2026-11-06T22:34:56.762Z", "execution_duration": "1.5s", "state": "OK", "trace_metadata": {"mlflow.user": "ada"}, "tags": {"mlflow.traceName": "add"}, "request_preview": "{}", "response_preview": "5"}}}']]]
+    ti = made['trace'].trace_info
     assert['`ti.execution_duration`' eq '1.500s']
     assert['`ti.request_time`' eq '2026-11-06T22:34:56.762Z']
     held_at = ti.tags['mlflow.artifactLocation']

@@ -4,8 +4,8 @@ Myna keeps the record of machine-learning work the way MLflow does: the
 experiments, the runs inside them, what each run was given and what it
 scored, the files it made, the models kept from it, and how a kept model
 is called. All of it is written in Crow. Every record is a row of a
-Magpie log in the workspace, beside the notebooks' tables. There is no
-second database and no Python.
+Magpie log in the open project's data folder, beside the tables its
+notebooks and programs write. There is no second database and no Python.
 
 ## MLflow's parts, from the start
 
@@ -50,5 +50,5 @@ edit one row in place.
 
 Files live in `.mlartifacts/<experiment>/<run>/artifacts/` and
 `.mlartifacts/<experiment>/models/<model id>/artifacts/` in the
-workspace, MLflow's own layout, so MLflow's client reads and writes them
-in place.
+project's data folder, MLflow's own layout, so MLflow's client reads and
+writes them in place.

@@ -1,7 +1,7 @@
 --- MLflow's model registry, written in Crow over Magpie: registered
 --- models, their numbered versions, aliases and stages, and prompts (a
 --- prompt is a registered model tagged as one, each version holding its
---- text, as MLflow keeps them). Logs in the workspace's folder:
+--- text, as MLflow keeps them). Logs in the open project's data folder:
 ---
 ---   _ml_models    a row per registered model, keyed by an id of its own,
 ---                 so a rename moves its versions, aliases and tags with it

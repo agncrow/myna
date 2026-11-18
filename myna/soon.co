@@ -15,4 +15,4 @@ view _soon[name, what, meanwhile]
         gap = 'm']]
 
 view ask[]
-    return _soon['Ask', 'Questions about the workspace answered by a model that reads the tables and runs notebooks as tools.', 'Meanwhile a notebook cell can call a model through Crow\'s llm module.']
+    return _soon['Ask', 'Questions about the open project answered by a model that reads its tables and runs its notebooks as tools.', 'Meanwhile a notebook cell can call a model through Crow\'s llm module.']

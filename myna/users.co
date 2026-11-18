@@ -4,11 +4,15 @@
 --- for a sign-in. A user is added with a name, a password and a role,
 --- given a new password, made an admin or a member, and deactivated
 --- (they cannot sign in, and are signed out) or activated again; nobody
---- changes their own role or deactivates themself.
+--- changes their own role or deactivates themself. And the tokens: what
+--- calls the HTTP routes — MLflow's API, a served model — carries a
+--- user's token and does what that user may (myna/tokens.co); an admin
+--- makes one here, where it is shown once, and takes one back.
 use web, ui, frame
 use myna.workspace
 use myna.workbench
 use myna.access
+use myna.tokens
 
 changed = 0
 adding = false
@@ -19,6 +23,10 @@ new_pass = ''
 new_role = 'member'
 resetting = ''
 reset_pass = ''
+tok_user = ''
+tok_name = ''
+--- (a token just made, shown until Done: the workspace keeps its hash alone)
+tok_made = ''
 
 derive listing
     seen = changed
@@ -29,6 +37,52 @@ derive first
     seen = changed
     tick = now[]
     return not access.has_users[]
+
+--- the users a token can be made for: the ones who can sign in
+derive user_names
+    seen = changed
+    tick = now[]
+    found = []
+    for u in access.users[]
+        if u.active
+            found = push[found, u.user]
+    return found
+
+derive token_rows
+    seen = changed
+    tick = now[]
+    return tokens.tokens[]
+
+--- a token made for the user picked (the first where none was), and
+--- shown: once
+fn make_token[]
+    if not access.is_admin
+        notice['Only an admin makes tokens']
+        return
+    who = trim[tok_user]
+    if who eq '' and len[user_names] gt 0
+        who = user_names[0]
+    t = tokens.make[who, tok_name]
+    if not t.ok
+        notice[t.reason]
+        return
+    tok_made = t
+    tok_name = ''
+    changed = changed + 1
+
+fn hide_token[]
+    tok_made = ''
+
+fn revoke_token[id]
+    if not access.is_admin
+        notice['Only an admin takes a token back']
+        return
+    r = tokens.revoke[id]
+    if not r.ok
+        notice[r.reason]
+        return
+    changed = changed + 1
+    notice['The token was taken back: a call that carries it is refused']
 
 fn ask_add[]
     new_user = ''
@@ -161,6 +215,45 @@ view _users[]
         _user_row[u]
     return stack[rows, gap = 's', pad = 'm', surface = 'card', border = true]
 
+--- ---- the tokens ----
+
+view _token_row[t]
+    return row[
+        stack[
+            row[p[t.name, weight = 'bold'], p['of `t.user`', color = 'muted', size = 's'], gap = 's', align = 'center'],
+            p['`t.id` · made `t.at`', color = 'muted', size = 'xs', font = 'mono'],
+            gap = 'xs'],
+        button['Take back', click = revoke_token[t.id], confirm = 'Take back the token "`t.name`" of `t.user`? A call that carries it is refused from then on.'],
+        justify = 'between', align = 'center', gap = 'm', wrap = true]
+
+--- the token just made: shown here, and nowhere again
+view _made[]
+    if tok_made eq ''
+        return stack[]
+    return stack[
+        p['The token — copy it now: nothing shows it again', weight = 'bold', size = 's'],
+        pre[tok_made, font = 'mono', size = 's'],
+        p['MLflow\'s client sends it where MLFLOW_TRACKING_TOKEN holds it; any other caller sends the header Authorization: Bearer, then the token.', color = 'muted', size = 'xs'],
+        row[button['Done', click = hide_token]],
+        gap = 's', pad = 'm', background = 'bg', radius = 'm', class = 'tokenbox']
+
+view _token_list[]
+    if len[token_rows] eq 0
+        return p['No tokens yet: the HTTP routes refuse every call until one is made', color = 'muted', size = 's']
+    rows = for t in token_rows
+        _token_row[t]
+    return stack[rows, gap = 's']
+
+view _tokens[]
+    if first
+        return stack[]
+    return stack[
+        row[h2['Tokens'], p['who calls the HTTP routes — MLflow\'s API, a served model: a call carries a user\'s token and does what that user may in the open project', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
+        form[select[user_names, tok_user], field['What it is for', tok_name, type = 'text'], button['Make a token'], submit = make_token],
+        _made[],
+        _token_list[],
+        gap = 's', pad = 'm', surface = 'card', border = true]
+
 view _adding[]
     return modal[
         stack[
@@ -196,6 +289,8 @@ view _body[]
     return stack[
         row[h1['Users'], p['who may sign in to this workspace, and their role: an admin does everything, a member what their grants allow', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
         _users[],
+        _tokens[],
+        p['The users are the workspace\'s: every server of it — its own, and each app that joined it — asks for the same sign-in. Servers on one machine share a reader\'s sign-in where they are started with the same CROW_SECRET; otherwise each asks for its own.', color = 'muted', size = 'xs'],
         gap = 'm']
 
 view render[]
@@ -244,4 +339,25 @@ test users_are_added_and_changed[]
     b = app[render, wide = true]
     change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
     assert['Admins only' in html[b]]
+    --- (a token is made for a user, shown once, listed, and taken back)
+    assert['No tokens yet' in html[a]]
+    change[a, 'tok_user', 'bo']
+    change[a, 'tok_name', 'training runs']
+    click[a, make_token]
+    made = a.tok_made
+    assert[starts[made, 'myna_'], made]
+    assert[tokens.user_of[made] eq 'bo']
+    assert[made in html[a], 'the token is shown']
+    assert['training runs' in html[a]]
+    click[a, hide_token]
+    assert[made not in html[a], 'and not again']
+    assert[len[a.token_rows] eq 1]
+    --- (a member makes none, and takes none back)
+    click[b, make_token]
+    assert[len[tokens.tokens[]] eq 1]
+    click[b, revoke_token[a.token_rows[0].id]]
+    assert[len[tokens.tokens[]] eq 1]
+    click[a, revoke_token[a.token_rows[0].id]]
+    assert[len[tokens.tokens[]] eq 0]
+    assert[tokens.user_of[made] eq '']
     gone = rm[workspace.base[]]

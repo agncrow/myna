@@ -1,0 +1,9 @@
+page:
+  id: dashboards
+  elements:
+    - id: dashboard-list
+      type: list
+      label: Dashboards
+    - id: dashboard-tiles
+      type: table
+      label: Tiles

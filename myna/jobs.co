@@ -2,8 +2,8 @@
 --- scheduler is a process of its own (scheduler.co): the page starts it,
 --- handing it the page's port so it ends when the page stops answering,
 --- and asks it to stop by a file it looks for; it says it is alive by
---- writing the moment of its last round (_scheduler.beat in the
---- workspace's folder).
+--- writing the moment of its last round (_scheduler.beat in the open
+--- project's data folder).
 use web, ui, frame
 use myna.workspace
 use myna.engine

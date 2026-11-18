@@ -1,8 +1,12 @@
 --- Access: who may do what. The workspace's users and their grants on
---- its projects, two logs of Myna's own folder (`_users`, `_grants`),
---- and the derivations every page reads: who the reader is, and whether
---- they may read, write or grant in the open project (docs/platform.md,
---- Access to data).
+--- its projects, two logs of the workspace's folder (`_users`, `_grants`;
+--- myna/workspace.co's `ws_dir`), and the derivations every page reads:
+--- who the reader is, and whether they may read, write or grant in the
+--- open project (docs/platform.md: Workspaces; Access to data). Every
+--- server of a workspace — its own, and each app that joined it — reads
+--- the same two logs, so a user and a grant hold on all of them. A grant
+--- names its project as the workspace knows it, by its name, never by
+--- its folder.
 ---
 --- A workspace with no users is one person's own machine: the reader is
 --- the account Myna runs as, an admin with every grant, and no page asks
@@ -21,14 +25,15 @@ use myna.projects
 --- a user as the log holds them (the hash stays in the log)
 struct User [user, name, email, role, active, at]
 
---- a grant: a user's role on a project (the project's folder)
+--- a grant: a user's role on a project (the project's name in the
+--- workspace)
 struct Grant [user, project, role, at]
 
 fn _users_log[]
-    return '`workspace.base[]`/_users'
+    return '`workspace.ws_dir[]`/_users'
 
 fn _grants_log[]
-    return '`workspace.base[]`/_grants'
+    return '`workspace.ws_dir[]`/_grants'
 
 --- whether a log holds nothing yet, or is not there
 fn _none[dir]
@@ -101,8 +106,8 @@ fn _hash_of[user]
     return _text[mine.hash[0]]
 
 fn _write_user[user, name, email, hashed, role, active]
-    if not exists[workspace.base[]]
-        made = mkdir[workspace.base[]]
+    if not exists[workspace.ws_dir[]]
+        made = mkdir[workspace.ws_dir[]]
     return magpie.batch[_users_log[], frame.new[user = [user], name = [name], email = [email], hash = [hashed], role = [role], active = ['`active`'], at = [str[now[]]]], by = ['user']]
 
 --- a user added: the first is an admin whatever role was asked
@@ -170,11 +175,11 @@ fn check[user, password]
 --- ---- grants ----
 
 fn _write_grant[user, project, role, live]
-    if not exists[workspace.base[]]
-        made = mkdir[workspace.base[]]
+    if not exists[workspace.ws_dir[]]
+        made = mkdir[workspace.ws_dir[]]
     return magpie.batch[_grants_log[], frame.new[user = [user], project = [project], role = [role], live = ['`live`'], at = [str[now[]]]], by = ['user', 'project']]
 
---- a user granted a role on a project (its folder)
+--- a user granted a role on a project (its name in the workspace)
 fn grant[user, project, role]
     if role not in ['viewer', 'editor', 'owner']
         return error['A grant is viewer, editor or owner', 'myna']
@@ -286,27 +291,33 @@ derive reader_role
 derive is_admin
     return reader_role eq 'admin'
 
---- the reader's grant on the open project
+--- the reader's grant on the open project: kept under the project's
+--- name, and the project's only while the workspace's registry holds that
+--- name for this folder (a folder that took a name another project holds
+--- has none of its grants). An admin needs none, so none is read
 derive granted
     tick = now[]
-    if reader_id eq ''
+    if reader_id eq '' or reader_role eq 'admin'
         return ''
-    return role_in[reader_id, projects.current[]]
+    name = projects.current_name[]
+    if name ne '' and not projects.holds[name, projects.current[]]
+        return ''
+    return role_in[reader_id, name]
 
 derive may_read
     if reader_id eq ''
         return false
-    return allowed[reader_role, granted, projects.current[], 'read']
+    return allowed[reader_role, granted, projects.current_name[], 'read']
 
 derive may_write
     if reader_id eq ''
         return false
-    return allowed[reader_role, granted, projects.current[], 'write']
+    return allowed[reader_role, granted, projects.current_name[], 'write']
 
 derive may_grant
     if reader_id eq ''
         return false
-    return allowed[reader_role, granted, projects.current[], 'grant']
+    return allowed[reader_role, granted, projects.current_name[], 'grant']
 
 --- ---- signing in and out ----
 
@@ -465,4 +476,28 @@ test the_reader_is_known_per_session[]
     change[c, 'reader', map[id = 'nobody', name = 'X', role = 'admin']]
     assert[not c.signed_in]
     assert[c.reader_id eq '']
+    gone = rm[workspace.base[]]
+
+--- the users and the grants are the workspace's: a program that joined
+--- another workspace reads that one's, and its own are left as they were
+test users_and_grants_are_the_workspaces[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[grant['ann', 'One', 'owner'].ok]
+    assert[has_users[]]
+    other = '`workspace.base[]`/other'
+    made = mkdir[other]
+    w = write['`workspace.base[]`/.workspace', other]
+    assert[not has_users[], 'another workspace has its own users']
+    assert[add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    assert[user_named['bo'].role eq 'admin', 'the first user of a workspace is its admin']
+    assert[grant['bo', 'One', 'editor'].ok]
+    assert[role_in['ann', 'One'] eq '']
+    gone2 = rm['`workspace.base[]`/.workspace']
+    assert[user_named['ann'].ok]
+    assert[not user_named['bo'].ok]
+    assert[role_in['bo', 'One'] eq '']
+    assert[role_in['ann', 'One'] eq 'owner']
     gone = rm[workspace.base[]]

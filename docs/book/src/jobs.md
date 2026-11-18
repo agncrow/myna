@@ -5,8 +5,8 @@ run.
 
 ## The scheduler
 
-A notebook's schedule is kept in the workspace (`_schedules`), and the
-scheduler runs it. The Jobs page starts the scheduler as a process of
+A notebook's schedule is kept in the project's manifest (`myna.json`,
+`jobs`), and the scheduler runs it. The Jobs page starts the scheduler as a process of
 its own:
 
 ```text
@@ -19,4 +19,4 @@ due. It ends when the page asks it to, or when the page has not answered
 for three rounds.
 
 `crow run scheduler.co` runs it without a page, until the file
-`myna_data/_scheduler.stop` is written.
+`_scheduler.stop` is written in the open project's data folder.

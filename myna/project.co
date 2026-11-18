@@ -1,9 +1,14 @@
---- Projects: the Crow project Myna has open — its folder, its workspace,
---- its programs (compiled or interpreted) and its dashboards — and the
---- projects opened before. A folder is opened by its whole path, a new
---- project is made with a Hello dashboard, and Compile builds every
---- program the manifest names into the project's bin/ in the background,
---- so Run on the Dashboards page runs the binaries (myna/projects.co).
+--- Projects: the workspace and its projects (docs/platform.md,
+--- Workspaces). The workspace — its name, its folder, whether this server
+--- is its own or an app's — then the open project: its folder, its data
+--- folder, its programs (compiled or interpreted) and its dashboards; then
+--- every project the workspace holds, each with where its own server
+--- answers. On a workspace's own server a folder is opened by its whole
+--- path, a new project is made with a Hello dashboard, and the open one is
+--- closed; an app's server holds its own project, and joins a workspace
+--- (or leaves it) by the workspace's folder. Compile builds every program
+--- the manifest names into the project's bin/ in the background, so Run on
+--- the Dashboards page runs the binaries (myna/projects.co).
 use web, ui, frame
 use myna.workspace
 use myna.workbench
@@ -16,6 +21,8 @@ open_path = ''
 making = false
 new_path = ''
 new_name = ''
+--- the workspace's folder typed to join
+join_path = ''
 --- moved by every change, so the lists read again
 changed = 0
 
@@ -27,6 +34,7 @@ derive here
 
 derive known
     seen = changed
+    tick = now[]
     return projects.projects[]
 
 derive opened
@@ -51,11 +59,43 @@ derive boards
         return []
     return workspace.manifest_of[here].dashboards
 
---- how many tables the open workspace holds
+--- how many tables the open project holds
 derive table_count
     seen = changed
     tick = now[]
     return len[workspace.tables[]]
+
+--- the project this server is the app of, '' on a workspace's own server
+derive app_folder
+    seen = changed
+    tick = now[]
+    return workspace.own_project[]
+
+--- the workspace's folder by its whole path — what an app's Join takes —
+--- and whether this program joined it (an app that joined none is a
+--- workspace of its own)
+derive ws_folder
+    seen = changed
+    tick = now[]
+    return workspace.ws_path[]
+
+derive is_joined
+    seen = changed
+    tick = now[]
+    return workspace.ws_dir[] ne workspace.base[]
+
+--- the workspace's name, read again when this page joins or leaves one
+derive ws_title
+    seen = changed
+    tick = now[]
+    return workspace.ws_name[]
+
+--- where each project's own server answers, by its folder (`*`: the
+--- workspace's own)
+derive server_map
+    seen = changed
+    tick = now[]
+    return projects.server_urls[]
 
 --- a program's build as a word: compiled from the sources as they are,
 --- compiled from older sources, or not compiled
@@ -84,18 +124,24 @@ derive board_rows
         len[b.tiles]
     return frame.new[dashboard = names, program = runs, tiles = counts]
 
+--- whether the reader may read a project: its grant is kept under its
+--- name in the workspace
+fn _may_open[role, who, folder]
+    name = projects.project_of[folder].name
+    return access.allowed[role, access.role_in[who, name], name, 'read']
+
 fn open_typed[]
     folder = trim[open_path]
     if folder eq ''
         notice['Type the project folder\'s whole path']
         return
-    if not access.allowed[access.reader_role, access.role_in[access.reader_id, folder], folder, 'read']
+    if not _may_open[access.reader_role, access.reader_id, folder]
         notice['You have no grant on that project: an admin, or its owner, gives one on the Access page']
         return
     _open[folder]
 
 fn open_known[folder]
-    if not access.allowed[access.reader_role, access.role_in[access.reader_id, folder], folder, 'read']
+    if not _may_open[access.reader_role, access.reader_id, folder]
         notice['You have no grant on that project: an admin, or its owner, gives one on the Access page']
         return
     _open[folder]
@@ -110,20 +156,26 @@ fn _open[folder]
     notice['Opened `folder`: its dashboards are on the Dashboards page']
 
 fn close_it[]
+    if app_folder ne ''
+        notice['This server is its project\'s own: it stays open']
+        return
     if not access.may_write
         notice['This needs an editor\'s grant on the open project']
         return
     c = projects.close_project[]
     changed = changed + 1
-    notice['Closed the project: Myna\'s workspace is its own folder again']
+    notice['Closed the project: this server works in its scratch project again']
 
 fn forget_known[folder]
     if not access.is_admin
         notice['Only an admin does this']
         return
     r = projects.forget[folder]
+    if not r.ok
+        notice[r.reason]
+        return
     changed = changed + 1
-    notice['Took `folder` off the list; its folder is as it was']
+    notice['Took `folder` out of the workspace; its folder is as it was']
 
 fn ask_new[]
     making = true
@@ -138,6 +190,9 @@ fn make_new[]
     if folder eq ''
         notice['Type the new project\'s folder, by its whole path']
         return
+    if app_folder ne ''
+        notice['A new project is made on the workspace\'s own server: this one is its project\'s own']
+        return
     if access.reader_id eq ''
         notice['Sign in first']
         return
@@ -146,7 +201,7 @@ fn make_new[]
         notice[r.reason]
         return
     if access.needed
-        g = access.grant[access.reader_id, r.folder, 'owner']
+        g = access.grant[access.reader_id, r.name, 'owner']
     making = false
     changed = changed + 1
     notice['Made the project at `folder`, with a Hello dashboard: open Dashboards and press Run']
@@ -165,6 +220,28 @@ fn compile_all[]
     changed = changed + 1
     notice['Compiling every program into bin/: the log below follows it']
 
+fn join_it[]
+    if not access.is_admin
+        notice['Only an admin does this']
+        return
+    r = projects.join_workspace[trim[join_path]]
+    if not r.ok
+        notice[r.reason]
+        return
+    join_path = ''
+    changed = changed + 1
+    notice['Joined: this project\'s users, grants, projects and shares are that workspace\'s now']
+
+fn leave_it[]
+    if not access.is_admin
+        notice['Only an admin does this']
+        return
+    r = projects.leave_workspace[]
+    if not r.ok
+        notice[r.reason]
+        return
+    changed = changed + 1
+    notice['Left: this project is a workspace of its own again']
 
 view _fact[label, value]
     return stack[p[label, size = 'xs', color = 'muted'], p[value, font = 'mono', size = 's'], gap = 'xs']
@@ -185,21 +262,90 @@ view _compile_said[c]
         return p['the last compile failed: a program did not build (its log says which)', color = 'down', size = 's']
     return p['the last compile finished: every program is compiled', color = 'up', size = 's']
 
+--- what this server is to the workspace
+fn _server_words[mine, joined]
+    if mine eq ''
+        return 'the workspace\'s own'
+    if joined
+        return 'an app\'s, joined to this workspace'
+    return 'an app\'s: a workspace of its own'
+
+fn _address_in[urls, folder]
+    if folder in urls
+        return urls[folder]
+    return ''
+
+view _admin_links[]
+    if not access.is_admin
+        return stack[]
+    return row[a['Users', href = '/users', class = 'button'], a['Access', href = '/access', class = 'button'], gap = 's', wrap = true]
+
+view _join_form[]
+    if not access.is_admin
+        return stack[]
+    return form[row[field['Workspace folder', join_path, type = 'text'], button['Join', class = 'primary'], gap = 's', align = 'end', wrap = true], submit = join_it]
+
+view _leave_button[]
+    if not access.is_admin
+        return stack[]
+    return button['Leave', click = leave_it, confirm = 'Leave this workspace? The project becomes a workspace of its own again; its grants and shares stay in the workspace it leaves.']
+
+view _front_link[]
+    front = _address_in[server_map, '*']
+    if front eq ''
+        return stack[]
+    return a['The workspace\'s own server ↗', href = '`front`/projects', size = 's']
+
+--- how this server stands to the workspace: its own, an app joined to
+--- it, or an app that is a workspace of its own and may join one
+view _membership[]
+    if app_folder eq ''
+        return p['This is the workspace\'s own server: it opens the projects that have no app of their own, one at a time. An app joins the workspace by this folder, on its own Projects page.', color = 'muted', size = 's']
+    if is_joined
+        return row[
+            stack[p['This app\'s project belongs to this workspace: its users, their grants, the projects and what they share are the workspace\'s.', color = 'muted', size = 's'], _front_link[], gap = 'xs'],
+            _leave_button[],
+            justify = 'between', align = 'center', gap = 'm', wrap = true]
+    return stack[
+        p['This app\'s project is a workspace of its own. Join a workspace to share its users, its grants and its tables with other projects: name the workspace\'s folder — the myna_data folder of the workspace\'s own server.', color = 'muted', size = 's'],
+        _join_form[],
+        gap = 's']
+
+view _workspace[]
+    return stack[
+        row[
+            stack[h2[ws_title], p['the workspace: its projects, its users and their grants, and the tables its projects share', color = 'muted', size = 's'], gap = 'xs'],
+            _admin_links[],
+            justify = 'between', align = 'start', gap = 'm', wrap = true],
+        grid[_fact['Folder', ws_folder], _fact['Projects', '`len[known]`'], _fact['This server', _server_words[app_folder, is_joined]], columns = 3, gap = 'm', class = 'runfacts'],
+        _membership[],
+        gap = 'm', pad = 'm', surface = 'card', border = true]
+
+--- the open project's buttons: an app's project is its own, and is not
+--- closed
+view _opened_actions[]
+    if app_folder ne ''
+        return row[
+            button['Compile', click = compile_all, class = 'primary', tip = 'Build every program the manifest names into bin/'],
+            a['Dashboards', href = '/dashboards', class = 'button'],
+            gap = 's', wrap = true]
+    return row[
+        button['Compile', click = compile_all, class = 'primary', tip = 'Build every program the manifest names into bin/'],
+        a['Dashboards', href = '/dashboards', class = 'button'],
+        button['Close', click = close_it, tip = 'This server works in its scratch project again'],
+        gap = 's', wrap = true]
+
 view _opened[]
     if here eq ''
         return stack[
             h2['No project is open'],
-            p['Myna\'s workspace is its own folder. Open a project folder (a crowfile and a myna.json) to work in its workspace and see its dashboards, or make a new project.', color = 'muted', size = 's'],
+            p['This server works in its scratch project. Open a project\'s folder (a crowfile and a myna.json) to work in it, or make a new project.', color = 'muted', size = 's'],
             gap = 's', pad = 'm', surface = 'card', border = true]
     o = opened
     return stack[
         row[
             stack[h2[o.name], p[o.about, color = 'muted', size = 's'], gap = 'xs'],
-            row[
-                button['Compile', click = compile_all, class = 'primary', tip = 'Build every program the manifest names into bin/'],
-                a['Dashboards', href = '/dashboards', class = 'button'],
-                button['Close', click = close_it, tip = 'Myna\'s workspace becomes its own folder again'],
-                gap = 's', wrap = true],
+            _opened_actions[],
             justify = 'between', align = 'start', gap = 'm', wrap = true],
         grid[_fact['Folder', o.folder], _fact['Data', '`o.folder`/`o.data`'], _fact['Tables', '`table_count`'], columns = 3, gap = 'm', class = 'runfacts'],
         h2['Programs'],
@@ -210,18 +356,41 @@ view _opened[]
         gap = 'm', pad = 'm', surface = 'card', border = true]
 
 view _open_form[]
+    if app_folder ne ''
+        return stack[]
     return stack[
         h2['Open a folder'],
         form[row[field['Folder', open_path, type = 'text'], button['Open', class = 'primary'], gap = 's', align = 'end', wrap = true], submit = open_typed],
-        p['the project\'s whole path, as /Users/you/code/finchdash', color = 'muted', size = 'xs'],
+        p['the project\'s whole path, as /Users/you/code/finchdash: it joins the workspace\'s projects', color = 'muted', size = 'xs'],
         gap = 's', pad = 'm', surface = 'card', border = true, class = 'qform']
 
+view _name_cell[g]
+    return stack[p[g.name, weight = 'bold'], p[g.folder, color = 'muted', size = 'xs', font = 'mono'], gap = 'xs']
+
+--- where a project's own server answered when it last started
+view _server_link[address]
+    if address eq ''
+        return stack[]
+    return a['its server ↗', href = address, size = 's']
+
+--- another project, seen from an app's server: it is opened where it
+--- answers, never here
+view _elsewhere[address]
+    if address eq ''
+        return p['opened on the workspace\'s own server', color = 'muted', size = 's']
+    return a['its server ↗', href = address, size = 's']
+
 view _known_row[g]
+    address = _address_in[server_map, g.folder]
+    if g.folder eq app_folder
+        return row[_name_cell[g], p['this server\'s project', color = 'up', size = 's'], justify = 'between', align = 'center', gap = 'm']
     if g.folder eq here
-        return row[stack[p[g.name, weight = 'bold'], p[g.folder, color = 'muted', size = 'xs', font = 'mono'], gap = 'xs'], p['open', color = 'up', size = 's'], justify = 'between', align = 'center', gap = 'm']
+        return row[_name_cell[g], row[_server_link[address], p['open here', color = 'up', size = 's'], gap = 's', align = 'center'], justify = 'between', align = 'center', gap = 'm']
+    if app_folder ne ''
+        return row[_name_cell[g], _elsewhere[address], justify = 'between', align = 'center', gap = 'm']
     return row[
-        stack[p[g.name, weight = 'bold'], p[g.folder, color = 'muted', size = 'xs', font = 'mono'], gap = 'xs'],
-        row[button['Open', click = open_known[g.folder]], button['✕', click = forget_known[g.folder], tip = 'Take it off the list (its folder stays)', confirm = 'Take this project off the list? Its folder stays as it is.'], gap = 'xs'],
+        _name_cell[g],
+        row[_server_link[address], button['Open', click = open_known[g.folder]], button['✕', click = forget_known[g.folder], tip = 'Take it out of the workspace (its folder stays)', confirm = 'Take this project out of the workspace? Its folder stays as it is.'], gap = 's', align = 'center'],
         justify = 'between', align = 'center', gap = 'm']
 
 view _known[]
@@ -229,13 +398,13 @@ view _known[]
         return stack[]
     rows = for g in known
         _known_row[g]
-    return stack[h2['Opened before'], stack[rows, gap = 's'], gap = 's', pad = 'm', surface = 'card', border = true]
+    return stack[h2['Projects of this workspace'], stack[rows, gap = 's'], gap = 's', pad = 'm', surface = 'card', border = true]
 
 view _making[]
     return modal[
         stack[
             h2['New project'],
-            p['A folder with a crowfile, a myna.json and a Hello dashboard whose program writes a table; Myna opens it.', color = 'muted', size = 's'],
+            p['A folder with a crowfile, a myna.json and a Hello dashboard whose program writes a table; it joins the workspace\'s projects and is opened.', color = 'muted', size = 's'],
             form[field['Folder', new_path, type = 'text'], field['Name', new_name, type = 'text'], button['Create', class = 'primary'], submit = make_new],
             button['Cancel', click = close_new, shortcut = 'escape'],
             gap = 'm', pad = 'l', class = 'naming'],
@@ -243,15 +412,22 @@ view _making[]
 
 view _body[]
     return stack[
-        row[h1['Projects'], p['a Crow project\'s folder as the workspace: its tables, its programs and its dashboards', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
+        row[h1['Projects'], p['the workspace and its projects: each a Crow project\'s folder — its code, its data folder, its programs and its dashboards', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
+        _workspace[],
         _opened[],
         _open_form[],
         _known[],
         gap = 'm', class = 'cells']
 
+--- the top bar's action: a new project, on a workspace's own server
+view _actions[]
+    if app_folder ne ''
+        return stack[]
+    return button['New project', click = ask_new]
+
 view render[]
     return stack[
-        workbench.screen['Projects', 'Projects', button['New project', click = ask_new], _body[]],
+        workbench.screen['Projects', 'Projects', _actions[], _body[]],
         _making[]]
 
 --- the page opens a project by its path, lists its programs and its
@@ -260,12 +436,13 @@ test the_projects_page_opens_and_closes_a_project[]
     if workspace.base[] ne 'myna_data'
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
-    gone = rm[workspace.code[]]
+    gone = rm[workspace.base[]]
     workspace.ready[]
     folder = projects.test_project['proj']
     assert[folder.ok]
     a = app[render, wide = true]
     assert['No project is open' in html[a]]
+    assert['the workspace\'s own' in html[a]]
     change[a, 'open_path', '`folder`']
     click[a, open_typed]
     assert[a.here eq folder]
@@ -276,6 +453,40 @@ test the_projects_page_opens_and_closes_a_project[]
     assert['Hello' in drawn]
     click[a, close_it]
     assert[a.here eq '']
-    assert['Opened before' in html[a]]
+    assert['Projects of this workspace' in html[a]]
     assert[workspace.scratch[]]
-    gone = rm[workspace.code[]]
+    gone = rm[workspace.base[]]
+
+--- an app's server holds its own project, which nothing closes; it is a
+--- workspace of its own until it joins one by the workspace's folder, and
+--- is one again when it leaves
+test an_apps_page_joins_a_workspace_and_leaves_it[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    w = write['`workspace.base[]`/.app', folder]
+    assert[projects.open_folder[folder].ok]
+    a = app[render, wide = true]
+    assert[a.app_folder eq folder]
+    assert[a.here eq folder]
+    assert['a workspace of its own' in html[a]]
+    click[a, close_it]
+    assert[a.here eq folder, 'an app\'s project is not closed']
+    hub = '`slice[folder, 0, len[folder] - 5]`/hub'
+    made = mkdir[hub]
+    wj = write['`hub`/workspace.json', '{"name": "Hub"}\n']
+    change[a, 'join_path', hub]
+    click[a, join_it]
+    assert[a.is_joined]
+    assert[a.ws_folder eq hub]
+    assert['Hub' in html[a]]
+    assert['belongs to this workspace' in html[a]]
+    click[a, leave_it]
+    assert[not a.is_joined]
+    assert['a workspace of its own' in html[a]]
+    gone2 = rm['`workspace.base[]`/.app']
+    gone = rm[workspace.base[]]

@@ -1,9 +1,11 @@
---- Query: one of Magpie's reading verbs over a table of the workspace,
---- asked as a form — latest rows, a summary grouped and reduced with a
---- predicate, or a search of a text column — its answer as a table and,
---- for a summary, as bars; saved by name in the workspace's _queries log,
---- opened again from the list, and written as a notebook cell to go on in
---- code. The query logic is myna/queries.co.
+--- Query: one of Magpie's reading verbs over a table of the open project
+--- — or one another project of the workspace shares with it, named
+--- `project:table` — asked as a form: latest rows, a summary grouped and
+--- reduced with a predicate, a search of a text column, or the newest
+--- run's rows; its answer as a table and, for a summary, as bars; saved by
+--- name as a file of the project (queries/<name>.json), opened again from
+--- the list, and written as a notebook cell to go on in code. The query
+--- logic is myna/queries.co.
 use web, ui, frame, magpie
 use myna.workspace
 use myna.workbench
@@ -37,9 +39,11 @@ made = ''
 --- the dashboard a saved query is pinned to
 pin_to = ''
 
+--- the tables to ask: the open project's own, then the ones other
+--- projects of the workspace share with it (`project:table`)
 derive tables
     tick = now[]
-    return workspace.tables[]
+    return concat[workspace.tables[], workspace.shared_tables[]]
 
 fn _shown_columns[name]
     found = []
@@ -169,6 +173,9 @@ fn _free_name[base, taken]
 
 --- the query written as the first cell of a new notebook
 fn to_notebook[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     if trim[tbl] eq ''
         notice['Pick a table first']
         return
@@ -256,7 +263,9 @@ view _bar[label, v, top]
     share = queries.share[v, top]
     return row[
         p[label, size = 's', width = '140px', class = 'barlabel'],
-        stack[stack[width = '`share`%', class = 'bar'], width = '244px', class = 'bartrack'],
+        --- (the bar is the vocabulary's progress: a headset's drawn page
+        --- draws it too)
+        stack[progress[share, 100], width = '244px', class = 'bartrack'],
         p[queries.shown_number[v], size = 's', font = 'mono', width = '90px', class = 'barvalue'],
         gap = 's', align = 'center']
 

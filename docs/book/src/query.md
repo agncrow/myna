@@ -2,9 +2,11 @@
 
 ## The Catalog
 
-The Catalog (`/catalog`) lists the workspace's tables, each a Magpie
-log, with their columns and their latest rows. **Query this table**
-opens the Query page on it.
+The Catalog (`/catalog`) lists the open project's tables, each a Magpie
+log in its data folder, with their columns and their latest rows. The
+tables other projects of the workspace share with it are listed apart,
+each named `project:table` ([Sharing tables](workspace.md)). **Query
+this table** opens the Query page on it.
 
 ## Query
 
@@ -17,10 +19,13 @@ table, as a form:
   admits.
 - **A search** of a text column: words, phrases, prefixes (`kit*`) and
   fuzzy words (`kitchn~`).
+- **The newest run**: the rows a program's newest run wrote to a table
+  that marks each row with its `run`.
 
-The answer is a table and, for a summary, bars.
+The answer is a table and, for a summary, bars. The table asked is one
+of the project's own or one shared with it.
 
-A query is saved by name in the workspace's `_queries` log and opened
-again from the list. **Open as notebook** writes it as the first cell
+A query is saved by name as a file of the project, `queries/<name>.json`,
+and opened again from the list. **Open as notebook** writes it as the first cell
 of a new notebook, so a question asked as a form can grow into a
 program. **Pin to** puts it on a dashboard.

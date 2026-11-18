@@ -5,9 +5,9 @@
 --- scheduler.co` runs it until it is stopped; the Jobs page starts it
 --- with the page's port (`crow run -i scheduler.co 3800`), and then it
 --- also ends once the page has not answered for three rounds. Either way
---- it ends when asked to, by the file _scheduler.stop in the workspace's
---- folder (myna_data/, or MYNA_DATA), and says it is alive by writing
---- the moment of each round to _scheduler.beat there.
+--- it ends when asked to, by the file _scheduler.stop in the open
+--- project's data folder, and says it is alive by writing the moment of
+--- each round to _scheduler.beat there.
 use myna.workspace
 use myna.engine
 use myna.tiles
@@ -41,7 +41,7 @@ fn _run_one[name, limit]
     if n eq 0
         return 'empty'
     file = '`engine.slug[name]`.schedule'
-    r = engine.run[workspace.home[], file, engine.program[srcs, n], limit]
+    r = engine.run[workspace.home[], file, engine.program[srcs, n], limit, workspace.base_path[]]
     if not r.ok
         return 'did not run: `r.reason`'
     firsts = engine.starts_at[srcs, n]

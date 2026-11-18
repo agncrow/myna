@@ -1,9 +1,11 @@
 --- Dashboards: saved queries (myna/queries.co) on one page as tiles, each
 --- drawn as bars, a number or a table, refreshed by the page's Refresh or
 --- by the scheduler every so many minutes. A dashboard and its tiles are
---- rows of the _dashboards log, each tile's last answer a file beside the
---- logs (myna/tiles.co); the page draws the kept answers and never asks a
---- query while it draws.
+--- the project's manifest's (myna.json: `dashboards`, each tile's query
+--- inline), each tile's last answer a file beside the logs
+--- (myna/tiles.co); the page draws the kept answers and never asks a
+--- query while it draws. A tile's query may name a table another project
+--- of the workspace shares, as `project:table`.
 ---
 --- A dashboard of an open project's manifest may name a program: Run runs
 --- it with the dashboard's parameters (each a `name=value` line, kept per
@@ -387,7 +389,10 @@ view _bar[label, v, top]
     share = queries.share[v, top]
     return row[
         p[label, size = 'xs', width = '96px', class = 'tlabel'],
-        stack[stack[width = '`share`%', class = 'bar'], fill = 'true', class = 'ttrack'],
+        --- (the bar is the vocabulary's progress, its share of the largest:
+        --- drawn as a bar by a headset's drawn page too, where a box the
+        --- stylesheet coloured was nothing)
+        stack[progress[share, 100], fill = 'true', class = 'ttrack'],
         p[queries.shown_number[v], size = 'xs', font = 'mono', width = '64px', class = 'tvalue'],
         gap = 's', align = 'center']
 
@@ -584,8 +589,8 @@ view _adding[]
 --- the dashboards as tabs, each a link to its own address, the one shown
 --- marked (the dashboard shown is the first where the address names none)
 view _board_link[name]
-    if name in board_pages
-        return a[name, href = board_pages[name], class = 'boardtab']
+    if name in board_pages and workbench.app_base ne '-'
+        return a[name, href = workbench.address_under[workbench.app_base, board_pages[name]], class = 'boardtab']
     if name eq shown
         return a[name, href = '/dashboards?current=`name`', class = 'boardtab on']
     return a[name, href = '/dashboards?current=`name`', class = 'boardtab']

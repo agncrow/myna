@@ -13,7 +13,15 @@
 ---     the keyboard)              @run <json>  Ctrl+Enter: save and run
 ---   down (a press: the           @all <json>  Ctrl+Shift+Enter: run all
 ---     keyboard is its)           @focus 0|1   the keyboard taken or left
+---   copy, cut (the page's        @copied <json>  the selected text, as
+---     own: the reader's            asked ("" where nothing is selected;
+---     Ctrl+C, Ctrl+X)              a cut takes it out, and is an @edit)
+---   look, then text (`light`     @find 0|1    the search opened or closed
+---     or `dark`: the page's        (while it is open, Escape is its own)
+---     ground)
 ---
+--- The text that follows `props` or `look` is theirs, not typing (the
+--- loader hands a page's event its text only where the event is `text`).
 --- A frame draws only when something happened — input, an answer, a new
 --- size, the caret's blink while the editor has the keyboard — so an idle
 --- editor costs nothing.
@@ -25,15 +33,17 @@ use editor
 --- what the editor holds between frames: the text, whether it has the
 --- keyboard, whether the next text given is the source to load, how many
 --- lines and whether it was dirty when last told, the canvas's size and
---- the caret's blink as last drawn, and whether it drew at all yet
-struct App [ed, focus, loading, rows, dirty, w, h, blink, drew]
+--- the caret's blink as last drawn, whether it drew at all yet, whether
+--- the next text given names the look, and whether the search was open
+--- when the page was last told
+struct App [ed, focus, loading, rows, dirty, w, h, blink, drew, looking, finding]
 
 --- a frame stepped: the canvas (drawn or not), the state, the lines to
 --- print, and whether it drew
 struct Stepped [c, a, lines, painted]
 
 fn fresh[]
-    App[editor.of_text[''], false, false, -1, false, -1.0, -1.0, -1, false]
+    App[editor.of_text[''], false, false, -1, false, -1.0, -1.0, -1, false, false, false]
 
 fn _no_texts[]
     slice[[''], 0, 0]
@@ -42,8 +52,15 @@ fn _no_texts[]
 fn _json[ed]
     encode[editor.text_of[ed]]
 
---- the editor's events: the page's own (props, the text that follows,
---- ask, blur) taken out and applied, a press taking the keyboard
+--- the look a page names: `light`, or `dark` for anything else
+fn _look_named[words]
+    if words eq 'light'
+        return 'light'
+    'dark'
+
+--- the editor's events: the page's own (props and look, the text that
+--- follows each, ask, blur) taken out and applied, a press taking the
+--- keyboard
 struct Sorted [a, c, kept, lines]
 
 fn _sorted[a, c, evs]
@@ -56,9 +73,23 @@ fn _sorted[a, c, evs]
         i = i + 1
         if e.on eq 'props'
             a.loading = true
+            a.looking = false
+            continue
+        if e.on eq 'look'
+            a.looking = true
+            a.loading = false
+            continue
+        if e.on eq 'text' and a.looking
+            held = a.ed
+            held.look = _look_named[e.words]
+            a.ed = held
+            a.looking = false
             continue
         if e.on eq 'text' and a.loading
-            a.ed = editor.of_text[e.words]
+            --- (a new source keeps the look the page last named)
+            fresh_ed = editor.of_text[e.words]
+            fresh_ed.look = a.ed.look
+            a.ed = fresh_ed
             a.loading = false
             continue
         if e.on eq 'ask'
@@ -93,6 +124,8 @@ fn step[c, a]
         lines = push[lines, '@run `_json[a.ed]`']
     if got.ran eq 'all'
         lines = push[lines, '@all `_json[a.ed]`']
+    if got.asked
+        lines = push[lines, '@copied `encode[got.copied]`']
     if len[sorted.kept] gt 0 and a.ed.lines ne before
         lines = push[lines, '@edit']
     if len[a.ed.lines] ne a.rows
@@ -103,6 +136,12 @@ fn step[c, a]
         if a.focus
             flag = 1
         lines = push[lines, '@focus `flag`']
+    if a.ed.finding ne a.finding
+        a.finding = a.ed.finding
+        seeking = 0
+        if a.finding
+            seeking = 1
+        lines = push[lines, '@find `seeking`']
     --- (drawn when something happened: input, an answer such as the font's
     --- atlas, a new size, or the caret's blink while it has the keyboard)
     blink = int[lory.time[c] / 530.0] % 2
@@ -112,7 +151,7 @@ fn step[c, a]
     a.h = lory.height[c]
     if must
         a.drew = true
-        c = editor.drawn[lory.clear[c, editor.dark[].ground], a.ed, box, a.focus, true]
+        c = editor.drawn[lory.clear[c, editor.look_of[a.ed].ground], a.ed, box, a.focus, true]
     Stepped[c, a, lines, must]
 
 fn draw[frame]
@@ -212,3 +251,77 @@ test a_still_frame_draws_nothing_and_a_blink_draws_when_focused[]
     a.w = 400.0
     sized = step[lory.begin[_frame[0, '', '']], a]
     sized.painted eq true
+
+test the_page_names_the_look_and_a_new_source_keeps_it[]
+    a = fresh[]
+    a.ed = editor.of_text['x = 1']
+    a.rows = 1
+    a.drew = true
+    a.ed.look eq 'dark'
+    s = step[lory.begin[_frame[0, '{"type": "look"}, {"type": "text", "text": "light"}', '']], a]
+    s.a.ed.look eq 'light'
+    --- (the look's name is not typed: the text is as it was)
+    s.a.ed.lines eq ['x = 1']
+    '@edit' not in s.lines
+    s.painted eq true
+    --- (a source loaded after it is drawn in the same look; any other name is dark)
+    n = step[lory.begin[_frame[0, '{"type": "props"}, {"type": "text", "text": "y = 2"}', '']], s.a]
+    n.a.ed.lines eq ['y = 2']
+    n.a.ed.look eq 'light'
+    d = step[lory.begin[_frame[0, '{"type": "look"}, {"type": "text", "text": "sepia"}', '']], n.a]
+    d.a.ed.look eq 'dark'
+    d.a.ed.lines eq ['y = 2']
+
+test the_pages_copy_and_cut_print_the_selected_text[]
+    a = fresh[]
+    a.ed = editor.keyed[editor.at[editor.of_text['say \'hi\'\nnow'], 0, 4], 'ArrowDown', true, 10]
+    a.focus = true
+    a.rows = 2
+    a.drew = true
+    --- (Shift+Down from the fourth column: to the next line's start,
+    --- the column the caret wants)
+    editor.selection[a.ed] eq '\'hi\'\n'
+    s = step[lory.begin[_frame[0, '{"type": "copy"}', '']], a]
+    s.lines eq ['@copied "\'hi\'\\n"']
+    s.a.ed.lines eq ['say \'hi\'', 'now']
+    --- (a cut takes the text out: an edit, and one line fewer)
+    x = step[lory.begin[_frame[0, '{"type": "cut"}', '']], a]
+    '@copied "\'hi\'\\n"' in x.lines
+    '@edit' in x.lines
+    '@rows 1' in x.lines
+    x.a.ed.lines eq ['say now']
+    --- (nothing selected: nothing copied, nothing changed)
+    b = fresh[]
+    b.ed = editor.of_text['plain']
+    b.focus = true
+    b.rows = 1
+    b.drew = true
+    e = step[lory.begin[_frame[0, '{"type": "cut"}', '']], b]
+    e.lines eq ['@copied ""']
+
+test the_search_opening_and_closing_is_told_to_the_page[]
+    a = fresh[]
+    a.ed = editor.of_text['one two one']
+    a.focus = true
+    a.rows = 1
+    a.drew = true
+    s = step[lory.begin[_frame[0, '{"type": "key", "key": "f", "code": "KeyF", "meta": true}, {"type": "text", "text": "o"}', '']], a]
+    s.lines eq ['@find 1']
+    s.a.ed.needle eq 'o'
+    s.a.ed.lines eq ['one two one']
+    --- (Escape closes it; a frame that changes nothing tells nothing)
+    c = step[lory.begin[_frame[0, '{"type": "key", "key": "Escape", "code": "Escape"}', '']], s.a]
+    c.lines eq ['@find 0']
+    q = step[lory.begin[_frame[0, '{"type": "key", "key": "Shift", "code": "ShiftLeft", "shift": true}', '']], c.a]
+    len[q.lines] eq 0
+
+test undo_is_an_edit_the_page_is_told_of[]
+    a = fresh[]
+    a.ed = editor.insert[editor.of_text['ab'], 'x']
+    a.focus = true
+    a.rows = 1
+    a.drew = true
+    a.ed.lines eq ['xab']
+    s = step[lory.begin[_frame[0, '{"type": "key", "key": "z", "code": "KeyZ", "ctrl": true}', '']], a]
+    s.a.ed.lines eq ['ab']
+    s.lines eq ['@edit']

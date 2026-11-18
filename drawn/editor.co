@@ -1,40 +1,75 @@
 --- A text editor drawn by Lory: a file's lines in a box, monospaced, with
---- line numbers, a caret placed by the keys and the pointer, the wheel to
---- scroll by the pixel, and Crow's comments, text, numbers and keywords
---- coloured. The same drawing shows an output read-only (a console that
---- follows its end). It began as Lory Studio's editor (lory/studio/,
---- 2026-11-07) and is the Code page's, in edit.co.
+--- line numbers, a caret placed by the keys and the pointer, a selection
+--- (Shift with the keys, a drag, a double press for a word), every change
+--- undone and redone, a search drawn in the box, the wheel to scroll by
+--- the pixel, and Crow's comments, text, numbers and keywords coloured —
+--- in a dark look or a light one. The same drawing shows an output
+--- read-only (a console that follows its end). It began as Lory Studio's
+--- editor (lory/studio/, 2026-11-07) and is the Code page's, in edit.co.
 ---
 ---     ed = editor.of_text[source]
 ---     got = editor.typed[c, ed, evs, box, true]    --- the frame's keys and presses
 ---     ed = got.ed                                  --- got.saved: Ctrl+S; got.ran: Ctrl+Enter
 ---     c = editor.drawn[c, ed, box, true, true]
 ---
---- `box` is the editor's left, top, width and height in CSS pixels. Nothing
---- is selected yet: a press places the caret, and a paste arrives as text
---- typed.
+--- `box` is the editor's left, top, width and height in CSS pixels. A
+--- paste arrives as text typed. A copy or a cut is the page's to ask (its
+--- events `copy` and `cut`): `got.asked` says one was, and `got.copied` is
+--- the text it takes.
+---
+--- The keys: the arrows, Home, End, PageUp and PageDown move (with Shift
+--- they select); Alt or Ctrl with Left and Right move by a word, Cmd with
+--- them to the line's ends, Cmd with Up and Down or Ctrl/Cmd with Home and
+--- End to the text's ends; Ctrl/Cmd+A selects all; Ctrl/Cmd+Z undoes,
+--- Ctrl/Cmd+Shift+Z and Ctrl+Y redo; Ctrl/Cmd+F opens the search (Enter
+--- and Down: the next match, Shift+Enter and Up: the one before, Escape:
+--- closed); Tab and Shift+Tab move a selection's lines in and out.
 use lory
 
 --- what an editor holds: its lines, the caret's line and column (columns
 --- count characters), the first line shown, the first column shown, the
 --- column the caret keeps going up and down past shorter lines, whether it
---- was edited since it was read or saved, and where the wheel has turned
+--- was edited since it was read or saved, where the wheel has turned
 --- the first line to (a fraction of a line kept: the drawing is offset by
---- it, so the wheel moves the text by the pixel)
-struct Ed [lines, row, col, top, left, want, dirty, spin]
+--- it, so the wheel moves the text by the pixel), the selection's anchor
+--- (its line and column: what lies between it and the caret is selected,
+--- nothing where they are one place), whether a press is being dragged,
+--- the changes made (to undo) and the ones undone (to redo), whether the
+--- search is open and the words it looks for, and the look it is drawn
+--- in (`dark` or `light`)
+struct Ed [lines, row, col, top, left, want, dirty, spin, ar, ac, drag, past, ahead, finding, needle, look]
+
+--- a change made, kept for undo: where it began, what it took out and
+--- what it put in, the caret and the anchor before it and after it, and
+--- how it was made — `typed` (a character typed), `erased` (one taken by
+--- Backspace) and `cleared` (one taken by Delete) run on into the change
+--- before them, '' never does
+struct Change [r1, c1, removed, inserted, row, col, ar, ac, row2, col2, ar2, ac2, how]
+
+--- a place the search's words are found: the line and the column they
+--- begin at
+struct Hit [row, col]
 
 --- what a frame's input made of the editor, whether it asked to save
---- (Ctrl+S or Cmd+S), and what it asked to run: 'run' (Ctrl+Enter), 'all'
---- (Ctrl+Shift+Enter) or ''
-struct Typed [ed, saved, ran]
+--- (Ctrl+S or Cmd+S), what it asked to run: 'run' (Ctrl+Enter), 'all'
+--- (Ctrl+Shift+Enter) or '', and — where the page asked for a copy or a
+--- cut (`asked`) — the text it takes
+struct Typed [ed, saved, ran, copied, asked]
 
---- the editor holding the text, its caret at the start
+fn _no_changes[]
+    slice[[Change[0, 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, '']], 0, 0]
+
+fn _no_hits[]
+    slice[[Hit[0, 0]], 0, 0]
+
+--- the editor holding the text, its caret at the start, nothing selected
+--- and nothing to undo
 fn of_text[words]
     t = replace[replace[words, '\r\n', '\n'], '\r', '\n']
     lines = split[t, '\n']
     if len[lines] eq 0
         lines = ['']
-    Ed[lines, 0, 0, 0, 0, 0, false, 0.0]
+    Ed[lines, 0, 0, 0, 0, 0, false, 0.0, 0, 0, false, _no_changes[], _no_changes[], false, '', 'dark']
 
 --- the editor's text, its lines joined
 fn text_of[ed]
@@ -71,7 +106,7 @@ fn cols_in[c, ed, box, numbers]
     room = box[2] * s - 2.0 * pad[] * s - _gutter_cols[ed, numbers] * cell[c]
     max[1, int[room / cell[c]]]
 
---- ---- editing ----
+--- ---- places ----
 
 fn _clamp[n, lo, hi]
     max[lo, min[hi, n]]
@@ -79,37 +114,284 @@ fn _clamp[n, lo, hi]
 fn _len_of[ed, row]
     len[ed.lines[row]]
 
---- the caret moved to a line and column, both kept inside the text
+--- the caret moved to a line and column, both kept inside the text, and
+--- nothing selected
 fn at[ed, row, col]
     ed.row = _clamp[row, 0, len[ed.lines] - 1]
     ed.col = _clamp[col, 0, _len_of[ed, ed.row]]
+    ed.ar = ed.row
+    ed.ac = ed.col
     ed
 
---- the text inserted at the caret (a line break in it makes lines), the
---- caret after it
+--- the caret and the anchor kept inside the text: a place past a line's
+--- end would stop the program at the next key that reads the character
+--- there, so every frame's input begins from places that are sound
+fn kept_inside[ed]
+    bottom = len[ed.lines] - 1
+    ed.row = _clamp[ed.row, 0, bottom]
+    ed.col = _clamp[ed.col, 0, _len_of[ed, ed.row]]
+    ed.ar = _clamp[ed.ar, 0, bottom]
+    ed.ac = _clamp[ed.ac, 0, _len_of[ed, ed.ar]]
+    ed
+
+--- ---- the selection: from the anchor to the caret ----
+
+--- whether anything is selected
+fn selecting[ed]
+    ed.ar ne ed.row or ed.ac ne ed.col
+
+--- the selection's first place and its last: a line and a column, twice
+--- (the caret's own place twice where nothing is selected)
+fn _span[ed]
+    if ed.ar lt ed.row or (ed.ar eq ed.row and ed.ac lt ed.col)
+        return [ed.ar, ed.ac, ed.row, ed.col]
+    [ed.row, ed.col, ed.ar, ed.ac]
+
+--- the text between two places, the first before the second
+fn _between[lines, r1, c1, r2, c2]
+    if r1 eq r2
+        return slice[lines[r1], c1, c2]
+    first = lines[r1]
+    parts = [slice[first, c1, len[first]]]
+    for i in range[r1 + 1, r2]
+        parts = push[parts, lines[i]]
+    parts = push[parts, slice[lines[r2], 0, c2]]
+    join[parts, '\n']
+
+--- the selected text, '' where nothing is selected
+fn selection[ed]
+    sp = _span[ed]
+    _between[ed.lines, sp[0], sp[1], sp[2], sp[3]]
+
+--- everything selected, the caret at the end
+fn all_chosen[ed]
+    bottom = len[ed.lines] - 1
+    ed.ar = 0
+    ed.ac = 0
+    ed.row = bottom
+    ed.col = _len_of[ed, bottom]
+    ed.want = ed.col
+    ed
+
+fn _word_char[ch]
+    ch in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'
+
+--- whether a character is a word's where the caret moves by words and a
+--- word is selected: a letter, a digit, `_`, and every character that is
+--- neither a space nor one of ASCII's marks — so café and 中文 are words
+--- (the colours keep `_word_char`: a name of Crow's is ASCII's)
+fn _in_word[ch]
+    if _word_char[ch]
+        return true
+    not (ch in ' \t!"#$%&\'()*+,-./:;<=>?@[\\]^\`{|}~')
+
+--- the word at a place selected, the caret after it: the word the place
+--- is in or begins, else the word that ends there, else the one character
+--- there, which is no word's
+fn word_at[ed, row, col]
+    ed = at[ed, row, col]
+    chars = split[ed.lines[ed.row], '']
+    n = len[chars]
+    if n eq 0
+        return ed
+    i = ed.col
+    if i gte n
+        i = n - 1
+    else
+        if not _in_word[chars[i]] and i gt 0
+            if _in_word[chars[i - 1]]
+                i = i - 1
+    if not _in_word[chars[i]]
+        ed.ac = i
+        ed.col = i + 1
+        ed.want = ed.col
+        return ed
+    a = i
+    while a gt 0 and _in_word[chars[a - 1]]
+        a = a - 1
+    b = i
+    while b lt n and _in_word[chars[b]]
+        b = b + 1
+    ed.ac = a
+    ed.col = b
+    ed.want = b
+    ed
+
+--- ---- changes: every edit replaces what lies between two places ----
+
+--- the line and the column where text put in at a place ends
+fn _end_row[r, words]
+    if words eq ''
+        return r
+    r + len[split[words, '\n']] - 1
+
+fn _end_col[col, words]
+    if words eq ''
+        return col
+    pieces = split[words, '\n']
+    if len[pieces] eq 1
+        return col + len[words]
+    len[pieces[len[pieces] - 1]]
+
+--- the lines with what lies between two places replaced by text (a line
+--- break in it makes lines)
+fn _spliced[lines, r1, c1, r2, c2, words]
+    first = lines[r1]
+    ending = lines[r2]
+    lead = slice[first, 0, c1]
+    rest = slice[ending, c2, len[ending]]
+    pieces = ['']
+    if words ne ''
+        pieces = split[words, '\n']
+    n = len[pieces]
+    made = [join[[lead, pieces[0]], '']]
+    if n eq 1
+        made = [join[[lead, pieces[0], rest], '']]
+    else
+        for i in range[1, n - 1]
+            made = push[made, pieces[i]]
+        made = push[made, join[[pieces[n - 1], rest], '']]
+    concat[concat[slice[lines, 0, r1], made], slice[lines, r2 + 1, len[lines]]]
+
+--- whether a change runs on from the one before it, as one step to undo:
+--- typing that goes on where the last ended (a word and the spaces after
+--- it are a step: a word begun after a space begins the next), and
+--- Backspaces, or Deletes, one after another on a line
+fn _joins[was, ch]
+    if ch.how eq 'typed' and was.how eq 'typed'
+        if ch.removed ne '' or '\n' in was.inserted
+            return false
+        if was.r1 ne ch.r1 or was.c1 + len[was.inserted] ne ch.c1
+            return false
+        n = len[was.inserted]
+        ended = slice[was.inserted, n - 1, n]
+        return not (ended eq ' ' and ch.inserted ne ' ')
+    if ch.how eq 'erased' and was.how eq 'erased'
+        return was.r1 eq ch.r1 and ch.c1 + len[ch.removed] eq was.c1
+    if ch.how eq 'cleared' and was.how eq 'cleared'
+        return was.r1 eq ch.r1 and ch.c1 eq was.c1
+    false
+
+--- how many changes are kept to undo
+fn most_kept[]
+    500
+
+--- a change kept for undo — joined to the one before it where it runs on
+--- from it — and what was undone forgotten: it can no longer be redone
+fn _kept[ed, ch]
+    ed.ahead = _no_changes[]
+    n = len[ed.past]
+    if n gt 0
+        was = ed.past[n - 1]
+        if _joins[was, ch]
+            if ch.how eq 'typed'
+                was.inserted = join[[was.inserted, ch.inserted], '']
+            if ch.how eq 'erased'
+                was.c1 = ch.c1
+                was.removed = join[[ch.removed, was.removed], '']
+            if ch.how eq 'cleared'
+                was.removed = join[[was.removed, ch.removed], '']
+            was.row2 = ch.row2
+            was.col2 = ch.col2
+            was.ar2 = ch.ar2
+            was.ac2 = ch.ac2
+            ed.past[n - 1] = was
+            return ed
+    ed.past = push[ed.past, ch]
+    if len[ed.past] gt most_kept[]
+        ed.past = slice[ed.past, len[ed.past] - most_kept[], len[ed.past]]
+    ed
+
+--- what lies between two places replaced by text, the change kept for
+--- undo: the caret after what was put in, nothing selected
+fn _replaced[ed, r1, c1, r2, c2, words, how]
+    removed = _between[ed.lines, r1, c1, r2, c2]
+    if removed eq '' and words eq ''
+        return ed
+    ch = Change[r1, c1, removed, words, ed.row, ed.col, ed.ar, ed.ac, 0, 0, 0, 0, how]
+    if r1 eq r2 and '\n' not in words
+        line = ed.lines[r1]
+        ed.lines[r1] = join[[slice[line, 0, c1], words, slice[line, c2, len[line]]], '']
+    else
+        ed.lines = _spliced[ed.lines, r1, c1, r2, c2, words]
+    ed.row = _end_row[r1, words]
+    ed.col = _end_col[c1, words]
+    ed.ar = ed.row
+    ed.ac = ed.col
+    ed.want = ed.col
+    ed.dirty = true
+    ch.row2 = ed.row
+    ch.col2 = ed.col
+    ch.ar2 = ed.row
+    ch.ac2 = ed.col
+    _kept[ed, ch]
+
+--- the caret and the anchor set after the change just made, and kept as
+--- where it left them (for redo)
+fn _settled[ed, row, col, ar, ac]
+    ed.row = row
+    ed.col = col
+    ed.ar = ar
+    ed.ac = ac
+    ed.want = col
+    n = len[ed.past]
+    if n gt 0
+        was = ed.past[n - 1]
+        was.row2 = row
+        was.col2 = col
+        was.ar2 = ar
+        was.ac2 = ac
+        ed.past[n - 1] = was
+    ed
+
+--- Ctrl+Z: the last change taken back, the caret and the selection as
+--- they were before it
+fn undone[ed]
+    n = len[ed.past]
+    if n eq 0
+        return ed
+    ch = ed.past[n - 1]
+    ed.past = slice[ed.past, 0, n - 1]
+    ed.lines = _spliced[ed.lines, ch.r1, ch.c1, _end_row[ch.r1, ch.inserted], _end_col[ch.c1, ch.inserted], ch.removed]
+    ed.row = ch.row
+    ed.col = ch.col
+    ed.ar = ch.ar
+    ed.ac = ch.ac
+    ed.want = ed.col
+    ed.dirty = true
+    ed.ahead = push[ed.ahead, ch]
+    kept_inside[ed]
+
+--- Ctrl+Shift+Z or Ctrl+Y: the change last undone made again
+fn redone[ed]
+    n = len[ed.ahead]
+    if n eq 0
+        return ed
+    ch = ed.ahead[n - 1]
+    ed.ahead = slice[ed.ahead, 0, n - 1]
+    ed.lines = _spliced[ed.lines, ch.r1, ch.c1, _end_row[ch.r1, ch.removed], _end_col[ch.c1, ch.removed], ch.inserted]
+    ed.row = ch.row2
+    ed.col = ch.col2
+    ed.ar = ch.ar2
+    ed.ac = ch.ac2
+    ed.want = ed.col
+    ed.dirty = true
+    ed.past = push[ed.past, ch]
+    kept_inside[ed]
+
+--- ---- editing ----
+
+--- the text put in at the caret, in place of what is selected (a line
+--- break in it makes lines), the caret after it
 fn insert[ed, words]
     t = replace[replace[words, '\r\n', '\n'], '\r', '\n']
     if t eq ''
         return ed
-    line = ed.lines[ed.row]
-    before = slice[line, 0, ed.col]
-    after = slice[line, ed.col, len[line]]
-    pieces = split[t, '\n']
-    if len[pieces] eq 1
-        ed.lines[ed.row] = '`before``t``after`'
-        ed.col = ed.col + len[t]
-    else
-        last = pieces[len[pieces] - 1]
-        made = ['`before``pieces[0]`']
-        for i in range[1, len[pieces] - 1]
-            made = push[made, pieces[i]]
-        made = push[made, '`last``after`']
-        ed.lines = concat[concat[slice[ed.lines, 0, ed.row], made], slice[ed.lines, ed.row + 1, len[ed.lines]]]
-        ed.row = ed.row + len[pieces] - 1
-        ed.col = len[last]
-    ed.want = ed.col
-    ed.dirty = true
-    ed
+    how = ''
+    if len[t] eq 1 and t ne '\n'
+        how = 'typed'
+    sp = _span[ed]
+    _replaced[ed, sp[0], sp[1], sp[2], sp[3], t, how]
 
 --- the spaces a line begins with
 fn _indent[line]
@@ -119,55 +401,95 @@ fn _indent[line]
         n = n + 1
     n
 
---- Enter: the line broken at the caret, the new line indented as the one
---- it came from
+--- Enter: the line broken at the caret (what is selected goes), the new
+--- line indented as the one it came from
 fn newline[ed]
-    keep = _indent[ed.lines[ed.row]]
-    if keep gt ed.col
-        keep = ed.col
-    spaces = repeat[' ', keep]
-    insert[ed, '\n`spaces`']
+    sp = _span[ed]
+    keep = _indent[ed.lines[sp[0]]]
+    if keep gt sp[1]
+        keep = sp[1]
+    _replaced[ed, sp[0], sp[1], sp[2], sp[3], join[['\n', repeat[' ', keep]], ''], '']
 
---- Backspace: the character before the caret, or the line break before
---- its line
+--- what is selected taken out
+fn removed_selection[ed]
+    sp = _span[ed]
+    _replaced[ed, sp[0], sp[1], sp[2], sp[3], '', '']
+
+--- Backspace: what is selected, else the character before the caret, or
+--- the line break before its line
 fn back[ed]
+    if selecting[ed]
+        return removed_selection[ed]
     if ed.col gt 0
-        line = ed.lines[ed.row]
-        ed.lines[ed.row] = '`slice[line, 0, ed.col - 1]``slice[line, ed.col, len[line]]`'
-        ed.col = ed.col - 1
-        ed.want = ed.col
-        ed.dirty = true
-        return ed
+        return _replaced[ed, ed.row, ed.col - 1, ed.row, ed.col, '', 'erased']
     if ed.row eq 0
         return ed
-    above = ed.lines[ed.row - 1]
-    joined = '`above``ed.lines[ed.row]`'
-    ed.lines = concat[concat[slice[ed.lines, 0, ed.row - 1], [joined]], slice[ed.lines, ed.row + 1, len[ed.lines]]]
-    ed.row = ed.row - 1
-    ed.col = len[above]
-    ed.want = ed.col
-    ed.dirty = true
-    ed
+    _replaced[ed, ed.row - 1, _len_of[ed, ed.row - 1], ed.row, 0, '', '']
 
---- Delete: the character after the caret, or the line break after it
+--- Delete: what is selected, else the character after the caret, or the
+--- line break after it
 fn forward[ed]
-    line = ed.lines[ed.row]
-    if ed.col lt len[line]
-        ed.lines[ed.row] = '`slice[line, 0, ed.col]``slice[line, ed.col + 1, len[line]]`'
-        ed.dirty = true
-        return ed
+    if selecting[ed]
+        return removed_selection[ed]
+    if ed.col lt _len_of[ed, ed.row]
+        return _replaced[ed, ed.row, ed.col, ed.row, ed.col + 1, '', 'cleared']
     if ed.row + 1 gte len[ed.lines]
         return ed
-    joined = '`line``ed.lines[ed.row + 1]`'
-    ed.lines = concat[concat[slice[ed.lines, 0, ed.row], [joined]], slice[ed.lines, ed.row + 2, len[ed.lines]]]
-    ed.dirty = true
-    ed
+    _replaced[ed, ed.row, ed.col, ed.row + 1, 0, '', '']
+
+--- Shift+Tab on a line: up to four of its leading spaces taken away, the
+--- caret (and what is selected on the line) moved back with them
+fn dedent[ed]
+    row = ed.row
+    n = min[4, _indent[ed.lines[row]]]
+    if n eq 0
+        return ed
+    col = max[0, ed.col - n]
+    ac = col
+    if ed.ar eq row
+        ac = max[0, ed.ac - n]
+    ed = _replaced[ed, row, 0, row, n, '', '']
+    _settled[ed, row, col, row, ac]
+
+--- Tab or Shift+Tab over a selection of several lines: each of its lines
+--- moved four spaces in or out (a line the selection only reaches the
+--- start of is left as it is), the lines selected whole after
+fn indented[ed, inward]
+    sp = _span[ed]
+    r1 = sp[0]
+    r2 = sp[2]
+    if sp[3] eq 0 and r2 gt r1
+        r2 = r2 - 1
+    onward = ed.ar lt ed.row or (ed.ar eq ed.row and ed.ac lt ed.col)
+    made = slice[[''], 0, 0]
+    for i in range[r1, r2 + 1]
+        line = ed.lines[i]
+        if inward
+            if line eq ''
+                made = push[made, line]
+            else
+                made = push[made, join[['    ', line], '']]
+        else
+            made = push[made, slice[line, min[4, _indent[line]], len[line]]]
+    words = join[made, '\n']
+    width = _len_of[ed, r2]
+    if words eq _between[ed.lines, r1, 0, r2, width]
+        return ed
+    ed = _replaced[ed, r1, 0, r2, width, words, '']
+    reach = len[made[len[made] - 1]]
+    if onward
+        return _settled[ed, r2, reach, r1, 0]
+    _settled[ed, r1, 0, r2, reach]
+
+--- ---- moving ----
 
 --- the caret up or down `n` lines, keeping the column it wants
 fn vertical[ed, n]
     row = _clamp[ed.row + n, 0, len[ed.lines] - 1]
     ed.row = row
     ed.col = min[ed.want, _len_of[ed, row]]
+    ed.ar = ed.row
+    ed.ac = ed.col
     ed
 
 fn left_one[ed]
@@ -178,6 +500,8 @@ fn left_one[ed]
             ed.row = ed.row - 1
             ed.col = _len_of[ed, ed.row]
     ed.want = ed.col
+    ed.ar = ed.row
+    ed.ac = ed.col
     ed
 
 fn right_one[ed]
@@ -187,6 +511,39 @@ fn right_one[ed]
         if ed.row + 1 lt len[ed.lines]
             ed.row = ed.row + 1
             ed.col = 0
+    ed.want = ed.col
+    ed.ar = ed.row
+    ed.ac = ed.col
+    ed
+
+--- to the start of the word before the caret (from a line's start, to
+--- the end of the line above)
+fn word_left[ed]
+    if ed.col eq 0
+        return left_one[ed]
+    chars = split[ed.lines[ed.row], '']
+    i = min[ed.col, len[chars]]
+    while i gt 0 and not _in_word[chars[i - 1]]
+        i = i - 1
+    while i gt 0 and _in_word[chars[i - 1]]
+        i = i - 1
+    ed = at[ed, ed.row, i]
+    ed.want = ed.col
+    ed
+
+--- to the end of the word after the caret (from a line's end, to the
+--- start of the line below)
+fn word_right[ed]
+    chars = split[ed.lines[ed.row], '']
+    n = len[chars]
+    if ed.col gte n
+        return right_one[ed]
+    i = ed.col
+    while i lt n and not _in_word[chars[i]]
+        i = i + 1
+    while i lt n and _in_word[chars[i]]
+        i = i + 1
+    ed = at[ed, ed.row, i]
     ed.want = ed.col
     ed
 
@@ -198,24 +555,39 @@ fn home[ed]
         first = 0
     ed.col = first
     ed.want = ed.col
+    ed.ar = ed.row
+    ed.ac = ed.col
     ed
 
 fn end_of[ed]
     ed.col = _len_of[ed, ed.row]
     ed.want = ed.col
+    ed.ar = ed.row
+    ed.ac = ed.col
     ed
 
---- the first line and column shown moved so the caret shows
+--- the first line and column shown moved so the caret shows (a line the
+--- wheel left half shown at the top is shown whole)
 fn shown_caret[ed, rows, cols]
-    if ed.row lt ed.top
+    if ed.row lte ed.top
         ed.top = ed.row
+        ed.spin = float[ed.top]
     if ed.row gte ed.top + rows
         ed.top = ed.row - rows + 1
-    ed.spin = float[ed.top]
+        ed.spin = float[ed.top]
     if ed.col lt ed.left
         ed.left = ed.col
     if ed.col gte ed.left + cols
         ed.left = ed.col - cols + 1
+    ed
+
+--- while the search is open its bar lies over the box's first lines: a
+--- match shown there is shown two lines lower, where the text goes on
+--- above it
+fn clear_of_bar[ed]
+    if ed.finding and ed.top gt 0 and ed.row lt ed.top + 2
+        ed.top = max[0, ed.row - 2]
+        ed.spin = float[ed.top]
     ed
 
 --- the wheel's turn over the box: lines up or down (a fraction kept), as
@@ -226,18 +598,33 @@ fn wheeled[ed, dy, rows]
     ed.top = int[ed.spin]
     ed
 
---- a key pressed, applied: `rows` is how many lines a page is
-fn keyed[ed, key, shift, rows]
-    if key eq 'Enter'
-        return newline[ed]
-    if key eq 'Backspace'
-        return back[ed]
-    if key eq 'Delete'
-        return forward[ed]
-    if key eq 'Tab'
-        if shift
-            return dedent[ed]
-        return insert[ed, repeat[' ', 4 - ed.col % 4]]
+fn _is_move[key]
+    key in ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']
+
+--- a key that moves the caret, applied, nothing selected after: by a
+--- step, or `far` — by a `word`, to the `line`'s ends, to the `text`'s
+--- ends; `rows` is how many lines a page is
+fn _stepped[ed, key, far, rows]
+    if far eq 'text'
+        if key eq 'ArrowUp' or key eq 'Home'
+            ed = at[ed, 0, 0]
+        else
+            bottom = len[ed.lines] - 1
+            ed = at[ed, bottom, _len_of[ed, bottom]]
+        ed.want = ed.col
+        return ed
+    if far eq 'line'
+        if key eq 'ArrowLeft'
+            return home[ed]
+        if key eq 'ArrowRight'
+            return end_of[ed]
+        return ed
+    if far eq 'word'
+        if key eq 'ArrowLeft'
+            return word_left[ed]
+        if key eq 'ArrowRight'
+            return word_right[ed]
+        return ed
     if key eq 'ArrowLeft'
         return left_one[ed]
     if key eq 'ArrowRight'
@@ -262,65 +649,316 @@ fn keyed[ed, key, shift, rows]
         return ed
     ed
 
---- Shift+Tab: up to four of the line's leading spaces taken away
-fn dedent[ed]
-    line = ed.lines[ed.row]
-    n = min[4, _indent[line]]
-    if n eq 0
+--- a moving key applied: with Shift what lies between the anchor and the
+--- caret is selected; without it nothing is, and Left and Right from a
+--- selection go to its start and its end
+fn moved_by[ed, key, shift, far, rows]
+    if not _is_move[key]
         return ed
-    ed.lines[ed.row] = slice[line, n, len[line]]
-    ed.col = max[0, ed.col - n]
-    ed.want = ed.col
-    ed.dirty = true
+    ar = ed.ar
+    ac = ed.ac
+    if not shift and far eq '' and selecting[ed]
+        sp = _span[ed]
+        if key eq 'ArrowLeft'
+            ed = at[ed, sp[0], sp[1]]
+            ed.want = ed.col
+            return ed
+        if key eq 'ArrowRight'
+            ed = at[ed, sp[2], sp[3]]
+            ed.want = ed.col
+            return ed
+    ed = _stepped[ed, key, far, rows]
+    if shift
+        ed.ar = ar
+        ed.ac = ac
     ed
 
---- where a press at (x, y) — the drawing's pixels — puts the caret: the
---- lines are drawn offset by the fraction the wheel scrolled past
-fn caret_at[c, ed, box, numbers, x, y]
+--- a key pressed, applied: `rows` is how many lines a page is
+fn keyed[ed, key, shift, rows]
+    if key eq 'Enter'
+        return newline[ed]
+    if key eq 'Backspace'
+        return back[ed]
+    if key eq 'Delete'
+        return forward[ed]
+    if key eq 'Tab'
+        sp = _span[ed]
+        if sp[0] ne sp[2]
+            return indented[ed, not shift]
+        if shift
+            return dedent[ed]
+        return insert[ed, repeat[' ', 4 - sp[1] % 4]]
+    moved_by[ed, key, shift, '', rows]
+
+--- how far a moving key goes with Ctrl or Cmd held: Home and End to the
+--- text's ends, Up and Down with Cmd too, Left and Right to the line's
+--- ends with Cmd and by a word with Ctrl
+fn _far[key, cmd]
+    if key eq 'Home' or key eq 'End'
+        return 'text'
+    if key eq 'ArrowUp' or key eq 'ArrowDown'
+        if cmd
+            return 'text'
+        return ''
+    if key eq 'ArrowLeft' or key eq 'ArrowRight'
+        if cmd
+            return 'line'
+        return 'word'
+    ''
+
+--- where a press at (x, y) — the drawing's pixels — lands in the text,
+--- its line then its column: the lines are drawn offset by the fraction
+--- the wheel scrolled past
+fn _place_at[c, ed, box, numbers, x, y]
     s = lory.px[c]
     frac = ed.spin - float[ed.top]
-    row = ed.top + int[(y - box[1] * s - pad[] * s) / (line_h[] * s) + frac]
+    row = _clamp[ed.top + int[(y - box[1] * s - pad[] * s) / (line_h[] * s) + frac], 0, len[ed.lines] - 1]
     tx = box[0] * s + pad[] * s + _gutter_cols[ed, numbers] * cell[c]
-    col = ed.left + int[(x - tx) / cell[c] + 0.5]
-    at[ed, row, col]
+    col = _clamp[ed.left + int[(x - tx) / cell[c] + 0.5], 0, _len_of[ed, row]]
+    [row, col]
+
+--- the caret put where a press at (x, y) lands, nothing selected
+fn caret_at[c, ed, box, numbers, x, y]
+    p = _place_at[c, ed, box, numbers, x, y]
+    at[ed, p[0], p[1]]
 
 fn _in_box[c, box, x, y]
     s = lory.px[c]
     x gte box[0] * s and y gte box[1] * s and x lt (box[0] + box[2]) * s and y lt (box[1] + box[3]) * s
 
+--- ---- the search ----
+
+--- every place the search's words are found, in the text's order: the
+--- letters' case is not looked at. (A letter whose small form is longer
+--- than itself — the dotted capital I — would move every column after
+--- it: the words, or a line, that hold one are compared as written, so a
+--- match's column is always the text's own)
+fn found_in[ed]
+    hits = _no_hits[]
+    if ed.needle eq ''
+        return hits
+    q = lower[ed.needle]
+    n = len[ed.needle]
+    alike = len[q] eq n
+    lines = ed.lines
+    for r in range[len[lines]]
+        line = lines[r]
+        hay = lower[line]
+        pin = q
+        if not alike or len[hay] ne len[line]
+            hay = line
+            pin = ed.needle
+        if pin in hay
+            pieces = split[hay, pin]
+            col = 0
+            i = 0
+            while i lt len[pieces] - 1
+                col = col + len[pieces[i]]
+                hits = push[hits, Hit[r, col]]
+                col = col + n
+                i = i + 1
+    hits
+
+--- a match selected, the caret at its end
+fn _hit_chosen[ed, h]
+    ed.ar = h.row
+    ed.ac = h.col
+    ed.row = h.row
+    ed.col = h.col + len[ed.needle]
+    ed.want = ed.col
+    kept_inside[ed]
+
+--- the next match selected (`onward`), or the one before: after the last
+--- comes the first, before the first the last. From a selection the
+--- search goes on past where it begins; from a bare caret it takes a
+--- match that begins there
+fn sought[ed, onward]
+    hits = found_in[ed]
+    n = len[hits]
+    if n eq 0
+        return ed
+    sp = _span[ed]
+    past_it = selecting[ed]
+    got = -1
+    if onward
+        i = 0
+        while i lt n and got lt 0
+            h = hits[i]
+            if h.row gt sp[0] or (h.row eq sp[0] and h.col gt sp[1]) or (not past_it and h.row eq sp[0] and h.col eq sp[1])
+                got = i
+            i = i + 1
+        if got lt 0
+            got = 0
+    else
+        i = n - 1
+        while i gte 0 and got lt 0
+            h = hits[i]
+            if h.row lt sp[0] or (h.row eq sp[0] and h.col lt sp[1])
+                got = i
+            i = i - 1
+        if got lt 0
+            got = n - 1
+    _hit_chosen[ed, hits[got]]
+
+--- the search's words set: the first match at or after where the
+--- selection begins is selected (so a match stays while the words typed
+--- still fit it), nothing where there is none
+fn needle_set[ed, words]
+    ed.needle = replace[words, '\n', ' ']
+    sp = _span[ed]
+    ed = at[ed, sp[0], sp[1]]
+    ed.want = ed.col
+    hits = found_in[ed]
+    n = len[hits]
+    if n eq 0
+        return ed
+    got = -1
+    i = 0
+    while i lt n and got lt 0
+        h = hits[i]
+        if h.row gt sp[0] or (h.row eq sp[0] and h.col gte sp[1])
+            got = i
+        i = i + 1
+    if got lt 0
+        got = 0
+    _hit_chosen[ed, hits[got]]
+
+--- Ctrl+F: the search opened; what is selected on one line is what it
+--- looks for, else what it last looked for
+fn find_opened[ed]
+    ed.finding = true
+    if selecting[ed]
+        sp = _span[ed]
+        if sp[0] eq sp[2]
+            ed.needle = selection[ed]
+    ed
+
+--- a key pressed while the search is open: Enter and Down go to the next
+--- match, Shift+Enter and Up to the one before, Backspace takes the last
+--- of its words, Escape closes it
+fn find_keyed[ed, key, shift]
+    if key eq 'Escape'
+        ed.finding = false
+        return ed
+    if key eq 'Enter'
+        return sought[ed, not shift]
+    if key eq 'ArrowDown'
+        return sought[ed, true]
+    if key eq 'ArrowUp'
+        return sought[ed, false]
+    if key eq 'Backspace'
+        n = len[ed.needle]
+        if n eq 0
+            return ed
+        return needle_set[ed, slice[ed.needle, 0, n - 1]]
+    ed
+
+--- ---- a frame's input ----
+
 --- the frame's input applied to the editor, which has the keyboard where
 --- `focused`: what is typed, the keys, a press in the box (the caret
---- placed) and the wheel over it. Ctrl or Cmd with S asks to save, with
---- Enter to run (Shift too: to run all)
+--- placed; with Shift, or dragged, a selection; twice, a word) and the
+--- wheel over it. Ctrl or Cmd with S asks to save, with Enter to run
+--- (Shift too: to run all), with A selects all, with Z undoes (Shift
+--- too, or Y: redoes), with F opens the search. The page's `copy` and
+--- `cut` answer the selected text, and `cut` takes it out
 fn typed[c, ed, evs, box, focused]
     saved = false
     ran = ''
+    copied = ''
+    asked = false
     rows = rows_in[box]
     moved = false
+    ed = kept_inside[ed]
     for e in evs
         if e.on eq 'wheel' and _in_box[c, box, e.x, e.y]
             ed = wheeled[ed, e.dy, rows]
         if e.on eq 'down' and _in_box[c, box, e.x, e.y]
-            ed = caret_at[c, ed, box, true, e.x, e.y]
+            p = _place_at[c, ed, box, true, e.x, e.y]
+            if e.shift
+                ed.row = p[0]
+                ed.col = p[1]
+            else
+                ed = at[ed, p[0], p[1]]
             ed.want = ed.col
+            ed.drag = true
+            ed.finding = false
+        if (e.on eq 'move' or e.on eq 'up') and ed.drag
+            p = _place_at[c, ed, box, true, e.x, e.y]
+            ed.row = p[0]
+            ed.col = p[1]
+            ed.want = ed.col
+            moved = true
+        if e.on eq 'up' or e.on eq 'leave' or e.on eq 'blur'
+            ed.drag = false
+        if e.on eq 'double' and _in_box[c, box, e.x, e.y]
+            p = _place_at[c, ed, box, true, e.x, e.y]
+            ed = word_at[ed, p[0], p[1]]
+            ed.drag = false
+        if e.on eq 'copy'
+            copied = selection[ed]
+            asked = true
+        if e.on eq 'cut'
+            copied = selection[ed]
+            asked = true
+            if focused
+                ed = removed_selection[ed]
+                moved = true
         if focused
             if e.on eq 'text'
-                ed = insert[ed, e.words]
+                if ed.finding
+                    ed = needle_set[ed, join[[ed.needle, e.words], '']]
+                else
+                    ed = insert[ed, e.words]
                 moved = true
             if e.on eq 'key'
+                k = lower[e.key]
                 if e.ctrl or e.meta
-                    if lower[e.key] eq 's'
+                    if k eq 's'
                         saved = true
                     if e.key eq 'Enter'
                         ran = 'run'
                         if e.shift
                             ran = 'all'
+                    if k eq 'a'
+                        ed = all_chosen[ed]
+                    if k eq 'z'
+                        if e.shift
+                            ed = redone[ed]
+                        else
+                            ed = undone[ed]
+                        moved = true
+                    if k eq 'y'
+                        ed = redone[ed]
+                        moved = true
+                    if k eq 'f'
+                        ed = find_opened[ed]
+                    if _is_move[e.key]
+                        reach = _far[e.key, e.meta]
+                        if reach ne ''
+                            ed = moved_by[ed, e.key, e.shift, reach, rows]
+                            moved = true
                 else
-                    ed = keyed[ed, e.key, e.shift, rows]
-                    moved = true
+                    if ed.finding
+                        ed = find_keyed[ed, e.key, e.shift]
+                        --- (a key the search does nothing with — Shift
+                        --- alone — leaves the view where the wheel put it)
+                        if e.key in ['Enter', 'ArrowDown', 'ArrowUp', 'Backspace']
+                            moved = true
+                    else
+                        if e.alt and (e.key eq 'ArrowLeft' or e.key eq 'ArrowRight')
+                            ed = moved_by[ed, e.key, e.shift, 'word', rows]
+                            moved = true
+                        else
+                            if _is_move[e.key] or e.key in ['Enter', 'Backspace', 'Delete', 'Tab']
+                                ed = keyed[ed, e.key, e.shift, rows]
+                                moved = true
+    --- (a drag ends with its press, whether or not the release was seen)
+    if ed.drag and not lory.pressed[c]
+        ed.drag = false
     if moved
-        ed = shown_caret[ed, rows, cols_in[c, ed, box, true]]
-    Typed[ed, saved, ran]
+        ed = clear_of_bar[shown_caret[ed, rows, cols_in[c, ed, box, true]]]
+    Typed[ed, saved, ran, copied, asked]
 
 --- the console's last line shown: the lines scrolled to the end
 fn follow[ed, box]
@@ -331,17 +969,29 @@ fn follow[ed, box]
 
 --- ---- colours ----
 
---- the colours an editor is drawn in
-struct Look [ground, gutter, ink, muted, number, caret, here, keyword, words, digits, comment]
+--- the colours an editor is drawn in: its ground, the gutter's, the
+--- text's ink, the caret's line number and the others, the caret, the
+--- caret's line, a keyword, text between quotes, a number, a comment, the
+--- box's edge (and with the keyboard), what is selected, a match of the
+--- search, and the search's own ground and ink
+struct Look [ground, gutter, ink, muted, number, caret, here, keyword, words, digits, comment, edge, edge_on, chosen, hit, panel, panel_ink]
 
 fn dark[]
-    Look[lory.hex['#0b0f13'], lory.hex['#10161c'], lory.hex['#e8edf2'], lory.hex['#8a9bad'], lory.hex['#4b5a6a'], lory.hex['#f6c343'], lory.hex['#151d26'], lory.hex['#c792ea'], lory.hex['#a5d6a7'], lory.hex['#f78c6c'], lory.hex['#6b7d8f']]
+    Look[lory.hex['#0b0f13'], lory.hex['#10161c'], lory.hex['#e8edf2'], lory.hex['#8a9bad'], lory.hex['#4b5a6a'], lory.hex['#f6c343'], lory.hex['#151d26'], lory.hex['#c792ea'], lory.hex['#a5d6a7'], lory.hex['#f78c6c'], lory.hex['#6b7d8f'], lory.hex['#2a3440'], lory.hex['#60a5fa'], lory.hex['#264f78'], lory.hex['#574516'], lory.hex['#1b2530'], lory.hex['#e8edf2']]
+
+--- the same on a white ground: dark ink, and colours that hold against
+--- white
+fn light[]
+    Look[lory.hex['#ffffff'], lory.hex['#f3f5f8'], lory.hex['#1b222b'], lory.hex['#5d6773'], lory.hex['#a0a9b4'], lory.hex['#9a6519'], lory.hex['#f1f4f8'], lory.hex['#7c3aed'], lory.hex['#177a4e'], lory.hex['#b4450c'], lory.hex['#6b7785'], lory.hex['#dce1e8'], lory.hex['#2f6fb5'], lory.hex['#cfe3fb'], lory.hex['#fde9a8'], lory.hex['#f6f7f9'], lory.hex['#1b222b']]
+
+--- the look an editor is drawn in
+fn look_of[ed]
+    if ed.look eq 'light'
+        return light[]
+    dark[]
 
 fn keywords[]
     ['fn', 'use', 'struct', 'test', 'if', 'else', 'for', 'in', 'while', 'return', 'and', 'or', 'not', 'eq', 'ne', 'lt', 'gt', 'lte', 'gte', 'view', 'derive', 'true', 'false', 'break', 'continue', 'as']
-
-fn _word_char[ch]
-    ch in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'
 
 --- each character's colour by what it belongs to: a comment (`---` to
 --- the line's end), text (between quotes, a backslash escaping), a
@@ -394,20 +1044,73 @@ fn colours[chars, lk]
 
 --- ---- drawing ----
 
+--- how many matches the search has and which is selected, in words
+fn _count_words[ed, hits]
+    if ed.needle eq ''
+        return ''
+    n = len[hits]
+    if n eq 0
+        return 'none'
+    sp = _span[ed]
+    which = -1
+    i = 0
+    while i lt n and which lt 0
+        h = hits[i]
+        if h.row eq sp[0] and h.col eq sp[1]
+            which = i
+        i = i + 1
+    if which lt 0 or not selecting[ed]
+        return '`n` found'
+    '`which + 1` of `n`'
+
+--- the search drawn at the box's top right: "Find", its words (their end
+--- kept in sight) with a caret while it has the keyboard, and how many
+--- matches there are
+fn _find_bar[c, ed, lk, x, y, w, hits, focused]
+    s = lory.px[c]
+    bw = min[300.0 * s, w - 16.0 * s]
+    if bw lt 90.0 * s
+        return c
+    bh = 26.0 * s
+    bx = x + w - bw - 8.0 * s
+    by = y + 6.0 * s
+    c = lory.rect[c, bx, by, bw, bh, lk.panel]
+    c = lory.outline[c, bx, by, bw, bh, 1.0 * s, lk.edge_on]
+    ts = 12.0 * s
+    rise = (bh - lory.line_height[c, ts]) / 2.0
+    c = lory.text[c, bx + 8.0 * s, by + rise, 'Find', ts, lk.muted]
+    said = _count_words[ed, hits]
+    c = lory.text_right[c, bx + bw - 8.0 * s, by + rise, said, ts, lk.muted]
+    qx = bx + 16.0 * s + lory.measure[c, 'Find', ts]
+    room = bx + bw - 16.0 * s - lory.measure[c, said, ts] - qx
+    if room lt 8.0 * s
+        return c
+    kept = lory.clipped[c]
+    c = lory.clip[c, qx, by, room, bh]
+    qw = lory.measure[c, ed.needle, ts]
+    off = 0.0
+    if qw gt room - 3.0 * s
+        off = qw - (room - 3.0 * s)
+    c = lory.text[c, qx - off, by + rise, ed.needle, ts, lk.panel_ink]
+    if focused and (int[lory.time[c] / 530.0] % 2) eq 0
+        c = lory.rect[c, qx - off + qw + 1.0 * s, by + 5.0 * s, 1.5 * s, bh - 10.0 * s, lk.caret]
+    lory.unclip[c, kept]
+
 --- the editor drawn into its box: its lines from the first shown, offset
 --- by the fraction of a line the wheel scrolled past, line numbers where
---- `numbers`, and the caret where it is `focused`
+--- `numbers`, the search's matches and what is selected behind the text,
+--- the caret where it is `focused`, and the search where it is open
 fn drawn[c, ed, box, focused, numbers]
-    lk = dark[]
+    lk = look_of[ed]
     s = lory.px[c]
     x = box[0] * s
     y = box[1] * s
     w = box[2] * s
     h = box[3] * s
     c = lory.rect[c, x, y, w, h, lk.ground]
-    edge = lory.hex['#2a3440']
+    edge = lk.edge
     if focused
-        edge = lory.hex['#60a5fa']
+        edge = lk.edge_on
     c = lory.outline[c, x, y, w, h, 1.0 * s, edge]
     kept = lory.clipped[c]
     c = lory.clip[c, x + 1.0 * s, y + 1.0 * s, w - 2.0 * s, h - 2.0 * s]
@@ -420,20 +1123,32 @@ fn drawn[c, ed, box, focused, numbers]
     tx = x + pad[] * s + gutter
     first = ed.top
     frac = ed.spin - float[ed.top]
-    last = min[len[ed.lines], first + rows_in[box] + 2]
+    lines = ed.lines
+    last = min[len[lines], first + rows_in[box] + 2]
     cols = cols_in[c, ed, box, numbers] + 1
+    --- (what is selected, and the search's matches on the lines shown)
+    sp = _span[ed]
+    chosen = selecting[ed]
+    hits = _no_hits[]
+    near = _no_hits[]
+    span_w = float[len[ed.needle]] * cw
+    if ed.finding
+        hits = found_in[ed]
+        for hit in hits
+            if hit.row gte first and hit.row lt last
+                near = push[near, hit]
     --- (the glyphs' line is set a little below the line's top)
     rise = (lh - lory.line_height[c, ts]) / 2.0
     for i in range[first, last]
         ly = y + pad[] * s + (float[i - ed.top] - frac) * lh
-        if focused and i eq ed.row
+        if focused and i eq ed.row and not chosen
             c = lory.rect[c, x + gutter, ly, w - gutter, lh, lk.here]
         if numbers
             num_color = lk.number
             if i eq ed.row
                 num_color = lk.muted
             c = lory.text_right[c, x + gutter - cw, ly + rise, '`i + 1`', ts, num_color]
-        chars = split[ed.lines[i], '']
+        chars = split[lines[i], '']
         --- (code coloured; a job's output, drawn without numbers, plain)
         tints = for ch in chars
             lk.ink
@@ -442,6 +1157,20 @@ fn drawn[c, ed, box, focused, numbers]
         upto = min[len[chars], ed.left + cols]
         kept_line = lory.clipped[c]
         c = lory.clip[c, tx - 1.0 * s, y, w - (tx - x), h]
+        for hit in near
+            if hit.row eq i
+                c = lory.rect[c, tx + float[hit.col - ed.left] * cw, ly, span_w, lh, lk.hit]
+        if chosen and i gte sp[0] and i lte sp[2]
+            a = 0
+            if i eq sp[0]
+                a = sp[1]
+            b = len[chars]
+            --- (a line break selected shows as half a cell)
+            more = 0.5
+            if i eq sp[2]
+                b = sp[3]
+                more = 0.0
+            c = lory.rect[c, tx + float[a - ed.left] * cw, ly, (float[b - a] + more) * cw, lh, lk.chosen]
         for j in range[ed.left, upto]
             ch = chars[j]
             if ch ne ' ' and ch ne '\t'
@@ -449,11 +1178,13 @@ fn drawn[c, ed, box, focused, numbers]
                 gw = lory.measure[c, ch, ts]
                 c = lory.text[c, cx + (cw - gw) / 2.0, ly + rise, ch, ts, tints[j]]
         c = lory.unclip[c, kept_line]
-    if focused and (int[lory.time[c] / 530.0] % 2) eq 0
+    if focused and not ed.finding and (int[lory.time[c] / 530.0] % 2) eq 0
         cy = y + pad[] * s + (float[ed.row - ed.top] - frac) * lh
         cx = tx + (ed.col - ed.left) * cw
         if cx gte tx - 1.0 and cy gte y - lh and cy lt y + h
             c = lory.rect[c, cx - 1.0 * s, cy + 1.0 * s, 2.0 * s, lh - 2.0 * s, lk.caret]
+    if ed.finding
+        c = _find_bar[c, ed, lk, x, y, w, hits, focused]
     lory.unclip[c, kept]
 
 --- ---- tests ----
@@ -600,3 +1331,476 @@ test a_press_places_the_caret_on_its_line_and_column[]
     placed = typed[p, of_text['ab\nc'], lory.events[p], box, true]
     placed.ed.row eq 1
     placed.ed.col eq 1
+
+--- ---- tests: the selection, changes undone, the search, the looks ----
+
+test shift_selects_and_typing_replaces_what_is_selected[]
+    ed = at[of_text['hello world\nsecond'], 0, 6]
+    selecting[ed] eq false
+    selection[ed] eq ''
+    ed = keyed[ed, 'End', true, 10]
+    selecting[ed] eq true
+    selection[ed] eq 'world'
+    ed = insert[ed, 'there']
+    ed.lines eq ['hello there', 'second']
+    selecting[ed] eq false
+    ed.col eq 11
+    --- (Shift+Down takes the selection over the line's end; Backspace
+    --- takes it out, and the lines join)
+    ed = at[ed, 0, 5]
+    ed.want = 5
+    ed = keyed[ed, 'ArrowDown', true, 10]
+    selection[ed] eq ' there\nsecon'
+    ed = keyed[ed, 'Backspace', false, 10]
+    ed.lines eq ['hellod']
+    ed.row eq 0
+    ed.col eq 5
+    selecting[ed] eq false
+
+test a_plain_arrow_lets_the_selection_go_at_its_ends[]
+    ed = at[of_text['abcdef'], 0, 1]
+    ed = keyed[ed, 'ArrowRight', true, 10]
+    ed = keyed[ed, 'ArrowRight', true, 10]
+    selection[ed] eq 'bc'
+    to_start = keyed[ed, 'ArrowLeft', false, 10]
+    to_start.col eq 1
+    selecting[to_start] eq false
+    to_end = keyed[ed, 'ArrowRight', false, 10]
+    to_end.col eq 3
+    selecting[to_end] eq false
+    --- (Shift+Left from the anchor selects backwards: the caret before it)
+    back_sel = keyed[keyed[at[of_text['abcdef'], 0, 3], 'ArrowLeft', true, 10], 'ArrowLeft', true, 10]
+    selection[back_sel] eq 'bc'
+    back_sel.col eq 1
+    gone = keyed[ed, 'Delete', false, 10]
+    gone.lines eq ['adef']
+    gone.col eq 1
+    --- (Enter breaks the line where the selection was)
+    broken = keyed[ed, 'Enter', false, 10]
+    broken.lines eq ['a', 'def']
+    --- (everything selected, then typed over)
+    whole = all_chosen[of_text['one\ntwo']]
+    selection[whole] eq 'one\ntwo'
+    whole = insert[whole, 'x']
+    whole.lines eq ['x']
+
+test words_are_moved_over_and_selected[]
+    ed = at[of_text['fn total[xs] = 12'], 0, 5]
+    w = word_at[ed, 0, 5]
+    selection[w] eq 'total'
+    w.col eq 8
+    --- (at a word's end: the word; on a character that is no word's: it)
+    selection[word_at[ed, 0, 8]] eq 'total'
+    selection[word_at[ed, 0, 13]] eq '='
+    selection[word_at[ed, 0, 99]] eq '12'
+    selection[word_at[of_text[''], 0, 0]] eq ''
+    r = word_right[at[ed, 0, 0]]
+    r.col eq 2
+    r = word_right[r]
+    r.col eq 8
+    r = word_right[word_right[word_right[r]]]
+    r.col eq 17
+    l = word_left[r]
+    l.col eq 15
+    l = word_left[word_left[word_left[word_left[l]]]]
+    l.col eq 0
+    --- (from a line's end to the next line, and back)
+    two = word_right[at[of_text['ab\ncd'], 0, 2]]
+    two.row eq 1
+    two.col eq 0
+    two = word_left[two]
+    two.row eq 0
+    two.col eq 2
+    --- (to the text's ends, selecting with Shift)
+    far = moved_by[at[of_text['ab\ncd\nef'], 1, 1], 'End', true, 'text', 10]
+    selection[far] eq 'd\nef'
+    near = moved_by[at[of_text['ab\ncd\nef'], 1, 1], 'ArrowUp', false, 'text', 10]
+    near.row eq 0
+    near.col eq 0
+    line_end = moved_by[at[of_text['  ab'], 0, 0], 'ArrowRight', true, 'line', 10]
+    selection[line_end] eq '  ab'
+
+test tab_moves_every_selected_line_in_and_shift_tab_out[]
+    ed = at[of_text['a\n  b\n\nc'], 0, 0]
+    ed.want = 0
+    ed = keyed[keyed[keyed[ed, 'ArrowDown', true, 10], 'ArrowDown', true, 10], 'ArrowDown', true, 10]
+    selection[ed] eq 'a\n  b\n\n'
+    ed = keyed[ed, 'Tab', false, 10]
+    ed.lines eq ['    a', '      b', '', 'c']
+    selection[ed] eq '    a\n      b\n'
+    ed = keyed[ed, 'Tab', true, 10]
+    ed.lines eq ['a', '  b', '', 'c']
+    ed = keyed[ed, 'Tab', true, 10]
+    ed.lines eq ['a', 'b', '', 'c']
+    --- (each is one step to undo)
+    ed = undone[ed]
+    ed.lines eq ['a', '  b', '', 'c']
+    ed = undone[undone[ed]]
+    ed.lines eq ['a', '  b', '', 'c']
+    len[ed.past] eq 0
+    --- (Shift+Tab on one line keeps what is selected on it)
+    one = keyed[keyed[at[of_text['      xy'], 0, 6], 'ArrowRight', true, 10], 'Tab', true, 10]
+    one.lines eq ['  xy']
+    selection[one] eq 'x'
+
+test changes_are_undone_and_redone_a_word_at_a_time[]
+    ed = of_text['']
+    len[ed.past] eq 0
+    ed = insert[insert[insert[insert[insert[ed, 'a'], 'b'], ' '], 'c'], 'd']
+    ed.lines eq ['ab cd']
+    --- (a word and the space after it are one step; the next word another)
+    len[ed.past] eq 2
+    ed = undone[ed]
+    ed.lines eq ['ab ']
+    ed.col eq 3
+    ed = undone[ed]
+    ed.lines eq ['']
+    ed.col eq 0
+    ed = undone[ed]
+    ed.lines eq ['']
+    ed = redone[ed]
+    ed.lines eq ['ab ']
+    ed = redone[ed]
+    ed.lines eq ['ab cd']
+    ed.col eq 5
+    ed = redone[ed]
+    ed.lines eq ['ab cd']
+    --- (a new change forgets what was undone)
+    ed = undone[ed]
+    ed = insert[ed, 'x']
+    ed.lines eq ['ab x']
+    len[ed.ahead] eq 0
+    --- (what was selected comes back selected)
+    sel = at[of_text['one\ntwo'], 0, 1]
+    sel.want = 1
+    sel = keyed[sel, 'ArrowDown', true, 10]
+    sel = insert[sel, 'X']
+    sel.lines eq ['oXwo']
+    sel = undone[sel]
+    sel.lines eq ['one', 'two']
+    selection[sel] eq 'ne\nt'
+    sel = redone[sel]
+    sel.lines eq ['oXwo']
+    sel.col eq 2
+
+test backspaces_run_on_and_enter_is_a_step_of_its_own[]
+    ed = back[back[back[at[of_text['abcd'], 0, 4]]]]
+    ed.lines eq ['a']
+    len[ed.past] eq 1
+    ed = undone[ed]
+    ed.lines eq ['abcd']
+    ed.col eq 4
+    --- (Deletes run on too, and come back as one)
+    ed = forward[forward[forward[at[ed, 0, 1]]]]
+    ed.lines eq ['a']
+    len[ed.past] eq 1
+    ed.col eq 1
+    ed = undone[ed]
+    ed.lines eq ['abcd']
+    ed.col eq 1
+    ed = redone[ed]
+    ed.lines eq ['a']
+    --- (a Backspace after a Delete is a step of its own)
+    ed = back[forward[at[of_text['abcd'], 0, 2]]]
+    ed.lines eq ['ad']
+    len[ed.past] eq 2
+    --- (Enter at a line's start, on a line with no indent, breaks it)
+    ed = newline[at[of_text['ab'], 0, 0]]
+    ed.lines eq ['', 'ab']
+    ed.row eq 1
+    ed.col eq 0
+    ed = insert[ed, 'x']
+    ed = newline[ed]
+    ed.lines eq ['', 'x', 'ab']
+    len[ed.past] eq 3
+    ed = undone[undone[undone[ed]]]
+    ed.lines eq ['ab']
+    ed.dirty eq true
+    --- (a paste is a step whatever was typed before it)
+    p = insert[insert[of_text[''], 'a'], 'bc\nd']
+    p.lines eq ['abc', 'd']
+    p = undone[p]
+    p.lines eq ['a']
+    --- (no more changes are kept than most_kept)
+    many = of_text['']
+    for i in range[most_kept[] + 20]
+        many = newline[many]
+    len[many.past] eq most_kept[]
+
+test the_search_finds_every_match_and_goes_round[]
+    ed = of_text['One two\nthree one\nONE']
+    ed.needle = 'one'
+    hits = found_in[ed]
+    len[hits] eq 3
+    hits[1].row eq 1
+    hits[1].col eq 6
+    --- (from a bare caret the match that begins there is taken)
+    ed = sought[ed, true]
+    selection[ed] eq 'One'
+    ed = sought[ed, true]
+    ed.row eq 1
+    selection[ed] eq 'one'
+    ed = sought[ed, true]
+    selection[ed] eq 'ONE'
+    ed = sought[ed, true]
+    ed.row eq 0
+    ed.ac eq 0
+    ed = sought[ed, false]
+    ed.row eq 2
+    ed = sought[ed, false]
+    ed.row eq 1
+    ed.ac eq 6
+    ed.col eq 9
+    --- (nothing found: nothing moves)
+    missing = at[of_text['abc'], 0, 2]
+    missing.needle = 'zz'
+    missing = sought[missing, true]
+    missing.col eq 2
+    selecting[missing] eq false
+    len[found_in[of_text['abc']]] eq 0
+    --- (matches on one line, side by side)
+    twice = of_text['abab ab']
+    twice.needle = 'AB'
+    both = found_in[twice]
+    len[both] eq 3
+    both[1].col eq 2
+    both[2].col eq 5
+
+test a_match_is_shown_clear_of_the_searchs_bar[]
+    lines = for i in range[60]
+        'line `i`'
+    ed = at[of_text[join[lines, '\n']], 30, 0]
+    ed.top = 30
+    ed.finding = true
+    ed = clear_of_bar[shown_caret[ed, 20, 40]]
+    ed.top eq 28
+    ed.spin eq 28.0
+    --- (at the text's start there is nothing above to show)
+    ed = clear_of_bar[shown_caret[at[ed, 1, 0], 20, 40]]
+    ed.top eq 0
+    --- (with the search closed the caret's line may be the first shown)
+    ed.finding = false
+    ed = clear_of_bar[shown_caret[at[ed, 40, 0], 20, 40]]
+    ed.top eq 21
+    ed = clear_of_bar[shown_caret[at[ed, 5, 0], 20, 40]]
+    ed.top eq 5
+
+test the_search_keeps_to_the_texts_own_columns[]
+    --- (the dotted capital I is one character and its small form two: a
+    --- line that holds one is compared as it is written)
+    ed = of_text['İİİ x\nend İİ X\nplain X']
+    ed.needle = 'x'
+    hits = found_in[ed]
+    len[hits] eq 2
+    hits[0].row eq 0
+    hits[0].col eq 4
+    hits[1].row eq 2
+    hits[1].col eq 6
+    ed = sought[ed, true]
+    selection[ed] eq 'x'
+    ed.col eq 5
+    --- (words that hold one are looked for as written, on every line)
+    ed.needle = 'İ x'
+    len[found_in[ed]] eq 1
+    ed.needle = 'İ X'
+    len[found_in[ed]] eq 1
+    --- (a place past a line's end is brought back inside it)
+    off = of_text['ab\ncd']
+    off.row = 7
+    off.col = 9
+    off.ar = 0
+    off.ac = 5
+    off = kept_inside[off]
+    off.row eq 1
+    off.col eq 2
+    off.ac eq 2
+    past_end = of_text['ab cd']
+    past_end.col = 9
+    past_end = word_left[past_end]
+    past_end.col eq 3
+
+test words_hold_letters_beyond_ascii[]
+    ed = of_text['le café, 中文 x_1!']
+    selection[word_at[ed, 0, 4]] eq 'café'
+    selection[word_at[ed, 0, 10]] eq '中文'
+    selection[word_at[ed, 0, 13]] eq 'x_1'
+    selection[word_at[ed, 0, 7]] eq 'café'
+    r = word_right[word_right[at[ed, 0, 0]]]
+    r.col eq 7
+    r = word_right[r]
+    r.col eq 11
+    l = word_left[r]
+    l.col eq 9
+    --- (a mark is no word's: each of ASCII's)
+    _in_word['é'] eq true
+    _in_word['_'] eq true
+    _in_word[' '] eq false
+    _in_word['\t'] eq false
+    _in_word['\''] eq false
+    _in_word['\\'] eq false
+    _in_word['\`'] eq false
+    _in_word['['] eq false
+    _in_word['}'] eq false
+    _in_word['~'] eq false
+    _in_word['$'] eq false
+
+test the_search_is_opened_typed_into_and_closed[]
+    ed = at[of_text['One two\nthree one\nONE'], 0, 0]
+    ed = find_opened[ed]
+    ed.finding eq true
+    ed.needle eq ''
+    ed = needle_set[ed, 'o']
+    selection[ed] eq 'O'
+    ed = needle_set[ed, 'on']
+    selection[ed] eq 'On'
+    ed.row eq 0
+    ed = find_keyed[ed, 'Enter', false]
+    ed.row eq 1
+    ed.ac eq 6
+    ed = find_keyed[ed, 'ArrowUp', false]
+    ed.row eq 0
+    ed = find_keyed[ed, 'Enter', true]
+    ed.row eq 2
+    ed = find_keyed[ed, 'Backspace', false]
+    ed.needle eq 'o'
+    ed = find_keyed[ed, 'Backspace', false]
+    ed.needle eq ''
+    selecting[ed] eq false
+    ed = find_keyed[ed, 'Backspace', false]
+    ed.needle eq ''
+    ed = find_keyed[ed, 'Escape', false]
+    ed.finding eq false
+    --- (what is selected on a line is what the search opens with)
+    seeded = find_opened[keyed[at[of_text['abc abc'], 0, 0], 'End', true, 10]]
+    seeded.needle eq 'abc abc'
+    kept = find_opened[at[seeded, 0, 0]]
+    kept.needle eq 'abc abc'
+
+test the_looks_are_dark_and_light[]
+    ed = of_text['x']
+    ed.look eq 'dark'
+    look_of[ed].ground eq dark[].ground
+    ed.look = 'light'
+    look_of[ed].ground eq light[].ground
+    look_of[ed].ink eq light[].ink
+    dark[].ground ne light[].ground
+    dark[].chosen ne dark[].ground
+    light[].chosen ne light[].ground
+
+test a_drag_selects_from_the_press_to_the_release[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "down", "device": "mouse", "id": 1, "x": 40, "y": 20, "button": 0}, {"type": "move", "device": "mouse", "id": 1, "x": 63, "y": 40, "button": 0}, {"type": "up", "device": "mouse", "id": 1, "x": 63, "y": 40, "button": 0}, {"type": "move", "device": "mouse", "id": 1, "x": 150, "y": 20, "button": 0}']]
+    got = typed[c, of_text['hello\nworld'], lory.events[c], box, true]
+    selection[got.ed] eq 'hello\nwor'
+    got.ed.row eq 1
+    got.ed.col eq 3
+    --- (the press is over: a move after it selects nothing more)
+    got.ed.drag eq false
+    d = drawn[c, got.ed, box, true, true]
+    len[d.verts] gt 0
+
+test a_press_with_shift_selects_from_the_caret[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "down", "device": "mouse", "id": 1, "x": 63, "y": 40, "button": 0, "shift": true}']]
+    got = typed[c, at[of_text['hello\nworld'], 0, 1], lory.events[c], box, true]
+    selection[got.ed] eq 'ello\nwor'
+
+test a_double_press_selects_the_word[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "down", "device": "mouse", "id": 1, "x": 63, "y": 20, "button": 0}, {"type": "up", "device": "mouse", "id": 1, "x": 63, "y": 20, "button": 0}, {"type": "down", "device": "mouse", "id": 1, "x": 63, "y": 20, "button": 0}, {"type": "up", "device": "mouse", "id": 1, "x": 63, "y": 20, "button": 0}, {"type": "double", "device": "mouse", "id": "dbl", "x": 63, "y": 20, "button": 0}']]
+    got = typed[c, of_text['hello world'], lory.events[c], box, true]
+    selection[got.ed] eq 'hello'
+    got.ed.col eq 5
+
+test the_pages_copy_answers_the_selection_and_changes_nothing[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "copy"}']]
+    sel = keyed[at[of_text['hello world'], 0, 6], 'End', true, 10]
+    got = typed[c, sel, lory.events[c], box, true]
+    got.asked eq true
+    got.copied eq 'world'
+    got.ed.lines eq ['hello world']
+    selection[got.ed] eq 'world'
+
+test the_pages_cut_answers_the_selection_and_takes_it_out[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "cut"}']]
+    sel = keyed[at[of_text['hello world'], 0, 5], 'End', true, 10]
+    got = typed[c, sel, lory.events[c], box, true]
+    got.asked eq true
+    got.copied eq ' world'
+    got.ed.lines eq ['hello']
+    len[got.ed.past] eq 1
+
+test a_copy_with_nothing_selected_answers_nothing[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "cut"}']]
+    got = typed[c, at[of_text['hello'], 0, 2], lory.events[c], box, true]
+    got.asked eq true
+    got.copied eq ''
+    got.ed.lines eq ['hello']
+    len[got.ed.past] eq 0
+
+test the_keys_undo_redo_and_select_all[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "text", "text": "a"}, {"type": "text", "text": "b"}, {"type": "key", "key": "Enter", "code": "Enter"}, {"type": "text", "text": "c"}, {"type": "key", "key": "z", "code": "KeyZ", "meta": true}, {"type": "key", "key": "z", "code": "KeyZ", "ctrl": true}, {"type": "key", "key": "Z", "code": "KeyZ", "meta": true, "shift": true}, {"type": "key", "key": "a", "code": "KeyA", "ctrl": true}']]
+    got = typed[c, of_text[''], lory.events[c], box, true]
+    --- (c undone, the line break undone, the line break redone)
+    got.ed.lines eq ['ab', '']
+    selection[got.ed] eq 'ab\n'
+    got.saved eq false
+    got.asked eq false
+
+test ctrl_y_redoes_and_the_arrows_go_far_with_the_keys_held[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "text", "text": "x"}, {"type": "key", "key": "z", "code": "KeyZ", "ctrl": true}, {"type": "key", "key": "y", "code": "KeyY", "ctrl": true}, {"type": "key", "key": "ArrowUp", "code": "ArrowUp", "meta": true}, {"type": "key", "key": "ArrowRight", "code": "ArrowRight", "alt": true, "shift": true}']]
+    got = typed[c, at[of_text['one two\nthree'], 1, 5], lory.events[c], box, true]
+    got.ed.lines eq ['one two', 'threex']
+    --- (Cmd+Up went to the text's start, Alt+Shift+Right selected a word)
+    selection[got.ed] eq 'one'
+    got.ed.row eq 0
+
+test the_keys_open_the_search_type_into_it_and_step_through_it[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "key", "key": "f", "code": "KeyF", "ctrl": true}, {"type": "text", "text": "o"}, {"type": "text", "text": "n"}, {"type": "key", "key": "Enter", "code": "Enter"}']]
+    got = typed[c, of_text['One two\nthree one\nONE'], lory.events[c], box, true]
+    got.ed.finding eq true
+    got.ed.needle eq 'on'
+    --- (the text is as it was: what is typed is the search's)
+    got.ed.lines eq ['One two', 'three one', 'ONE']
+    got.ed.row eq 1
+    selection[got.ed] eq 'on'
+    got.ran eq ''
+    d = drawn[c, got.ed, box, true, true]
+    len[d.verts] gt 0
+
+test escape_closes_the_search_and_a_press_does_too[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    ed = find_opened[of_text['abc']]
+    c = lory.begin[_frame['{"type": "key", "key": "Escape", "code": "Escape"}, {"type": "text", "text": "z"}']]
+    got = typed[c, ed, lory.events[c], box, true]
+    got.ed.finding eq false
+    --- (typed after the search closed: the text's)
+    got.ed.lines eq ['zabc']
+
+test what_is_selected_the_matches_and_the_searchs_bar_are_drawn[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['']]
+    plain = at[of_text['one two one\nthree'], 0, 0]
+    bare = len[drawn[c, plain, box, false, true].verts]
+    bare gt 0
+    --- (a selection is a box behind the text, on each of its lines)
+    sel = keyed[plain, 'End', true, 10]
+    one_line = len[drawn[c, sel, box, false, true].verts]
+    one_line gt bare
+    two_lines = len[drawn[c, keyed[sel, 'ArrowDown', true, 10], box, false, true].verts]
+    two_lines gt one_line
+    --- (the search open: its bar, and a box behind each match)
+    seek = find_opened[plain]
+    empty_bar = len[drawn[c, seek, box, false, true].verts]
+    empty_bar gt bare
+    seek.needle = 'one'
+    len[drawn[c, seek, box, false, true].verts] gt empty_bar
+    --- (the light look draws the same things)
+    seek.look = 'light'
+    len[drawn[c, seek, box, false, true].verts] gt empty_bar

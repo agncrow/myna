@@ -3,11 +3,14 @@
 # Myna
 
 A workbench over [Magpie](https://github.com/agncrow/magpie), written in
-Crow: the catalog, queries, notebooks, dashboards, experiments and
-models, a model to ask and the jobs that run it all, every piece of its
-state a Magpie log. Everything but the model to ask is built, and its
-page says so. Experiments and Models do what MLflow does, and answer
-MLflow's own client.
+Crow, and the platform an app is built on: workspaces of projects, each
+project a repository of code and a folder of data, with the catalog,
+queries, notebooks, dashboards, experiments and models, a model to ask
+and the jobs that run it all. Code is files in the project; data is
+Magpie logs. Every page but the model to ask is built, and its page says
+so; what the design still lacks is listed in `docs/platform.md`.
+Experiments and Models do what MLflow does, and answer MLflow's own
+client.
 
 **The article and the Myna Book:** <https://agncrow.github.io/myna/>
 (the book's chapters are `docs/book/src`, rendered by
@@ -28,20 +31,93 @@ serves it on port 3800. `crow run -i main.co` interprets it instead, with
 no build, though it takes about two minutes to read the program before
 it serves.
 
-What Lory draws in WebGL — the Code page's editor (`drawn/edit.co`) and
-the drawn workbench (`drawn/main.co`) — is built for the web once, where
-Lory is installed beside it:
+What Lory draws in WebGL for Myna — the Code page's editor
+(`drawn/edit.co`) and the drawn workbench (`drawn/main.co`) — is built
+for the web once, with
+Lory, Kite and Lory's window installed beside it from Lory's repository
+(`drawn/crowfile` names them; `crow install` links them):
 
 ```
 cd drawn
-crow install                       # lory, from ../../lory/packages/lory
+crow install                       # Lory, Kite and Lory's window → crow_modules/
 crow build --target web edit.co    # the editor → edit_web/, served at /edit/
 crow build --target web main.co    # the workbench → main_web/, served at /drawn/
 ```
 
-`myna/web/` links both builds, and the server answers their files.
+`myna/web/` links the builds (and Lory Studio's page,
+`../../../lory/studio/web`, at `/studio/`), and the server answers their
+files. An app on Myna links the
+same from its own `web/` (`studio -> ../crow_modules/myna/web/studio`).
 Without the editor's build, the Code page's cells say the editor did not
-load.
+load. The server says nothing of caching when it answers a built file,
+so a browser keeps an older build for hours: `widgets/editor.js` names
+the editor's files by a stamp (`BUILD`) to move on with each build, and
+the drawn workbench wants a reload after its own.
+
+### Any page in a headset
+
+**Headset** in the sidebar leads to the page it was pressed on drawn by
+Lory from its own view, at `/_drawn` and the page's path
+(`/_drawn/experiments` for `/experiments`): one of Myna's pages or an
+app's. Crow serves it so where the server was started with `CROW_DRAWN`
+naming Lory's drawn page (`packages/drawn/web` in Lory's repository):
+
+```
+CROW_DRAWN=../lory/packages/drawn/web crow run main.co
+```
+
+Nothing is pictured: the drawn page reads the page's semantic tree over
+the page's own connection, draws every control, table and chart, and
+sends what the reader does as the HTML page would, so every control works
+in a headset, in VR and in AR. In a browser that can open a headset's
+session every page also shows Lory's **View in VR**, to the same address.
+Lory's guide (`site/guide/headset.md`) says what it draws, what it costs
+and how it is tested; Lory Studio, served at `/studio/`, holds a page on
+a desk as a made-up headset sees it.
+
+The room that came before it (`drawn/room.co`: the page pictured into a
+window of Lory's, its charts standing out of it) was retired on
+2026-11-17; its sources are left on disk, unhooked from the build, the
+tests and the sidebar, and the book's chapter on it (`room.md`) says what
+replaced it.
+
+### A headset, reached
+
+WebXR asks for a secure address, and the server listens on this machine
+alone, so a Quest reaches it over USB, with the headset in developer mode
+(turned on in Meta's phone app, once that app is paired with the
+headset):
+
+```
+adb reverse tcp:3800 tcp:3800     # the Quest's localhost:3800 is this machine's
+```
+
+then `http://localhost:3800/` in the Quest's browser, and **Headset** in
+the sidebar (or the page's **View in VR**). `adb` is in Android's platform tools (`brew install --cask
+android-platform-tools`); the headset asks once whether to allow this
+machine, and the forward is given again after the cable is replugged or
+the headset restarted. An app's own server is reached the same way, by
+its own port. Without `adb`, Chrome forwards a port over the same cable:
+`chrome://inspect/#devices`, **Port forwarding…**, `3800` to
+`localhost:3800` (Chrome's documents and Meta's WebXR tutorial describe
+it; here it was adb's way that was run, and the two cannot hold one port
+of the headset at once).
+
+### The drawn workbench
+
+`/drawn` is the workbench drawn by Lory on one canvas — Experiments, Runs
+in 3D, Models, Catalog, Notebooks, Jobs — written by hand before the
+room was: the same on a desktop, a phone and in a VR headset, where its
+page shows an **Enter VR** button. In the headset the page hangs on a
+panel two metres wide in front of you, a controller's ray is the pointer
+and its trigger the press, and the runs of an experiment are a scene to
+stand in: each a ball, placed by two of its parameters and its first
+metric. The sidebar no longer leads to it — every page is drawn at
+`/_drawn<path>`, these among them — and it stays at its address for the
+runs in three dimensions. Held by tests to a Quest 3's frame, run in a headset
+emulated in a desktop browser, and on 2026-11-12 opened in a Quest 3
+over `adb reverse`, where **Enter VR** showed the workbench around its
+reader and an experiment's runs as balls in the space.
 
 ## Myna as a package
 
@@ -65,23 +141,38 @@ pages = myna.pages[]
 page['/scanner', scanner.render]
 ```
 
-`myna.ready` opens the app's folder as the project, readies the
-workspace (`myna_data/` beside the app), links Myna's `css/` and
-`widgets/` where the app has none of its own, and notes the port for the
-scheduler; `myna.pages` registers every page and route of the workbench.
+`myna.ready` notes the app's folder as its project — the one its server
+holds for as long as it runs — registers it in its workspace, links
+Myna's `css/` and `widgets/` where the app has none of its own, and notes
+the port for the scheduler and, in the workspace, where the server
+answers; `myna.pages` registers every page and route of the workbench.
+An app is a workspace of its own (its records in `myna_data/` beside it)
+until it joins one on its Projects page: then it reads that workspace's
+users, grants, projects and shares (The workspace's folder, below).
 An app with a widget of its own keeps `widgets/` as a folder holding its
 module, and `myna.ready` links Myna's widgets into it; one with a web
 build of its own keeps `web/` holding a link to the build, and
 `myna.builds` links Myna's builds into it and names it as the server's
-files (finchdash's charts: `widgets/chart.js`, `web/charts`).
+files (finchdash's charts: `widgets/chart.js`, `web/charts`). An app
+with styles of its own keeps `css/app.css` and begins it with Myna's
+stylesheet — `@import url("/myna-css/app.css");`, which its server
+answers from a link among the web builds — so the workbench's styles are
+never copied into an app; a colour that differs by theme is written
+once, `light-dark(light, dark)`, and follows the theme the reader chose.
 A dashboard of the manifest that names a page (`"page": "/scanner"`) is
 listed in the sidebar, and its tab on the Dashboards page opens the page.
 The design is in `docs/platform.md`.
 
 ## The pages
 
-- **Projects** (`/projects`): open a Crow project's folder by its whole
-  path, and Myna works in that project until you close it. A project is
+- **Projects** (`/projects`): the workspace and its projects. The
+  workspace's card says its name, its folder and what this server is to
+  it; every project the workspace holds is listed with where its own
+  server answers. On the workspace's own server, open a Crow project's
+  folder by its whole path — it joins the workspace's projects, and the
+  server works in it until you close it or open another. An app's server
+  holds its own project, which nothing closes; its page joins a workspace
+  by the workspace's folder, or leaves it. A project is
   a folder with a `crowfile` and a manifest, `myna.json`, which names
   its data folder, the programs it compiles, its dashboards, its
   schedules and its settings; its notebooks are `notebooks/*.co` and its
@@ -92,18 +183,26 @@ The design is in `docs/platform.md`.
   a fingerprint of the sources, so a dashboard runs the binary while it
   is fresh. New project makes a folder with a Hello
   dashboard whose program writes a table, and `git init`. While no
-  project is open, Myna works in its scratch project, `myna_data/scratch`.
-  The format is set out in finchdash's `docs/project-format.md`, and
-  where projects are going — workspaces with users and access, projects
-  as apps built on Myna as a package, the workspace server — in
+  project is open, the workspace's own server works in its scratch
+  project, `myna_data/scratch`. A project is known in its workspace by
+  its name, one folder per name. The format is set out in finchdash's
+  `docs/project-format.md`, and the design — workspaces, projects as
+  apps built on Myna as a package, and what is still to build: the
+  server that starts each app, a checkout per reader — in
   `docs/platform.md`.
 - **Code** (`/`): the project's files in a tree, the notebooks first,
-  each opened in place as a tab. A `.co` file is shown as cells — a
+  each opened in place as a tab; a tab's ✕ closes its file (with the last
+  one closed no file is open until one is picked), and the page's address
+  keeps the tabs, so a reload opens the same files. A `.co` file is shown
+  as cells — a
   notebook is a Crow program, `notebooks/<name>.co`, whose cells are
   marked by `--- %%` lines, and a file without marks is one cell — or as
   text; any other file (the manifest, styles, a note) as text. Cells run
   top to bottom as one program by the crow on the PATH, in the data
-  folder, so a table a cell writes is a log beside the others; each
+  folder, so a table a cell writes is a log beside the others, and told
+  where the server's own folder is, so a cell that imports Myna (`use
+  myna.tracking`) logs to the open project and the Experiments page shows
+  its run; each
   cell's output, status and time are shown under it, a stop or a refusal
   under the cell it names, and the cells after it are skipped. More runs,
   tests or type-checks the file whole, its output in the console under
@@ -112,8 +211,13 @@ The design is in `docs/platform.md`.
   The cell or file being edited is drawn by Lory's editor in WebGL
   (`drawn/edit.co`, mounted by `widgets/editor.js`): line numbers, Crow
   coloured, Tab and Shift+Tab, Enter keeping the indent, the wheel
-  scrolling by the pixel, a paste as typed text. Ctrl+Enter saves and
-  runs, Ctrl+Shift+Enter runs every cell, Ctrl+S saves and Escape
+  scrolling by the pixel; a selection made with Shift and the arrows, a
+  drag or a double press; copy, cut and paste; undo and redo (Ctrl+Z,
+  Ctrl+Shift+Z or Ctrl+Y); and a search (Ctrl+F: Enter and Shift+Enter
+  step through the matches, Escape closes it). It is drawn light or dark
+  as the page is. A cell or a file being read is the page's own markup,
+  drawn alike: its lines numbered, its Crow coloured. Ctrl+Enter saves
+  and runs, Ctrl+Shift+Enter runs every cell, Ctrl+S saves and Escape
   cancels an edit. Every save
   writes the file; every run is kept with its output. History lists the
   runs and the file's commits and restores one; the Git drawer shows the
@@ -124,14 +228,17 @@ The design is in `docs/platform.md`.
   std, var, first or last, the rows a predicate admits), a search of a
   text column (words, phrases, prefixes `kit*`, fuzzy words `kitchn~`),
   or the newest run: the rows a program's newest run wrote to a table
-  that marks each row with its `run`.
+  that marks each row with its `run`. The table is one of the open
+  project's, or one another project of the workspace shares with it,
+  named `project:table`.
   The answer is a table and, for a summary, bars. A query is saved by
   name as a file, `queries/<name>.json`, and opened again from the list,
   and Open as notebook writes it as the first cell of a new notebook.
-- **Catalog** (`/catalog`): the workspace's tables, each a Magpie log,
-  with their columns, their latest rows and who writes them (Myna, the
-  open project or the notebooks); Query this table opens the query page
-  on it.
+- **Catalog** (`/catalog`): the open project's tables, each a Magpie log
+  in its data folder, with their columns, their latest rows and who
+  writes them (Myna, the open project or the notebooks), and, listed
+  apart, the tables other projects of the workspace share with it; Query
+  this table opens the query page on it.
 - **Dashboards** (`/dashboards`): queries side by side as tiles, each
   drawn as bars, a number or a table. A dashboard is the manifest's
   (`myna.json`, `dashboards`): a tile is added from a saved query, here
@@ -158,37 +265,74 @@ The design is in `docs/platform.md`.
   tab. All of it is in the book's Part II (`docs/book/src`).
 - **Jobs** (`/jobs`): the scheduler, the schedules and every run.
 - **Users** (`/users`) and **Access** (`/access`), an admin's pages: who
-  may sign in, with a role (an admin does everything; a member what their
-  grants allow), and each project's grants (viewer, editor, owner). A
-  workspace with no users is one person's own: no page asks for a
-  sign-in. Adding the first user, an admin, signs you in as them, and
-  from then on every page asks for a sign-in; a reader with no grant on
-  the open project is told so, and a reader without an editor's grant
-  changes nothing. The design, and what comes next: `docs/platform.md`.
-- **Settings** (`/settings`): the workspace's name, and how long a run may
-  take before it is stopped (60 seconds unless set).
+  may sign in to the workspace, with a role (an admin does everything; a
+  member what their grants allow); each project's grants (viewer, editor,
+  owner), kept under the project's name; and the tables a project shares
+  with another, or with every project, which the other reads as
+  `project:table`. The users and the grants are the workspace's: its own
+  server and every app that joined it read the same ones. A workspace
+  with no users is one person's own: no page asks for a sign-in. Adding
+  the first user, an admin, signs you in as them, and from then on every
+  page asks for a sign-in; a reader with no grant on the open project is
+  told so, and a reader without an editor's grant changes nothing on a
+  page. The HTTP routes (MLflow's API, a served model, the drawn
+  workbench's JSON) ask who calls from then on too: a call carries a
+  token — `Authorization: Bearer <token>`, which MLflow's client sends
+  where `MLFLOW_TRACKING_TOKEN` holds it — and does what the token's user
+  may in the open project. An admin makes a token for a user on the Users
+  page, where it is shown once (the workspace keeps its hash alone), and
+  takes one back. The design, and what comes next: `docs/platform.md`.
+- **Settings** (`/settings`): the workspace's name, kept in its folder,
+  and how long a run in the open project may take before it is stopped
+  (60 seconds unless set), kept in the project's manifest; and, the
+  reader's own, the theme the pages are drawn in: the system's, light or
+  dark.
 
-The search in the top bar finds notebooks and tables by name.
+The sidebar closes to its icons, each named by its tip, and opens again
+by the button at its top; its switch at the bottom changes the theme.
+Both are the reader's preferences, kept in the workspace, so every page
+and every server of the workspace draws them alike.
+
+The search in the top bar finds the open project's notebooks and tables
+by name.
 
 ## The scheduler
 
-A notebook's schedule is kept in the workspace, and the scheduler runs
-it. The Jobs page starts the scheduler as a process of its own
+A notebook's schedule is kept in the project's manifest, and the
+scheduler runs it. The Jobs page starts the scheduler as a process of its own
 (`crow run -i scheduler.co 3800`). Every fifteen seconds it runs the
 notebooks that are due and records each run as the schedule's. It ends
 when the page asks it to, or when the page has not answered for three
 rounds. `crow run scheduler.co` runs it without a page, until the file
-`myna_data/_scheduler.stop` is written.
+`_scheduler.stop` is written in the open project's data folder.
 
-## Myna's folder
+## The workspace's folder
 
-Myna's own folder is `myna_data/` beside the program (`MYNA_DATA` names
-another; it must lie inside this checkout, where the scratch project's
-programs find `crow_modules/`). It holds the workspace's records, each a
-Magpie log — `_projects`, `_users`, `_grants` — and the scratch project,
-`scratch/`: a project like any other (`crowfile`, `myna.json`,
-`notebooks/`, `queries/`, `data/`) worked in while none is open. A
-project's data folder holds `_runs` (every run and its output),
+A workspace is the unit of people, access and sharing, and it is a
+folder of records: its name (`workspace.json`) and, each a Magpie log,
+its projects (`_projects`), where each one's own server answers
+(`_servers`), its users and their grants (`_users`, `_grants`), the
+tokens that call its routes (`_tokens`: their hashes, never the tokens),
+what each reader prefers (`_prefs`: the theme, the sidebar) and the
+tables its projects share (`_shares`).
+
+A program's own folder is `myna_data/` beside it (`MYNA_DATA` names
+another; for Myna's own server it must lie inside this checkout, where
+the scratch project's programs find `crow_modules/`). For Myna's own
+server that folder is the workspace's, and it also holds the scratch
+project, `scratch/`: a project like any other (`crowfile`, `myna.json`,
+`notebooks/`, `queries/`, `data/`) worked in while none is open, its
+`crow_modules/` holding links to this checkout's packages and to Myna
+itself, so a cell of its notebooks imports Magpie and Myna. A project
+opened on Myna's own server that installed its packages is given the
+link to Myna too. An
+app's folder is its workspace's too until the app joins another
+workspace (Join on its Projects page writes `myna_data/.workspace`;
+`MYNA_WORKSPACE` in its environment names one and wins): then only its
+own pointers stay there — the project it serves (`.app`), its port — and
+the records it reads are the workspace's.
+
+A project's data folder holds `_runs` (every run and its output),
 `_answers` (each tile's last refresh), the experiments and models, and
 the tables its programs and notebooks write.
 
@@ -209,17 +353,30 @@ a running Myna.
 ## The code
 
 - `main.co` serves the pages.
-- `myna/workspace.co` reads and writes the logs.
+- `myna/workspace.co` is the storage: the workspace's folder and what
+  its projects share, and the open project's files and logs.
+- `myna/projects.co` is the workspace's registry of projects (each known
+  by its name), where each one's server answers, an app joining a
+  workspace, and a project's programs: compiled, stamped and run;
+  `myna/project.co` is the Projects page.
 - `myna/tally.co` answers a table's size and its columns off its files,
   a row never read, for the pages that list every table.
 - `myna/engine.co` makes a notebook into one program, runs it, and reads
   its output back cell by cell.
-- `myna/workbench.co` is the frame every page shares: the sidebar, the
-  top bar and the search.
-- `myna/access.co` is who may do what: the users and their roles, the
-  grants, the sign-in, and the derivations every page reads (the
-  reader, and whether they may read, write or grant); `myna/users.co`
-  and `myna/grants.co` are their pages.
+- `drawn/room.co` was the room (retired 2026-11-17, unhooked: a page is
+  drawn from its own view at `/_drawn<path>` now); it, `drawn/room_web/`,
+  `drawn/walks/` and the links `myna/web/room` and `myna/web/room-build`
+  are left on disk.
+- `myna/workbench.co` is the frame every page shares: the sidebar (open,
+  or closed to its icons), the top bar, the search and the reader's
+  theme.
+- `myna/access.co` is who may do what: the workspace's users and their
+  roles, the grants, the sign-in, and the derivations every page reads
+  (the reader, and whether they may read, write or grant);
+  `myna/tokens.co` is who calls a route: a user's token made, checked and
+  taken back; `myna/users.co` and `myna/grants.co` are their pages, the
+  first also where tokens are made, the second where a project's tables
+  are shared.
 - `myna/queries.co` runs a query, writes it as a cell's Crow and says
   it in a line; the dashboards read saved queries through it, as Ask
   is to.

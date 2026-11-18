@@ -1,0 +1,73 @@
+# Myna's design: the frame every page sits in, and Myna's own pages.
+# An app shown inside Myna (finchdash) names this as its host.
+application:
+  id: myna
+  name: Myna Workbench
+  type: shell
+
+  navigation:
+    group: Myna
+
+  pages:
+    - id: code
+      label: Code
+      route: /
+    - id: catalog
+      label: Catalog
+      route: /catalog
+    - id: query
+      label: Query
+      route: /query
+    - id: dashboards
+      label: Dashboards
+      route: /dashboards
+    - id: projects
+      label: Projects
+      route: /projects
+    - id: experiments
+      label: Experiments
+      route: /experiments
+    - id: runs
+      label: Runs
+      route: /runs
+    - id: models
+      label: Models
+      route: /models
+    - id: ask
+      label: Ask
+      route: /ask
+    - id: jobs
+      label: Jobs
+      route: /jobs
+    - id: settings
+      label: Settings
+      route: /settings
+    - id: users
+      label: Users
+      route: /users
+    - id: access
+      label: Access
+      route: /access
+
+shell:
+  elements:
+    - id: workspace
+      type: select
+      label: Workspace
+      place: top
+    - id: search
+      type: textfield
+      label: Search
+      place: top
+    - id: account
+      type: button
+      label: Account
+      place: top
+    - id: theme
+      type: select
+      label: Theme
+      place: side
+    - id: sidebar-close
+      type: button
+      label: Close sidebar
+      place: side

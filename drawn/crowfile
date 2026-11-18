@@ -1,2 +1,9 @@
+--- What Lory draws for Myna: Lory, Kite (the room's charts and their
+--- candles) and Lory's window (the room itself, its host page served at
+--- /room/), from Lory's repository beside this one, linked in crow_modules/
+--- by `crow install`. Kite and the window name their own Lory `../lory`:
+--- the one folder named here, which Crow takes for one source (a local
+--- path is compared by the folder it names; before 2026-11-13 the two
+--- spellings were compared as text and the links were made by hand).
 name = 'myna_drawn'
-deps = map[lory = '../../lory/packages/lory']
+deps = map[lory = '../../lory/packages/lory', kite = '../../lory/packages/kite', window = '../../lory/packages/window']

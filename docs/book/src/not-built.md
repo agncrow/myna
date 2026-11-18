@@ -7,7 +7,7 @@ framework. These parts of MLflow are left out for that reason:
 |---|---|---|
 | Python flavors (scikit-learn, PyTorch, TensorFlow, XGBoost, transformers, …) and serving them | Each is a Python framework | The `crow` flavor; MLflow's client can still store any model's files as artifacts |
 | Autologging | It patches Python libraries | Explicit `log_*` calls |
-| Cloud artifact stores (S3, Azure, GCS, HDFS) | Outside services | The workspace folder |
+| Cloud artifact stores (S3, Azure, GCS, HDFS) | Outside services | The project's data folder |
 | SQL tracking backends | Magpie is the store | Magpie logs |
 | Databricks, Unity Catalog, the permissions plugin | Outside platform | Myna's workspace |
 | AI Gateway, deployments to SageMaker, Azure ML, Ray | Outside services | Myna's own serving |
@@ -38,6 +38,11 @@ And these are not built yet, though they are Crow work:
   lists them under Artifacts. It makes no logged-model record, as MLflow
   3's `log_model` does, so the run's Logged models card stays empty.
   MLflow's client's own `log_model` does make one.
+
+Of the workbench itself, what is designed and not built — a token for
+the calls a page makes itself, programs as scheduled jobs, the server
+that starts each project's app, a checkout per reader — is listed in
+`docs/platform.md`.
 
 Interpreted (`crow run -i main.co`), the Experiments pages answer a click
 in 9 to 17 seconds once a few sessions are open. Each refresh derives

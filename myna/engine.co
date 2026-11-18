@@ -1,8 +1,10 @@
 --- A notebook run: its cells in order as one program, each behind a line
 --- marking where it begins and when, a last line marking the end, and a
 --- line per top-level name the cells assign naming its kind. The program
---- runs in the workspace's folder (so a cell's tables are the
---- workspace's) by the crow on the PATH, under a time limit, and what it
+--- runs in the open project's data folder (so a cell's tables are the
+--- project's) by the crow on the PATH, under a time limit, told where the
+--- server's own folder is (MYNA_DATA: a cell that imports Myna — `use
+--- myna.tracking` — then logs to the project the server has open), and what it
 --- printed is read back: each cell's output, its milliseconds, how it
 --- ended, and the names it left. A refusal or a stop names the program's
 --- line; it is shown under the cell holding that line, as the cell's own.
@@ -99,15 +101,21 @@ fn program[sources, upto]
         parts = push[parts, 'log[\'@@name `n` \`type[`n`]\`\']']
     return join[parts, '\n']
 
---- the program written as .runs/<file>.co in the workspace's folder and
+--- the program written as .runs/<file>.co in the data folder given and
 --- run there by the crow on the PATH, stopped after `limit` seconds
-fn run[home, file, src, limit]
+--- the program written into the data folder and run there, stopped after
+--- `limit` seconds; `base` is the server's own folder by its whole path
+--- (workspace.base_path), '' to tell the program none
+fn run[home, file, src, limit, base]
     if not exists['`home`/.runs']
         made = mkdir['`home`/.runs']
     wrote = write['`home`/.runs/`file`.co', src]
     if not wrote.ok
         return error[wrote.reason, 'myna']
-    return shell['cd \'`home`\' && perl -e \'alarm shift; exec @ARGV\' `limit` crow run -i .runs/`file`.co 2>&1']
+    told = ''
+    if base ne ''
+        told = 'MYNA_DATA=\'`base`\' '
+    return shell['cd \'`home`\' && `told`perl -e \'alarm shift; exec @ARGV\' `limit` crow run -i .runs/`file`.co 2>&1']
 
 --- the cell a program's line lies in
 fn _cell_of[n, firsts]

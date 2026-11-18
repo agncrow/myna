@@ -1,8 +1,16 @@
---- The workspace's storage: code is files in the project, data is logs in
---- Magpie (docs/platform.md, The rule). Myna's own folder (`myna_data/`,
---- or MYNA_DATA) holds the workspace's records — the projects opened
---- (`_projects`), the users and their grants — and the scratch project,
---- `scratch/`, which is the project worked in while none is open. A
+--- Storage: the workspace's records, and the open project's files and
+--- logs — code is files in the project, data is logs in Magpie
+--- (docs/platform.md: The rule; Workspaces). A workspace is the unit of
+--- people, access and sharing; its folder holds its records: its name
+--- (`workspace.json`) and, each a Magpie log, its projects (`_projects`),
+--- where each one's own server answers (`_servers`), its users and their
+--- grants (`_users`, `_grants`) and the tables its projects share
+--- (`_shares`). A program's own folder (`myna_data/`, or MYNA_DATA) is
+--- the workspace's folder unless the program joined another (`.workspace`
+--- there, or MYNA_WORKSPACE): an app that joined a workspace keeps only
+--- its own pointers in its folder. A workspace's own server also keeps
+--- the scratch project there, `scratch/`, worked in while it has no
+--- project open. A
 --- project is a folder with a `crowfile` and a manifest, `myna.json`: its
 --- notebooks are `notebooks/<name>.co` (cells marked by `--- %%` lines),
 --- its saved queries `queries/<name>.json`, its dashboards, its schedules
@@ -23,9 +31,80 @@ use myna.tally
 fn base[]
     return env['MYNA_DATA', 'myna_data']
 
---- the open project's folder, '' where none is open (the pointer
---- `.project` in Myna's own folder; myna/projects.co writes it)
+--- the workspace this program joined, '' where it joined none (the
+--- pointer `.workspace` in its own folder, which myna/projects.co's
+--- `join_workspace` writes)
+fn _joined[]
+    t = read['`base[]`/.workspace']
+    if not t.ok
+        return ''
+    return trim[t]
+
+--- the workspace's folder, where its records are: MYNA_WORKSPACE where it
+--- is set; else the workspace this program joined; else the program's own
+--- folder — a workspace of its own, as one person's one project is
+fn ws_dir[]
+    wanted = env['MYNA_WORKSPACE', '']
+    if wanted ne ''
+        return wanted
+    j = _joined[]
+    if j ne ''
+        return j
+    return base[]
+
+--- the folder the program runs in, as myna/main.co's `ready` noted it
+--- when it started (`.cwd` in the program's own folder); '' where it
+--- noted none
+fn _cwd[]
+    t = read['`base[]`/.cwd']
+    if not t.ok
+        return ''
+    return trim[t]
+
+--- the workspace's folder by its whole path, as an app's Join takes it:
+--- the folder itself where it is named so, else under the folder the
+--- program runs in (the program's own folder is beside the program)
+fn ws_path[]
+    d = ws_dir[]
+    if starts[d, '/']
+        return d
+    c = _cwd[]
+    if c eq ''
+        return d
+    return '`c`/`d`'
+
+--- this program's own folder by its whole path: what a program Myna
+--- starts — a notebook's cells, a project's program — is told as
+--- MYNA_DATA, so its `use myna.workspace` (and with it myna.tracking,
+--- myna.registry, myna.serving) finds the project, the data folder and
+--- the workspace the server has, whatever folder it runs in
+fn base_path[]
+    b = base[]
+    if starts[b, '/']
+        return b
+    here = shell['pwd -P']
+    if not here.ok
+        return b
+    return '`trim[here.stdout]`/`b`'
+
+--- the project this program is the app of, '' for a workspace's own
+--- server (which opens projects): an app serves its own project for as
+--- long as it runs, so nothing closes it or opens another in its place
+--- (the pointer `.app` in its own folder, which myna/main.co's `ready`
+--- writes when the program starts in a project's folder)
+fn own_project[]
+    t = read['`base[]`/.app']
+    if not t.ok
+        return ''
+    return trim[t]
+
+--- the open project's folder, '' where none is open: an app's own
+--- project, else the one a workspace's own server has open (the pointer
+--- `.project` in its folder; myna/projects.co writes it)
 fn project[]
+    mine = own_project[]
+    if mine ne ''
+        return mine
     t = read['`base[]`/.project']
     if not t.ok
         return ''
@@ -67,10 +146,20 @@ fn home[]
         return '`c`/data'
     return '`c`/`_data_of[j]`'
 
+--- a table's folder: the open project's own, in its data folder, or —
+--- named `project:table` — one another project of the workspace shares
+--- with it (a name that is no such share answers a folder that is not
+--- there, so every read of it finds no table)
 fn _at[name]
+    if ':' in name
+        d = _shared_dir[name]
+        if d eq ''
+            return '`home[]`/.not-shared'
+        return d
     return '`home[]`/`name`'
 
---- a table's folder in the data folder, as Magpie's verbs take it
+--- a table's folder, as Magpie's verbs take it: a table of the open
+--- project by its name, a table shared with it as `project:table`
 fn at[name]
     return _at[name]
 
@@ -91,8 +180,90 @@ fn ready[]
             w = write['`c`/crowfile', 'name = \'scratch\'\n']
         if not exists['`c`/myna.json']
             w = write['`c`/myna.json', '{\n  "name": "Scratch",\n  "about": "the notebooks, queries and dashboards made while no project is open",\n  "data": "data"\n}\n']
-        if not exists['`c`/crow_modules']
-            linked = shell['ln -s ../../crow_modules \'`c`/crow_modules\'']
+        linked = _scratch_packages[c]
+
+--- ---- the packages a project's notebooks import ----
+
+--- where this program runs, by its whole path ('' where it is not told)
+fn _here[]
+    r = shell['pwd -P']
+    if not r.ok
+        return ''
+    return trim[r.stdout]
+
+--- whether a path is a folder of its own, not a link to one
+fn _real_folder[path]
+    r = shell['test -d \'`path`\' && test ! -L \'`path`\' && echo yes || echo no']
+    if not r.ok
+        return false
+    return trim[r.stdout] eq 'yes'
+
+--- a package linked into a project's crow_modules where it holds none of
+--- that name (a link left dangling is made again)
+fn _package_linked[mods, name, target]
+    link = '`mods`/`name`'
+    if exists[link]
+        return 0
+    --- (a package that is not where it was looked for is not linked: a
+    --- program started in another folder, a cell's, looks from there)
+    if not exists[target]
+        return 0
+    done = shell['ln -sfn \'`target`\' \'`link`\'']
+    return 1
+
+--- Myna's own package, by its whole path: what a project's notebook
+--- imports as `myna` — the folder `myna` beside Myna's own program, or
+--- among an app's packages; '' where this program runs beside neither (a
+--- cell's program, started in a data folder)
+fn _myna_package[]
+    root = _here[]
+    if root eq ''
+        return ''
+    for held in ['myna', 'crow_modules/myna']
+        if exists['`root`/`held`/workspace.co']
+            return '`root`/`held`'
+    return ''
+
+--- the scratch project's packages: a crow_modules of its own holding a
+--- link to each package this program installed and to Myna itself, so a
+--- cell can `use magpie` and `use myna.tracking`. (The first scratch
+--- projects linked the whole folder of the checkout's packages, which
+--- holds no Myna: such a link is replaced by the folder.)
+fn _scratch_packages[c]
+    mods = '`c`/crow_modules'
+    root = _here[]
+    if root eq ''
+        return 0
+    old = shell['test -L \'`mods`\' && rm \'`mods`\'; echo done']
+    if not exists[mods]
+        made = mkdir[mods]
+    n = 0
+    names = ls['crow_modules']
+    if names.ok
+        for name in names
+            if not starts[name, '.']
+                n = n + _package_linked[mods, name, '`root`/crow_modules/`name`']
+    mine = _myna_package[]
+    if mine ne ''
+        n = n + _package_linked[mods, 'myna', mine]
+    return n
+
+--- Myna linked into an opened project's packages, so a cell of its
+--- notebooks can `use myna.tracking`: where the project has installed its
+--- packages (a crow_modules of its own, not a link), holds no `myna`
+--- among them, and is not a project with a `myna` of its own (Myna's own
+--- checkout is one). An app's project names Myna in its crowfile and
+--- needs none of this.
+fn project_packages[c]
+    mods = '`c`/crow_modules'
+    if exists['`c`/myna'] or exists['`c`/myna.co']
+        return 0
+    if not _real_folder[mods]
+        return 0
+    target = _myna_package[]
+    if target eq ''
+        return 0
+    return _package_linked[mods, 'myna', target]
 
 --- whether the folder is a test's own: a test removes the workspace it
 --- made, and must never remove the one people work in, nor a project's
@@ -128,6 +299,241 @@ fn _empty[dir]
         return true
     return h lt 0
 
+--- ---- the workspace's name ----
+
+fn _ws_json_name[]
+    t = read['`ws_dir[]`/workspace.json']
+    if not t.ok
+        return ''
+    j = json[t]
+    if not j.ok
+        return ''
+    return trim[_field[j, 'name']]
+
+--- the workspace's name: its folder's `workspace.json`; where an older
+--- Myna kept it, the setting of the scratch project in that folder;
+--- `Myna` where neither says
+fn ws_name[]
+    n = _ws_json_name[]
+    if n ne ''
+        return n
+    s = manifest_of['`ws_dir[]`/scratch']
+    if 'workspace' in s.settings
+        return s.settings['workspace']
+    return 'Myna'
+
+fn put_ws_name[name]
+    d = ws_dir[]
+    if not exists[d]
+        made = mkdir[d]
+    return write['`d`/workspace.json', '{\n  "name": `_jtext[trim[name]]`\n}\n']
+
+--- ---- what a reader prefers ----
+
+--- A reader's preferences — the theme the pages are drawn in (`theme`:
+--- system, light or dark) and whether the sidebar is closed to its icons
+--- (`side`: open or closed) — are a log of the workspace's folder
+--- (`_prefs`), keyed by who and what, so every server of the workspace
+--- draws a reader's pages alike. `*` is the workspace's own: a workspace
+--- with no users has one reader, whose preferences they are, and where it
+--- has users they are what a reader who chose nothing sees.
+fn _prefs_log[]
+    return '`ws_dir[]`/_prefs'
+
+--- a reader's preferences, their own over the workspace's: a map of each
+--- one's name and its value
+fn prefs_of[who]
+    found = map[]
+    if _empty[_prefs_log[]]
+        return found
+    f = magpie.latest[_prefs_log[]]
+    if not f.ok
+        return found
+    for i in range[len[f]]
+        if text_of[f.who[i]] eq '*'
+            found = set[found, text_of[f.name[i]], text_of[f.value[i]]]
+    if who eq '' or who eq '*'
+        return found
+    for i in range[len[f]]
+        if text_of[f.who[i]] eq who
+            found = set[found, text_of[f.name[i]], text_of[f.value[i]]]
+    return found
+
+--- a preference kept for a reader (`*`: the workspace's own)
+fn put_pref[who, name, value]
+    if who eq ''
+        return error['A preference is somebody\'s', 'myna']
+    if name not in ['theme', 'side']
+        return error['There is no preference `name`', 'myna']
+    if name eq 'theme' and value not in ['system', 'light', 'dark']
+        return error['A theme is system, light or dark', 'myna']
+    if name eq 'side' and value not in ['open', 'closed']
+        return error['The sidebar is open or closed', 'myna']
+    d = ws_dir[]
+    if not exists[d]
+        made = mkdir[d]
+    return magpie.batch[_prefs_log[], frame.new[who = [who], name = [name], value = [value], at = [str[now[]]]], by = ['who', 'name']]
+
+--- ---- a project's name in its workspace ----
+
+fn _name_field[folder]
+    j = _manifest_json[folder]
+    if not j.ok
+        return ''
+    return trim[_field[j, 'name']]
+
+--- the name a project's folder goes by in its workspace: its manifest's
+--- name (the folder's own where it gives none), without the characters a
+--- shared table's name is cut at. Grants and shares name a project so,
+--- never by its folder: the registry says where the folder is
+fn name_in[folder]
+    f = trim[folder]
+    while len[f] gt 1 and ends[f, '/']
+        f = slice[f, 0, len[f] - 1]
+    n = _name_field[f]
+    if n eq ''
+        for piece in split[f, '/']
+            if piece ne ''
+                n = piece
+    return replace[replace[n, ':', '-'], '/', '-']
+
+--- the open project's name in its workspace, '' where none is open
+fn current_name[]
+    p = project[]
+    if p eq ''
+        return ''
+    return name_in[p]
+
+--- ---- what the workspace's projects share ----
+
+--- a table shared: the project it is of, the table, the project it is
+--- shared with (`*`: every project of the workspace), who shared it and
+--- when
+struct Share [source, tbl, target, who, at]
+
+fn _shares_log[]
+    return '`ws_dir[]`/_shares'
+
+--- the data folder of every project the workspace's registry holds, by
+--- the project's name (myna/projects.co writes the registry; its
+--- `workspace` column is the data folder, as the first registries named
+--- it)
+fn member_dirs[]
+    found = map[]
+    dir = '`ws_dir[]`/_projects'
+    if _empty[dir]
+        return found
+    f = magpie.latest[dir]
+    if not f.ok
+        return found
+    for i in range[len[f]]
+        if text_of[f.live[i]] eq 'true'
+            found = set[found, text_of[f.name[i]], '`text_of[f.folder[i]]`/`text_of[f.workspace[i]]`']
+    return found
+
+--- every table shared in the workspace, by project, table and target
+fn table_shares[]
+    found = []
+    if _empty[_shares_log[]]
+        return found
+    f = magpie.latest[_shares_log[]]
+    if not f.ok
+        return found
+    rows = sort[f, ['source', 'tbl', 'target']]
+    if not rows.ok
+        return found
+    for i in range[len[rows]]
+        if text_of[rows.live[i]] eq 'true'
+            found = push[found, Share[text_of[rows.source[i]], text_of[rows.tbl[i]], text_of[rows.target[i]], text_of[rows.who[i]], text_of[rows.at[i]]]]
+    return found
+
+--- a table of one project shared with another (`*`: with every project),
+--- or, with `live` false, the share taken back
+fn put_share[source, tbl, target, who, live]
+    s = trim[source]
+    t = trim[tbl]
+    g = trim[target]
+    if s eq '' or g eq ''
+        return error['A share names the project a table is of and the project it is shared with', 'myna']
+    if t eq '' or starts[t, '_'] or starts[t, '.'] or '/' in t or ':' in t
+        return error['A table shared is one of the project\'s own, by its name', 'myna']
+    if s eq g
+        return error['A project reads its own tables: share with another', 'myna']
+    d = ws_dir[]
+    if not exists[d]
+        made = mkdir[d]
+    return magpie.batch[_shares_log[], frame.new[source = [s], tbl = [t], target = [g], who = [who], at = [str[now[]]], live = ['`live`']], by = ['source', 'tbl', 'target']]
+
+--- whether the open project reads the workspace's shares: the scratch
+--- project (no name) reads what is shared with every project; a project
+--- reads under its name only while the registry holds that name for its
+--- own data folder (a folder that took a name another project holds
+--- reads none of that project's shares)
+fn _is_member[me, dirs]
+    if me eq ''
+        return true
+    if me not in dirs
+        return false
+    return dirs[me] eq home[]
+
+--- the tables other projects share with the open one, each named
+--- `project:table`: those whose project the registry holds and whose log
+--- is there
+fn shared_tables[]
+    found = []
+    kept = table_shares[]
+    if len[kept] eq 0
+        return found
+    me = current_name[]
+    dirs = member_dirs[]
+    if not _is_member[me, dirs]
+        return found
+    for s in kept
+        if s.source ne me and (s.target eq '*' or s.target eq me)
+            if s.source in dirs
+                name = '`s.source`:`s.tbl`'
+                if name not in found
+                    d = dirs[s.source]
+                    h = magpie.head['`d`/`s.tbl`']
+                    if h.ok
+                        found = push[found, name]
+    return found
+
+--- where a shared table's log is: the name is `project:table`, a table a
+--- project the registry holds shares with the open project or with every
+--- project; '' where it is no such share
+fn _shared_dir[name]
+    cut = split[name, ':']
+    if len[cut] ne 2
+        return ''
+    from = cut[0]
+    tbl = cut[1]
+    me = current_name[]
+    if from eq me
+        return ''
+    dirs = member_dirs[]
+    if from not in dirs or not _is_member[me, dirs]
+        return ''
+    d = dirs[from]
+    for s in table_shares[]
+        if s.source eq from and s.tbl eq tbl and (s.target eq '*' or s.target eq me)
+            return '`d`/`tbl`'
+    return ''
+
+--- the tables a data folder holds that its project may share: its Magpie
+--- logs, Myna's own (an underscore first) left out
+fn tables_in[dir]
+    found = []
+    entries = ls[dir]
+    if not entries.ok
+        return found
+    for e in entries
+        if not starts[e, '.'] and not starts[e, '_']
+            h = magpie.head['`dir`/`e`']
+            if h.ok
+                found = push[found, e]
+    return found
+
 --- ---- the manifest ----
 
 --- a tile of a dashboard: its title, how it is drawn (bars, number,
@@ -136,18 +542,21 @@ struct Tile [title, draw, query]
 
 --- a dashboard: its name, the program Run runs ('' for none), what it is,
 --- its parameters' names and defaults, every how many seconds the
---- scheduler refreshes it (0, never), its tiles, and the page of the
+--- scheduler refreshes it (0, never), its tiles, the page of the
 --- app's own that shows it ('' for the tiles; docs/platform.md, Myna as
---- a package)
-struct Board [name, program, about, param_names, param_defaults, every, tiles, page]
+--- a package) and the name the sidebar's link to that page has ('' for
+--- the dashboard's own name: `nav` in the manifest)
+struct Board [name, program, about, param_names, param_defaults, every, tiles, page, nav]
 
 --- a notebook's schedule: every how many seconds it runs, since when
 struct Schedule [notebook, every, since]
 
 --- a project's manifest: its name, what it is, its data folder, the
---- programs it compiles, its dashboards, its schedules and its settings
---- (a map of text)
-struct Manifest [name, about, data, programs, dashboards, jobs, settings]
+--- programs it compiles, its dashboards, its schedules, its settings
+--- (a map of text), the heading its pages' links have in the sidebar
+--- (`group`, '' for its name) and the state an app shown in Myna is in
+--- (`status`, Paper say: its bar over its pages shows it)
+struct Manifest [name, about, data, programs, dashboards, jobs, settings, group, status]
 
 --- a field of a parsed object as text, '' where it is missing
 fn _field[j, key]
@@ -220,7 +629,7 @@ fn _tile_query[x]
     return _query_in[tq]
 
 fn _board_in[b]
-    return Board[_field[b, 'name'], _field[b, 'program'], _field[b, 'about'], _each[b, 'params', 'name'], _each[b, 'params', 'default'], _whole[_field[b, 'every'], 0], _tiles_in[b], _field[b, 'page']]
+    return Board[_field[b, 'name'], _field[b, 'program'], _field[b, 'about'], _each[b, 'params', 'name'], _each[b, 'params', 'default'], _whole[_field[b, 'every'], 0], _tiles_in[b], _field[b, 'page'], _field[b, 'nav']]
 
 fn _boards_in[j]
     found = []
@@ -273,9 +682,9 @@ fn _manifest_json[folder]
 fn manifest_of[folder]
     j = _manifest_json[folder]
     if not j.ok
-        return Manifest['', '', 'data', [], [], [], map[]]
+        return Manifest['', '', 'data', [], [], [], map[], '', '']
     boards = _boards_in[j]
-    return Manifest[_field[j, 'name'], _field[j, 'about'], _data_of[j], _texts[j, 'programs'], boards, _jobs_in[j], _settings_in[j, boards]]
+    return Manifest[_field[j, 'name'], _field[j, 'about'], _data_of[j], _texts[j, 'programs'], boards, _jobs_in[j], _settings_in[j, boards], _field[j, 'group'], _field[j, 'status']]
 
 --- the code's manifest
 fn current_manifest[]
@@ -323,6 +732,8 @@ fn _board_json[b]
     lines = ['    {', '      "name": `_jtext[b.name]`,', '      "program": `_jtext[b.program]`,', '      "about": `_jtext[b.about]`,', '      "every": `b.every`,', '      "params": [`params_inner`],']
     if b.page ne ''
         lines = push[lines, '      "page": `_jtext[b.page]`,']
+    if b.nav ne ''
+        lines = push[lines, '      "nav": `_jtext[b.nav]`,']
     if len[tiles] eq 0
         lines = push[lines, '      "tiles": []']
     else
@@ -344,7 +755,14 @@ fn manifest_json[m]
     settings = []
     for key in sort[keys[m.settings]]
         settings = push[settings, '    `_jtext[key]`: `_jtext[m.settings[key]]`']
-    lines = ['{', '  "name": `_jtext[m.name]`,', '  "about": `_jtext[m.about]`,', '  "data": `_jtext[m.data]`,', '  "programs": `_jtexts[m.programs]`,']
+    lines = ['{', '  "name": `_jtext[m.name]`,']
+    if m.group ne ''
+        lines = push[lines, '  "group": `_jtext[m.group]`,']
+    if m.status ne ''
+        lines = push[lines, '  "status": `_jtext[m.status]`,']
+    lines = push[lines, '  "about": `_jtext[m.about]`,']
+    lines = push[lines, '  "data": `_jtext[m.data]`,']
+    lines = push[lines, '  "programs": `_jtexts[m.programs]`,']
     lines = push[lines, _block['dashboards', boards, ',']]
     lines = push[lines, _block['jobs', jobs, ',']]
     if len[settings] eq 0
@@ -1023,7 +1441,7 @@ fn board_named[name]
     for b in current_manifest[].dashboards
         if b.name eq name
             return b
-    return Board[name, '', '', [], [], 0, [], '']
+    return Board[name, '', '', [], [], 0, [], '', '']
 
 --- the dashboards an app's own pages show (each names its page), in the
 --- manifest's order
@@ -1033,6 +1451,26 @@ fn paged[]
         if b.page ne ''
             kept = push[kept, b]
     return kept
+
+--- the name a dashboard's page has in the sidebar: the manifest's `nav`,
+--- or the dashboard's own name where it gives none
+fn nav_name[b]
+    if b.nav ne ''
+        return b.nav
+    return b.name
+
+--- the heading of the app's links in the sidebar and the name its bar
+--- shows: the manifest's `group`, or its name where it gives none
+fn app_group[]
+    m = current_manifest[]
+    if m.group ne ''
+        return m.group
+    return m.name
+
+--- the state the app is in (the manifest's `status`: Paper), '' where it
+--- names none
+fn app_status[]
+    return current_manifest[].status
 
 --- a dashboard's tiles in their places: the tile's id (its place, from
 --- 1), its query as JSON (`saved_query` reads it), how it is drawn, its
@@ -1075,7 +1513,7 @@ fn put_board[dash, every, live]
         else
             kept = push[kept, b]
     if live and not found
-        kept = push[kept, Board[dash, '', '', [], [], every, [], '']]
+        kept = push[kept, Board[dash, '', '', [], [], every, [], '', '']]
     m.dashboards = kept
     return put_manifest[m]
 
@@ -1090,7 +1528,7 @@ fn put_tiles[dash, tiles]
             b.tiles = tiles
         kept = push[kept, b]
     if not found
-        kept = push[kept, Board[dash, '', '', [], [], 0, tiles, '']]
+        kept = push[kept, Board[dash, '', '', [], [], 0, tiles, '', '']]
     m.dashboards = kept
     return put_manifest[m]
 
@@ -1197,8 +1635,8 @@ test the_manifest_is_written_and_read_back[]
     gone = rm[base[]]
     ready[]
     q = map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'sum']
-    b = Board['Sales', 'jobs/import.co', 'the day\'s sales', ['day'], ['2026-11-07'], 900, [Tile['By shop', 'bars', q], Tile['Rows', 'table', map[verb = 'latest', table = 'orders', k = '10']]], '/sales']
-    m = Manifest['Proj', 'a "test"', 'data', ['jobs/import.co'], [b], [Schedule['nightly', 3600, '2026-11-07T00:00:00Z']], map[workspace = 'Lab', limit = '90']]
+    b = Board['Sales', 'jobs/import.co', 'the day\'s sales', ['day'], ['2026-11-07'], 900, [Tile['By shop', 'bars', q], Tile['Rows', 'table', map[verb = 'latest', table = 'orders', k = '10']]], '/sales', 'Sales (app)']
+    m = Manifest['Proj', 'a "test"', 'data', ['jobs/import.co'], [b], [Schedule['nightly', 3600, '2026-11-07T00:00:00Z']], map[workspace = 'Lab', limit = '90'], 'Proj group', 'Paper']
     w = put_manifest[m]
     assert[w.ok]
     back = current_manifest[]
@@ -1207,6 +1645,9 @@ test the_manifest_is_written_and_read_back[]
     assert[back.programs eq ['jobs/import.co']]
     assert[len[back.dashboards] eq 1]
     assert[back.dashboards[0].page eq '/sales']
+    assert[back.dashboards[0].nav eq 'Sales (app)']
+    assert[back.group eq 'Proj group']
+    assert[back.status eq 'Paper']
     assert[len[paged[]] eq 1]
     assert[back.dashboards[0].program eq 'jobs/import.co']
     assert[back.dashboards[0].param_names eq ['day']]
@@ -1350,4 +1791,97 @@ test files_of_the_code_are_edited_and_committed[]
     assert[version_text_at['app/orders.co', str[v.version[0]]] eq 'log[1]\n--- %%\nlog[2]\n']
     assert[remove_at['app/orders.co'].ok]
     assert[not text_at['app/orders.co'].ok]
+    gone = rm[base[]]
+
+--- the workspace's folder is the program's own unless it joined another;
+--- an app's project is its own, whatever a pointer says is open; the
+--- workspace's name is kept in its folder; a share names a table of the
+--- project's own and another project, and is taken back
+test the_workspace_has_a_folder_a_name_and_shares[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    assert[ws_dir[] eq base[]]
+    assert[ws_path[] eq base[], 'the folder as it is named, where the program noted no folder of its own']
+    wc = write['`base[]`/.cwd', '/x/y\n']
+    assert[ws_path[] eq '/x/y/`base[]`']
+    assert[ws_name[] eq 'Myna']
+    p = put_setting['workspace', 'Old']
+    assert[ws_name[] eq 'Old', 'the name an older Myna kept is read']
+    assert[put_ws_name[' Lab '].ok]
+    assert[ws_name[] eq 'Lab']
+    other = '`base[]`/elsewhere'
+    made = mkdir[other]
+    w = write['`base[]`/.workspace', '`other`\n']
+    assert[ws_dir[] eq other]
+    assert[ws_name[] eq 'Myna', 'a workspace joined has its own name']
+    gone2 = rm['`base[]`/.workspace']
+    assert[ws_dir[] eq base[]]
+    assert[own_project[] eq '']
+    assert[project[] eq '']
+    w2 = write['`base[]`/.project', '/p/opened\n']
+    assert[project[] eq '/p/opened']
+    w3 = write['`base[]`/.app', '/p/app\n']
+    assert[own_project[] eq '/p/app']
+    assert[project[] eq '/p/app', 'an app serves its own project whatever was opened']
+    gone3 = rm['`base[]`/.app']
+    gone4 = rm['`base[]`/.project']
+    assert[name_in['/x/some folder/'] eq 'some folder']
+    assert[current_name[] eq '']
+    assert[not put_share['A', '_runs', 'B', 'you', true].ok]
+    assert[not put_share['A', 'orders', 'A', 'you', true].ok]
+    assert[not put_share['A', '../x', 'B', 'you', true].ok]
+    assert[put_share['A', 'orders', 'B', 'you', true].ok]
+    assert[put_share['A', 'orders', '*', 'you', true].ok]
+    kept = table_shares[]
+    assert[len[kept] eq 2]
+    assert[kept[0].target eq '*']
+    assert[kept[1].who eq 'you']
+    assert[put_share['A', 'orders', 'B', 'you', false].ok]
+    assert[len[table_shares[]] eq 1]
+    assert[shared_tables[] eq [], 'a share of a project the registry does not hold names no table']
+    assert[at['A:orders'] eq '`home[]`/.not-shared']
+    assert[at['orders'] eq '`home[]`/orders']
+    gone = rm[base[]]
+
+--- the scratch project's notebooks import Magpie and Myna: its packages
+--- are links to this program's own and to Myna itself; an opened project
+--- that installed its packages is given the link to Myna, and one whose
+--- packages are a link, or that holds a `myna` of its own, is left as it is
+test a_projects_notebooks_can_import_myna[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    c = code[]
+    assert[exists['`c`/crow_modules/magpie/main.co'], 'the scratch project holds Magpie']
+    assert[exists['`c`/crow_modules/myna/tracking.co'], 'the scratch project holds Myna']
+    assert[_real_folder['`c`/crow_modules']]
+    --- (the first scratch projects' link is replaced by the folder)
+    swapped = shell['rm -rf \'`c`/crow_modules\' && ln -s ../../crow_modules \'`c`/crow_modules\'']
+    assert[not _real_folder['`c`/crow_modules']]
+    ready[]
+    assert[_real_folder['`c`/crow_modules']]
+    assert[exists['`c`/crow_modules/myna/tracking.co']]
+    assert[exists['crow_modules/magpie/main.co'], 'the checkout\'s own packages are as they were']
+    assert[not exists['crow_modules/myna'], 'nothing was linked into the checkout\'s own packages']
+    --- (an opened project: linked where its packages are a folder of its own)
+    p = '`base[]`/proj'
+    made = shell['mkdir -p \'`p`/crow_modules\'']
+    assert[project_packages[p] eq 1]
+    assert[exists['`p`/crow_modules/myna/tracking.co']]
+    assert[project_packages[p] eq 0]
+    q = '`base[]`/linked'
+    made = shell['mkdir -p \'`q`\' && ln -s ../../crow_modules \'`q`/crow_modules\'']
+    assert[project_packages[q] eq 0]
+    own = '`base[]`/own'
+    made = shell['mkdir -p \'`own`/crow_modules\' \'`own`/myna\'']
+    assert[project_packages[own] eq 0]
+    assert[not exists['`own`/crow_modules/myna']]
+    none = '`base[]`/bare'
+    made = shell['mkdir -p \'`none`\'']
+    assert[project_packages[none] eq 0]
+    --- (this program's own folder by its whole path, as a program it
+    --- starts is told it)
+    assert[starts[base_path[], '/']]
+    assert[ends[base_path[], '/`base[]`']]
     gone = rm[base[]]

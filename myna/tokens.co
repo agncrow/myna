@@ -1,0 +1,256 @@
+--- Tokens: who calls a route. A page has a session, and the sign-in says
+--- who reads it; a route — MLflow's API, a served model, the drawn
+--- workbench's JSON — has none, so a caller says who it is with a token:
+--- `Authorization: Bearer <token>`, which is what MLflow's client sends
+--- for MLFLOW_TRACKING_TOKEN. An admin makes a token for a user (the
+--- Users page); it is shown once, and the workspace keeps its SHA-256
+--- alone (`_tokens` in the workspace's folder: id, user, what it is for,
+--- the hash, live, when), so a token read from the log calls nothing. A
+--- call does what its user may: an admin everything, a member what their
+--- grant on the open project allows (myna/access.co) — read for the
+--- routes that answer, write for the ones that change. A token taken
+--- back, or one whose user was deactivated, is refused.
+---
+--- A workspace with no users is one person's own machine: its pages ask
+--- for no sign-in and its routes for no token.
+use web, frame, magpie
+use sys as sx
+use myna.workspace
+use myna.projects
+use myna.access
+
+--- a token as the log lists it (never its text, nor its hash)
+struct Token [id, user, name, at]
+
+fn _log[]
+    return '`workspace.ws_dir[]`/_tokens'
+
+--- whether the log holds nothing yet, or is not there
+fn _none[]
+    h = magpie.head[_log[]]
+    if not h.ok
+        return true
+    return h lt 0
+
+--- every live token, the newest first
+fn tokens[]
+    found = []
+    if _none[]
+        return found
+    f = magpie.latest[_log[]]
+    if not f.ok
+        return found
+    rows = sort[f, 'at', desc = true]
+    if not rows.ok
+        return found
+    for i in range[len[rows]]
+        if workspace.text_of[rows.live[i]] eq 'true'
+            found = push[found, Token[workspace.text_of[rows.id[i]], workspace.text_of[rows.user[i]], workspace.text_of[rows.name[i]], workspace.text_of[rows.at[i]]]]
+    return found
+
+--- a token's row written (its hash is '' once it is taken back)
+fn _write[id, owner, label, hashed, live]
+    d = workspace.ws_dir[]
+    if not exists[d]
+        made = mkdir[d]
+    return magpie.batch[_log[], frame.new[id = [id], user = [owner], name = [label], hash = [hashed], live = ['`live`'], at = [str[now[]]]], by = ['id']]
+
+--- the SHA-256 of a token's text, '' where it could not be taken
+fn _hashed[token]
+    h = hash[token, 'sha256']
+    if not h.ok
+        return ''
+    return '`h`'
+
+--- a token made for a user, named for what it is for: answers the token's
+--- text, which nothing shows again
+fn make[user, name]
+    u = access.user_named[trim[user]]
+    if not u.ok
+        return u
+    if not u.active
+        return error['`u.user` is deactivated: a token of theirs would call nothing', 'myna']
+    label = trim[name]
+    if label eq ''
+        return error['Say what the token is for', 'myna']
+    if len[label] gt 80
+        return error['What a token is for is at most eighty characters', 'myna']
+    id = workspace.text_of[sx.hex[sx.random[6]]]
+    secret = workspace.text_of[sx.hex[sx.random[20]]]
+    if len[id] ne 12 or len[secret] ne 40
+        return error['The system gave no randomness to make a token of', 'myna']
+    token = join[['myna', id, secret], '_']
+    hashed = _hashed[token]
+    if hashed eq ''
+        return error['The token was not hashed', 'myna']
+    w = _write[id, u.user, label, hashed, true]
+    if not w.ok
+        return error['The token was not kept: `w.reason`', 'myna']
+    return token
+
+--- a token taken back: it calls nothing from then on
+fn revoke[id]
+    if _none[]
+        return error['There is no token `id`', 'myna']
+    f = magpie.latest[_log[]]
+    if not f.ok
+        return error['The tokens were not read: `f.reason`', 'myna']
+    mine = f[f.id eq id]
+    if not mine.ok
+        return error['There is no token `id`', 'myna']
+    if len[mine] eq 0
+        return error['There is no token `id`', 'myna']
+    return _write[id, workspace.text_of[mine.user[0]], workspace.text_of[mine.name[0]], '', false]
+
+--- whose a token is: the user of the live token whose hash the log
+--- holds, '' where it is none of the workspace's
+fn user_of[token]
+    t = trim[token]
+    parts = split[t, '_']
+    if len[parts] ne 3
+        return ''
+    if parts[0] ne 'myna' or parts[1] eq '' or parts[2] eq ''
+        return ''
+    if _none[]
+        return ''
+    f = magpie.latest[_log[]]
+    if not f.ok
+        return ''
+    mine = f[f.id eq parts[1]]
+    if not mine.ok
+        return ''
+    if len[mine] eq 0
+        return ''
+    if workspace.text_of[mine.live[0]] ne 'true'
+        return ''
+    kept = workspace.text_of[mine.hash[0]]
+    given = _hashed[t]
+    if kept eq '' or given eq '' or kept ne given
+        return ''
+    return workspace.text_of[mine.user[0]]
+
+--- the token a request carries: its `Authorization: Bearer <token>`
+--- header (a route's `req.headers`, their names in lower case), '' where
+--- it carries none
+fn carried[headers]
+    if 'authorization' not in headers
+        return ''
+    h = trim[str[headers['authorization']]]
+    if len[h] lt 8
+        return ''
+    if lower[slice[h, 0, 7]] ne 'bearer '
+        return ''
+    return trim[slice[h, 7, len[h]]]
+
+--- why a request may not do a verb (`read`, `write`) in the open
+--- project, '' where it may: `unauthenticated: …` where no token says who
+--- calls, `denied: …` where its user may not
+fn refusal[headers, verb]
+    if not access.has_users[]
+        return ''
+    t = carried[headers]
+    if t eq ''
+        return 'unauthenticated: this workspace asks who calls — send a token as Authorization: Bearer <token> (an admin makes one on the Users page)'
+    who = user_of[t]
+    if who eq ''
+        return 'unauthenticated: the token is none of this workspace\'s, or was taken back'
+    u = access.user_named[who]
+    if not u.ok
+        return 'unauthenticated: the token\'s user is no longer a user'
+    if not u.active
+        return 'unauthenticated: the token\'s user is deactivated'
+    name = projects.current_name[]
+    granted = ''
+    if u.role ne 'admin' and name ne ''
+        if projects.holds[name, projects.current[]]
+            granted = access.role_in[who, name]
+    if access.allowed[u.role, granted, name, verb]
+        return ''
+    return 'denied: `who` has no grant to `verb` in the open project'
+
+--- a refusal's HTTP status and its words
+fn status_of[refused]
+    if starts[refused, 'denied']
+        return 403
+    return 401
+
+fn reason_of[refused]
+    cut = split[refused, ': ']
+    if len[cut] lt 2
+        return refused
+    return join[slice[cut, 1, len[cut]], ': ']
+
+--- MLflow's word for a refusal
+fn code_of[refused]
+    if starts[refused, 'denied']
+        return 'PERMISSION_DENIED'
+    return 'UNAUTHENTICATED'
+
+--- a workspace with no users asks for no token; with users, a call needs
+--- a live token of an active user, and does what that user may in the open
+--- project; the log holds no token, and a token taken back calls nothing
+test a_route_asks_who_calls_once_the_workspace_has_users[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    none = map[accept = '*/*']
+    assert[refusal[none, 'write'] eq '', 'no users: no token asked']
+    assert[not make['ann', 'training'].ok, 'a token is a user\'s']
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    no = refusal[none, 'read']
+    assert[starts[no, 'unauthenticated'], no]
+    assert[status_of[no] eq 401]
+    assert[code_of[no] eq 'UNAUTHENTICATED']
+    assert[not make['ann', ''].ok]
+    t = make['ann', 'training runs']
+    assert[t.ok]
+    assert[starts[t, 'myna_'], 'a token names itself']
+    assert[len[split[t, '_']] eq 3]
+    assert[user_of[t] eq 'ann']
+    assert[user_of['`t`x'] eq '', 'one character more is another token']
+    assert[user_of['myna_000000000000_00'] eq '']
+    assert[user_of['not a token'] eq '']
+    --- (the log keeps the hash alone)
+    secret = split[t, '_'][2]
+    raw = shell['cat \'`_log[]`\'/*.batch | LC_ALL=C grep -c \'`secret`\' || true']
+    assert[trim[raw.stdout] eq '0', 'the log holds no token']
+    mine = map[authorization = 'Bearer `t`']
+    assert[carried[mine] eq t]
+    assert[carried[map[authorization = 'bearer   `t` ']] eq t]
+    assert[carried[map[authorization = 'Basic abc']] eq '']
+    assert[refusal[mine, 'write'] eq '', 'an admin\'s token does everything']
+    --- (a member's token does what the member's grant allows: in the
+    --- scratch project anyone signed in reads and writes; in a project,
+    --- what their grant says)
+    b = make['bo', 'reading']
+    theirs = map[authorization = 'Bearer `b`']
+    assert[refusal[theirs, 'write'] eq '']
+    p = projects.test_project['one']
+    assert[p.ok]
+    assert[projects.open_folder[p].ok]
+    denied = refusal[theirs, 'read']
+    assert[starts[denied, 'denied'], denied]
+    assert[status_of[denied] eq 403]
+    assert[code_of[denied] eq 'PERMISSION_DENIED']
+    assert[access.grant['bo', projects.current_name[], 'viewer'].ok]
+    assert[refusal[theirs, 'read'] eq '']
+    assert[starts[refusal[theirs, 'write'], 'denied']]
+    assert[access.grant['bo', projects.current_name[], 'editor'].ok]
+    assert[refusal[theirs, 'write'] eq '']
+    assert[refusal[mine, 'write'] eq '']
+    --- (a token taken back, and a deactivated user's)
+    assert[len[tokens[]] eq 2]
+    assert[tokens[][0].user eq 'bo']
+    assert[revoke[split[b, '_'][1]].ok]
+    assert[len[tokens[]] eq 1]
+    assert[starts[refusal[theirs, 'read'], 'unauthenticated']]
+    assert[not revoke['nothing'].ok]
+    c = make['bo', 'again']
+    again = map[authorization = 'Bearer `c`']
+    assert[refusal[again, 'read'] eq '']
+    assert[access.set_active['bo', false].ok]
+    assert[starts[refusal[again, 'read'], 'unauthenticated']]
+    assert[not make['bo', 'once more'].ok]
+    done = projects.close_project[]
+    gone = rm[workspace.base[]]

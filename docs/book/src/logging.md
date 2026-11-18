@@ -18,6 +18,13 @@ Each call answers what it wrote, or why not, and a cell keeps the
 answer in a name. A value that can fail may not be dropped in Crow, so a
 failed write stops the cell rather than passing unseen.
 
+The run is the open project's. A notebook's program runs in the
+project's data folder and is told where the server's own folder is, so
+`myna.tracking` in a cell writes the logs the Experiments page reads.
+Myna is among the scratch project's packages, and an app's; a project
+opened on Myna's own server is given a link to it once it has installed
+its packages.
+
 
 A notebook cell `use myna.tracking` (and `myna.registry`,
 `myna.serving`) and logs with a few calls:

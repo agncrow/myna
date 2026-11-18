@@ -7,13 +7,17 @@
 use web, ui, frame
 use myna.workspace
 use myna.workbench
+use myna.access
+use myna.projects
 use myna.tracking
 use myna.search
 use myna.traces
 use myna.charts
 
 current = ''
-tab = 'runs'
+--- the tab shown, by its name as the tabs show it (`Runs`; an address's
+--- `?tab=runs` of before is read in any case)
+tab = 'Runs'
 query_text = ''
 asked_query = ''
 shown_deleted = false
@@ -262,7 +266,14 @@ fn pick_experiment[id]
     trace_open = ''
 
 fn show_tab[name]
-    tab = name
+    tab = tab_label[name]
+
+--- a tab's name as the tabs show it
+fn tab_label[name]
+    labels = map[runs = 'Runs', models = 'Models', traces = 'Traces', charts = 'Charts']
+    if lower[name] in labels
+        return labels[lower[name]]
+    return name
 
 fn search_runs[]
     asked_query = query_text
@@ -294,6 +305,9 @@ fn clear_picks[]
     picked = []
 
 fn delete_picked[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     gone = 0
     for id in picked
         d = tracking.delete_run[id]
@@ -304,6 +318,9 @@ fn delete_picked[]
     notice['`gone` runs deleted: Show deleted lists them, and Restore brings them back']
 
 fn restore_run[id]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     r = tracking.restore_run[id]
     asked = asked + 1
     if not r.ok
@@ -317,6 +334,9 @@ fn close_naming[]
     naming = false
 
 fn create_one[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     name = trim[new_name]
     if name eq ''
         notice['An experiment needs a name']
@@ -337,6 +357,9 @@ fn close_renaming[]
     renaming = false
 
 fn rename_one[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     r = tracking.rename_experiment[shown, trim[renamed_to]]
     if not r.ok
         notice['`r.reason`']
@@ -345,6 +368,9 @@ fn rename_one[]
     asked = asked + 1
 
 fn delete_shown[]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
     d = tracking.delete_experiment[shown]
     if not d.ok
         notice['`d.reason`']
@@ -367,7 +393,10 @@ fn open_span[id]
 
 --- feedback on the trace from the reader: an assessment of kind feedback
 fn give_feedback[value]
-    a = traces.assess[trace_open, 'reader', 'feedback', value, 'HUMAN', env['USER', 'you'], trim[feedback], span_open]
+    if not access.may_write
+        notice['This needs an editor\'s grant on the open project']
+        return
+    a = traces.assess[trace_open, 'reader', 'feedback', value, 'HUMAN', access.reader_id, trim[feedback], span_open]
     if not a.ok
         notice['The feedback was not kept: `a.reason`']
         return
@@ -379,18 +408,10 @@ fn axis_to[name]
 
 --- ------------------------------------------------------------ drawing
 
-view _tab_link[name, label]
-    if tab eq name
-        return button[label, click = show_tab[name], class = 'boardtab on']
-    return button[label, click = show_tab[name], class = 'boardtab']
-
+--- (the vocabulary's tabs: the one shown is the tree's, so a headset's
+--- drawn page shows it chosen as the HTML page does)
 view _tabs[]
-    return row[
-        _tab_link['runs', 'Runs'],
-        _tab_link['models', 'Models'],
-        _tab_link['traces', 'Traces'],
-        _tab_link['charts', 'Charts'],
-        gap = 'none', wrap = true, class = 'boardtabs']
+    return tabs[['Runs', 'Models', 'Traces', 'Charts'], tab]
 
 view _experiment_link[e]
     if e.id eq shown
@@ -545,11 +566,12 @@ view _charts_tab[]
         gap = 's']
 
 view _tab_body[]
-    if tab eq 'models'
+    shown_tab = lower[tab]
+    if shown_tab eq 'models'
         return _models_tab[]
-    if tab eq 'traces'
+    if shown_tab eq 'traces'
         return _traces_tab[]
-    if tab eq 'charts'
+    if shown_tab eq 'charts'
         return _charts_tab[]
     return _runs_tab[]
 
@@ -755,3 +777,34 @@ test experiments_show_runs_filter_and_chart_them[]
     click[a, search_runs]
     assert[len[a.run_rows] eq 2]
     gone = rm[workspace.code[]]
+
+--- a reader with a viewer's grant on the open project changes nothing on
+--- the page — no experiment is made — and an editor's grant lets them
+test a_viewer_changes_no_experiment[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    folder = projects.test_project['lab']
+    assert[folder.ok]
+    assert[projects.open_folder[folder].ok]
+    tracking.ready[]
+    assert[access.grant['bo', 'Proj', 'viewer'].ok]
+    a = app[render, wide = true]
+    change[a, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    click[a, ask_name]
+    change[a, 'new_name', 'prices']
+    click[a, create_one]
+    assert[tracking.experiment_named['prices'].id eq '', 'a viewer makes no experiment']
+    assert[access.grant['bo', 'Proj', 'editor'].ok]
+    b = app[render, wide = true]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    click[b, ask_name]
+    change[b, 'new_name', 'prices']
+    click[b, create_one]
+    assert[tracking.experiment_named['prices'].id ne '', 'an editor makes one']
+    done = projects.close_project[]
+    gone = rm[workspace.base[]]

@@ -1,7 +1,7 @@
 --- MLflow's tracking, written in Crow over Magpie: experiments, runs,
 --- their parameters, metrics (every value at every step) and tags, the
 --- datasets a run read, the models it logged, and the files it kept. Each
---- is a Magpie log in the workspace's folder (myna/workspace.co):
+--- is a Magpie log in the open project's data folder (myna/workspace.co):
 ---
 ---   _ml_experiments  a row per experiment, keyed by its id
 ---   _ml_runs         a row per run, keyed by its id
@@ -35,7 +35,7 @@ struct Dataset [name, digest, source_type, source, schema, profile, context]
 struct LoggedModel [id, experiment, name, run, status, model_type, created, updated, location]
 struct Entry [path, is_dir, size]
 
---- a log's folder in the workspace
+--- a log's folder in the open project's data folder
 fn _log[name]
     return workspace.at[name]
 
@@ -95,7 +95,7 @@ fn truths_in[col]
         _truth_of[c]
     return found
 
---- the workspace's folder as an absolute path: MLflow's client is told
+--- the data folder as an absolute path: MLflow's client is told
 --- where to write a run's files, and it runs in a folder of its own
 fn root[]
     h = workspace.home[]

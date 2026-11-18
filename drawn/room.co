@@ -1,0 +1,409 @@
+--- Myna's room: any page of Myna, or of an app built on it, before its
+--- reader in a headset — and on a screen, through one eye, the same room.
+--- The room is Lory's window (`use window`, Lory's package: the page seen
+--- through a window, its bar, what is raised before it, the keyboard, the
+--- rays; its host page, the package's web/room.js, served at /room/), and
+--- what Myna adds to it is its charts: a chart widget of the page stands
+--- out of the window in three dimensions, its words read in Myna's chart
+--- format (the widget's props' `spec`, as the page's own chart program
+--- reads them) and drawn by Kite's wall (`kite.wall`: laid as the page
+--- lays them, of Lory's solid shapes and Kite's candles, the bars of a
+--- chart of candles asked of the app).
+---
+--- What Myna's room says and hears beyond the window's own (the window's
+--- main.co says the whole of what host and program say):
+---
+---   the host gives                      the program prints
+---   {"t": "widgets", list}: each        @parts {...}   Myna's shell: its
+---     widget, its box, its props          column `.shell > .main`, its
+---     and its `room` — a chart            side `.shell > .side`
+---     widget's module says there        @sized n h     a chart widget made
+---     where its app answers a day's       as tall as its grid of charts
+---     bars and every symbol's           @widget n pick id i   bar i of
+---     candles (`bars`, `candles`)         chart `id` pressed: the widget's
+---                                         module (`el.__room.told`) sends
+---                                         the page its pick
+---
+--- A chart widget is any widget whose props hold a `spec` that names
+--- `charts`; the room draws no other. Built for the web (`crow build
+--- --target web room.co` here, into room_web/) and served by Myna at
+--- /room-build/, the window's host page at /room/.
+use sys
+use math
+use memory
+use lory
+use lory.xr
+use kite.wall
+use window
+
+--- what the room's charts hold between frames: the page's chart widgets
+--- as grids of Kite's wall, what the wall holds of them (`standing`: how
+--- the asking for each chart's bars stands, and when the widgets were
+--- told), the bar a press began on (`pressing`), and the lines this frame
+--- has for the host (`lines`)
+struct Charts [grids, standing, pressing, lines]
+
+fn _no_texts[]
+    slice[[''], 0, 0]
+
+fn _no_numbers[]
+    slice[[0.0], 0, 0]
+
+fn _no_flags[]
+    slice[[false], 0, 0]
+
+--- what the charts hold before the host has told of any widget
+fn fresh_charts[]
+    Charts[wall.no_grids[], wall.fresh[], '', _no_texts[]]
+
+--- ---- what the host says of the page's widgets ----
+
+--- a list of the host's numbers, each not a number where it is none (a
+--- number of the host's is read where it stands — `0.0 + j.x` — and not
+--- through a function that looks it up by name: looked up so, it is a
+--- number that may have failed, and handed on to Lory — a place on the
+--- wall, a turn — it is none its calls can hold)
+fn _numbers_of[j, name]
+    out = _no_numbers[]
+    v = j[name]
+    if not v.ok
+        return out
+    for x in v
+        if float['`x`'].ok
+            out = push[out, 0.0 + x]
+        else
+            out = push[out, nan]
+    out
+
+--- one chart of a widget's words
+fn cell_of[j, at]
+    y0 = 0.0
+    y1 = 0.0
+    ranged = j.y0.ok and j.y1.ok
+    if ranged
+        y0 = 0.0 + j.y0
+        y1 = 0.0 + j.y1
+    span = 60.0
+    if j.span.ok
+        span = max[1.0, 0.0 + j.span]
+    base = span
+    if j.base.ok
+        base = max[1.0, 0.0 + j.base]
+    from = 0.0
+    if j.from.ok
+        from = 0.0 + j.from
+    to = 86400.0
+    if j.to.ok
+        to = 0.0 + j.to
+    head = to
+    if j.head.ok
+        head = 0.0 + j.head
+    last = 0.0
+    if j.last.ok
+        last = 0.0 + j.last
+    visible = 0.0
+    if j.visible.ok
+        visible = 0.0 + j.visible
+    mark_s = _no_numbers[]
+    mark_p = _no_numbers[]
+    mark_w = _no_texts[]
+    mark_up = _no_flags[]
+    if j.marks.ok
+        for m in j.marks
+            mark_s = push[mark_s, 0.0 + m.s]
+            mark_p = push[mark_p, 0.0 + m.p]
+            mark_w = push[mark_w, '`m.w`']
+            mark_up = push[mark_up, '`m.side`' ne 'sell']
+    level_p = _no_numbers[]
+    level_w = _no_texts[]
+    level_c = _no_texts[]
+    if j.lines.ok
+        for m in j.lines
+            level_p = push[level_p, 0.0 + m.p]
+            level_w = push[level_w, '`m.w`']
+            level_c = push[level_c, window.text_of[m, 'color', '#9ca3af']]
+    band_from = _no_numbers[]
+    band_to = _no_numbers[]
+    band_tone = _no_texts[]
+    if j.bands.ok
+        for m in j.bands
+            band_from = push[band_from, 0.0 + m.from]
+            band_to = push[band_to, 0.0 + m.to]
+            band_tone = push[band_tone, '`m.tone`']
+    wall.Cell[window.text_of[j, 'id', 'c`at`'], window.text_of[j, 'kind', 'candles'], window.text_of[j, 'title', ''], window.text_of[j, 'note', ''], window.texts_of[j, 'labels'], _numbers_of[j, 'values'], window.texts_of[j, 'tips'], window.text_of[j, 'color', 'blue'], window.text_of[j, 'unit', 'count'], window.flag_of[j, 'area'], window.flag_of[j, 'dots'], window.flag_of[j, 'pick'], ranged, y0, y1, '`j`', window.text_of[j, 'day', ''], window.text_of[j, 'symbol', ''], span, base, from, to, head, window.flag_of[j, 'playing'], last, visible, window.flag_of[j, 'vwap'], window.flag_of[j, 'volume'], window.text_of[j, 'edge', ''], mark_s, mark_p, mark_w, mark_up, level_p, level_w, level_c, band_from, band_to, band_tone]
+
+--- a widget as the host told it, read as a grid of Kite's wall: which
+--- widget it is (`n`), its box, and the charts its words (its props'
+--- `spec`, the page's own JSON for its charts) name — none, where it is
+--- no chart widget — and where its module says its app answers bars
+fn chart_of[j, at_list]
+    n = at_list
+    if j.n.ok
+        n = int[0.0 + j.n]
+    cells = wall.no_cells[]
+    min_w = 420.0
+    max_cols = 0
+    cell_h = 300.0
+    words = ''
+    props = j['props']
+    if props.ok
+        words = window.text_of[props, 'spec', '']
+    if words ne ''
+        g = json[words]
+        if g.ok
+            if g.min_w.ok
+                min_w = 0.0 + g.min_w
+            if g.max_cols.ok
+                max_cols = int[0.0 + g.max_cols]
+            if g.h.ok
+                cell_h = 0.0 + g.h
+            v = g['charts']
+            if v.ok
+                at = 0
+                while at lt len[v]
+                    cells = push[cells, cell_of[v[at], at]]
+                    at = at + 1
+    bars_at = ''
+    candles_at = ''
+    own = j['room']
+    if own.ok
+        bars_at = window.text_of[own, 'bars', '']
+        candles_at = window.text_of[own, 'candles', '']
+    wall.Grid[n, 0.0 + j.x, 0.0 + j.y, 0.0 + j.w, 0.0 + j.h, min_w, max_cols, cell_h, cells, bars_at, candles_at]
+
+--- the page's chart widgets as the host told them (`widgets`): each that
+--- does not stand as tall as its grid of charts is answered with the
+--- height it needs (`@sized`)
+fn widgets_heard[s, c]
+    for ev in lory.events[c]
+        if ev.on eq 'told'
+            j = json[ev.words]
+            if j.ok
+                if window.text_of[j, 't', ''] eq 'widgets'
+                    found = wall.no_grids[]
+                    v = j['list']
+                    if v.ok
+                        at = 0
+                        while at lt len[v]
+                            k = chart_of[v[at], at]
+                            if len[k.cells] gt 0
+                                found = push[found, k]
+                                need = wall.needed[k]
+                                if abs[k.h - need] gt 1.5
+                                    s.lines = push[s.lines, '@sized `k.n` `round[need]`']
+                            at = at + 1
+                    s.grids = found
+                    --- (a playing chart's head moves on from when it was given)
+                    st = s.standing
+                    st.given = lory.time[c]
+                    s.standing = st
+    s
+
+--- ---- a bar pressed ----
+
+--- the bar a chart offers that the pointer is on, as the widget is told
+--- it (`n pick id i`), '' for none
+fn _at_bar[]
+    p = wall.picked[]
+    if p.n lt 0
+        return ''
+    '`p.n` pick `p.id` `p.at`'
+
+--- a press on a bar that a chart offers told its widget (`@widget n pick
+--- id i`): begun and ended on the same bar, and not while the page is
+--- drawn by a press on its ground
+fn picked[s, a, c]
+    at_bar = _at_bar[]
+    if a.drag[3] gt 0.5
+        s.pressing = ''
+    for ev in lory.events[c]
+        if ev.on eq 'down'
+            s.pressing = at_bar
+        if ev.on eq 'up'
+            if at_bar ne '' and s.pressing eq at_bar
+                s.lines = push[s.lines, '@widget `at_bar`']
+            s.pressing = ''
+    s
+
+--- ---- a frame ----
+
+--- where Myna's shell has its main column and its side, said to the host
+--- once
+fn _parts[]
+    '@parts {"main": [".shell > .main", ".main", "main"], "side": [".shell > .side", ".side"]}'
+
+--- what was said to the host once, as words
+struct Said [words]
+
+--- a frame: the window's steps, the charts' own between them — the
+--- page's widgets heard and the wall's bars asked for after what the host
+--- said is taken in, the charts drawn on the page before what stands over
+--- it — and what the charts hold after it kept (`myna.charts`), their
+--- lines for the host handed to the window's
+fn _stepped[c, a, s]
+    s.lines = _no_texts[]
+    if recall['myna.room.parts', Said['']].words ne _parts[]
+        remember['myna.room.parts', Said[_parts[]]]
+        s.lines = push[s.lines, _parts[]]
+    a = window.begun[a, c]
+    s = widgets_heard[s, c]
+    st = wall.answered[s.standing, c]
+    c = wall.asked[c, st, s.grids]
+    s.standing = wall.noted[st]
+    c = window.barred[c, a]
+    a = window.bar_done[a]
+    c = window.page_drawn[c, a]
+    c = wall.drawn[c, s.standing, s.grids, window.at_page[c, a], window.in_view[c], xr.edges[c, 0]]
+    s = picked[s, a, c]
+    c = window.over_drawn[c, a]
+    a = window.asked_done[a]
+    c = window.rays[c, a]
+    for line in s.lines
+        a.lines = push[a.lines, line]
+    a = window.hold[a, c]
+    remember['myna.charts', s]
+    c
+
+fn draw[frame]
+    a = window.held[]
+    s = recall['myna.charts', fresh_charts[]]
+    window.end[_stepped[xr.begin_room[frame, window.room_of[a]], a, s]]
+
+sys.frames[draw]
+
+--- ---- tests ----
+
+--- a frame's work, for a test to read: the canvas, what the window and
+--- the charts hold after it, and the lines for the host
+struct Step [c, a, s, lines]
+
+fn step[c, a, s]
+    c = _stepped[c, a, s]
+    b = window.held[]
+    Step[c, b, recall['myna.charts', fresh_charts[]], b.lines]
+
+fn _screen[given]
+    json['{"t": 0, "width": 1200, "height": 800, "ratio": 1, "xr": false, "views": [{"eye": "none", "x": 0, "y": 0, "width": 1200, "height": 800, "projection": [], "camera": []}], "input": [`given`], "pointers": [], "controllers": [], "said": []}']
+
+fn _given[words]
+    '{"type": "told", "text": `encode[words]`}'
+
+--- a room to draw in, its window as it first stands
+fn _room[given]
+    xr.begin_room[_screen[given], window.room_of[window.fresh[]]]
+
+fn _spec[]
+    '{"min_w": 420, "max_cols": 2, "h": 190, "charts": [{"id": "pnl", "kind": "bars", "title": "Daily P&L", "labels": ["a", "b", "c"], "values": [10, -20, 5], "tips": ["ten", "", ""], "color": "sign", "unit": "usd", "pick": true}, {"id": "cum", "kind": "line", "title": "Cumulative", "labels": ["a", "b", "c"], "values": [10, -10, -5], "color": "sign", "unit": "usd", "area": true}, {"id": "win", "kind": "line", "title": "Win %", "values": [50, 40], "unit": "pct", "y0": 0, "y1": 100}]}'
+
+fn _charts[]
+    spec = encode[_spec[]]
+    '{"t": "widgets", "list": [{"n": 0, "kind": "chart", "x": 300, "y": 100, "w": 900, "h": 400, "props": {"spec": `spec`}, "room": {}}, {"n": 1, "kind": "editor", "x": 300, "y": 520, "w": 900, "h": 300, "props": {"text": "fn main[]"}, "room": {}}]}'
+
+--- a widget's charts are read from the page's own words, as grids of
+--- Kite's wall laid as the page lays them: two to a row here, the third
+--- under the first. A widget that names no charts is none of the room's,
+--- and one that does not stand as tall as its grid is answered with the
+--- height it needs
+test a_widgets_charts_are_read_and_laid_as_the_page_lays_them[]
+    s = widgets_heard[fresh_charts[], _room[_given[_charts[]]]]
+    len[s.grids] eq 1
+    k = s.grids[0]
+    k.n eq 0
+    len[k.cells] eq 3
+    k.cells[0].form eq 'bars'
+    k.cells[0].values eq [10.0, -20.0, 5.0]
+    k.cells[0].tips eq ['ten', '', '']
+    k.cells[0].pick eq true
+    k.cells[1].area eq true
+    k.cells[2].ranged eq true
+    k.cells[2].y1 eq 100.0
+    wall.laid[k].cols eq 2
+    wall.cell_box[k, wall.laid[k], 2] eq [300.0, 300.0, 445.0, 190.0]
+    --- (two rows of 190 and the gap between: the page laid it 400 tall)
+    wall.needed[k] eq 390.0
+    s.lines eq ['@sized 0 390']
+    --- (where the widget's module says its app answers bars; a widget as
+    --- tall as its grid is not answered)
+    spec = encode[_spec[]]
+    told = widgets_heard[fresh_charts[], _room[_given['{"t": "widgets", "list": [{"n": 3, "kind": "chart", "x": 0, "y": 0, "w": 900, "h": 390, "props": {"spec": `spec`}, "room": {"bars": "/app/bars", "candles": "/app/candles"}}]}']]]
+    told.grids[0].n eq 3
+    told.grids[0].bars eq '/app/bars'
+    told.grids[0].candles eq '/app/candles'
+    len[told.lines] eq 0
+
+fn _candle_charts[]
+    spec = encode['{"min_w": 380, "max_cols": 3, "h": 390, "charts": [{"id": "one", "kind": "candles", "title": "AA · 1 m", "day": "2026-11-06", "symbol": "AA", "span": 60, "from": 14400, "to": 34200, "head": 14461, "playing": false, "last": 0, "visible": 120, "vwap": true, "volume": true, "marks": [{"s": 14401, "p": 10.2, "w": "B 100", "side": "buy"}], "lines": [{"p": 10.5, "w": "stop", "color": "#ef4444"}], "bands": [{"from": 14400, "to": 14460, "tone": "won"}]}, {"id": "m-AA", "kind": "mini", "title": "AA", "day": "2026-11-06", "symbol": "AA", "span": 60, "base": 60, "edge": "#22c55e", "pick": true}]}']
+    '{"t": "widgets", "list": [{"n": 0, "kind": "chart", "x": 300, "y": 100, "w": 900, "h": 390, "props": {"spec": `spec`}, "room": {"bars": "/app/bars", "candles": "/app/candles"}}]}'
+
+--- a chart of candles is read with its day, its candles' seconds and its
+--- trades — fills, levels, stretches held — and a small chart with the
+--- seconds of the candles it asks for and its edge
+test a_chart_of_candles_is_read_with_its_trades[]
+    s = widgets_heard[fresh_charts[], _room[_given[_candle_charts[]]]]
+    k = s.grids[0]
+    one = k.cells[0]
+    one.form eq 'candles'
+    one.day eq '2026-11-06'
+    one.span eq 60.0
+    one.head eq 14461.0
+    one.visible eq 120.0
+    one.vwap eq true
+    one.mark_s eq [14401.0]
+    one.mark_up eq [true]
+    one.level_c eq ['#ef4444']
+    one.band_tone eq ['won']
+    k.cells[1].form eq 'mini'
+    k.cells[1].base eq 60.0
+    k.cells[1].edge eq '#22c55e'
+    len[s.lines] eq 0
+
+fn _page_said[]
+    '{"t": "page", "wide": 788, "tall": 3000, "tile": 800, "tiles": 4, "title": "Reports", "path": "/reports", "v": 1, "zoom": 1.3}'
+
+--- a frame as a headset's, its right controller at the reader's eye and
+--- aimed at the point (x, y) of the room's own page, with what happened in
+--- it
+fn _aimed[a, x, y, given]
+    c = xr.begin_room[_screen[''], window.room_of[a]]
+    at = xr.spot[c, x, y]
+    dx = 0.0 + at[12]
+    dy = at[13] - 1.25
+    dz = 0.0 + at[14]
+    n = sqrt[dx * dx + dy * dy + dz * dz]
+    ux = dx / n
+    uy = dy / n
+    uz = dz / n
+    json['{"t": 0, "width": 1000, "height": 1000, "ratio": 1, "xr": true, "views": [{"eye": "left", "x": 0, "y": 0, "width": 1000, "height": 1000, "projection": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.1, 0], "camera": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.25, 0, 1]}], "input": [`given`], "pointers": [], "controllers": [{"hand": "right", "device": "controller", "origin": [0, 1.25, 0], "direction": [`ux`, `uy`, `uz`], "matrix": [], "buttons": [0, 0, 0, 0, 0, 0], "axes": [0, 0, 0, 0]}], "said": []}']
+
+fn _press[]
+    '{"type": "down", "device": "ray", "id": "right", "hand": "right"}, {"type": "up", "device": "ray", "id": "right", "hand": "right"}'
+
+--- a frame of the room says where Myna's shell has its column and its
+--- side, once; answers a chart widget's height; draws its charts; and a
+--- press on a bar that a chart offers is told the widget, as its pick
+test a_frame_sizes_a_chart_widget_and_tells_it_a_pick[]
+    remember['myna.room.parts', Said['']]
+    a = window.fresh[]
+    st = step[xr.begin_room[_screen['`_given[_page_said[]]`, `_given[_charts[]]`'], window.room_of[a]], a, fresh_charts[]]
+    _parts[] in st.lines
+    '@sized 0 390' in st.lines
+    len[st.s.grids] eq 1
+    st.a.page.title eq 'Reports'
+    --- (said once: the next frame says nothing of it)
+    b = st.a
+    w = b.win
+    w.settle = 0.0
+    b.win = w
+    again = step[xr.begin_room[_screen[''], window.room_of[b]], b, st.s]
+    not (_parts[] in again.lines)
+    --- (the ray on the second bar of the first chart, pressed and let go there)
+    k = again.s.grids[0]
+    plot = wall.plot_of[wall.cell_box[k, wall.laid[k], 0]]
+    took = step[xr.begin_room[_aimed[b, plot[0] + plot[2] * 0.5, plot[1] + plot[3] * 0.5, _press[]], window.room_of[b]], b, again.s]
+    '@widget 0 pick pnl 1' in took.lines
+    --- (the page under it was pressed too: the host finds nothing there to press)
+    downs = 0
+    for line in took.lines
+        if starts[line, '@down ']
+            downs = downs + 1
+    downs eq 1

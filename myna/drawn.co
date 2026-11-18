@@ -8,6 +8,7 @@
 use web, frame, magpie
 use myna.workspace
 use myna.engine
+use myna.tokens
 
 --- a table of the workspace: its name, how many rows it holds, its
 --- columns as the reader wrote them, and whose it is (`notebooks`, or
@@ -49,9 +50,15 @@ fn api_notebooks[]
     return found
 
 fn h_tables[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return respond[tokens.status_of[no], tokens.reason_of[no]]
     return json[api_tables[]]
 
 fn h_rows[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return respond[tokens.status_of[no], tokens.reason_of[no]]
     name = '`req.query.name`'
     if name not in workspace.tables[]
         return respond[404, 'no table is named `name`']
@@ -63,13 +70,22 @@ fn h_rows[req]
     return json[api_rows[name, count]]
 
 fn h_notebooks[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return respond[tokens.status_of[no], tokens.reason_of[no]]
     return json[api_notebooks[]]
 
 fn h_runs[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return respond[tokens.status_of[no], tokens.reason_of[no]]
     return json[workspace.runs['']]
 
 --- what a run wrote, as the jobs page shows it
 fn h_run_output[req]
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return respond[tokens.status_of[no], tokens.reason_of[no]]
     run = int['`req.query.run`']
     if not run.ok
         return respond[400, 'a run is named by its number']

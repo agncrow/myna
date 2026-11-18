@@ -5,12 +5,20 @@
 //
 // The page and the program speak as edit.co says: the module gives the
 // program `props` then the text to edit, `ask` for the text as it is now,
-// and `blur` when the keyboard went elsewhere; the program prints `@rows`,
-// `@edit`, `@text`, `@save`, `@run`, `@all` and `@focus`. What the editor
-// sends the page: `change` (the text, 400 ms after the last edit, and at
-// once when a press lands elsewhere — so a handler the press reaches reads
-// the latest text), `save` (Ctrl+S or Cmd+S), `run` (Ctrl+Enter) and
-// `whole` (Ctrl+Shift+Enter: every cell, or the file), each with the text.
+// `blur` when the keyboard went elsewhere, `copy` and `cut` when the
+// reader copies or cuts, and `look` then `light` or `dark` (the page's
+// ground, read from its `--crow-bg`); the program prints `@rows`, `@edit`,
+// `@text`, `@save`, `@run`, `@all`, `@focus`, `@copied` and `@find`. What
+// the editor sends the page: `change` (the text, 400 ms after the last
+// edit, and at once when a press lands elsewhere — so a handler the press
+// reaches reads the latest text), `save` (Ctrl+S or Cmd+S), `run`
+// (Ctrl+Enter) and `whole` (Ctrl+Shift+Enter: every cell, or the file),
+// each with the text.
+//
+// Selecting, undoing and searching are the program's own (editor.co): the
+// module keeps the browser's hands off their keys — Ctrl or Cmd with A, Z,
+// Y and F, and Escape while the search is open — and answers the browser's
+// copy and cut with the text the program says is selected.
 //
 // One editor is shown at a time (the cell or the file being edited), and
 // its WebGL context is kept: an editor whose element left the page waits
@@ -18,12 +26,20 @@
 // new module, no new context.
 'use strict';
 
-const LOADER = '/edit/crow.js';
-const MODULE = '/edit/edit.wasm';
+// The built files' addresses carry the build's stamp. The server sends
+// them with no word on caching, so a browser that fetched an older build
+// goes on using it for hours (its own guess, from how old the file was),
+// and would run this module against the older program. This module is
+// always fetched fresh, so a new stamp here reaches every browser at
+// once: move it on whenever drawn/edit_web is built again.
+const BUILD = '2026-11-11';
+const LOADER = '/edit/crow.js?v=' + BUILD;
+const MODULE = '/edit/edit.wasm?v=' + BUILD;
 const LINE = 19;   // a line's height in CSS pixels, as editor.co draws it
 const PAD = 6;     // the editor's padding
 const FEWEST = 4;  // a cell's editor shows at least this many lines…
 const MOST = 40;   // …and grows to this many before it scrolls
+const LOOK_EVERY = 500;  // how often the page's ground is looked at, in ms
 
 let loading = null;
 const pool = [];
@@ -44,14 +60,17 @@ function loaded() {
 }
 
 // an editor: its canvas and page, the element it is in, how to reach the
-// page's handlers, the text as the program last had it, and an edit not
-// yet sent
+// page's handlers, the text as the program last had it, an edit not yet
+// sent, the look the program was last told (null: none yet), when the
+// page's ground was last looked at, whether the search is open, and what
+// a copy or a cut answered
 async function instance() {
   if (pool.length) return pool.pop();
   await loaded();
   const canvas = document.createElement('canvas');
   canvas.className = 'editor-canvas';
-  const inst = { canvas, page: null, el: null, send: null, known: null, rows: 1, mode: 'cell', pending: false, timer: 0, active: false, answer: null };
+  canvas.style.cursor = 'text';
+  const inst = { canvas, page: null, el: null, send: null, known: null, rows: 1, mode: 'cell', pending: false, timer: 0, active: false, answer: null, look: null, looked: 0, finding: false, copied: null };
   inst.page = await Crow.start({ canvas, module: MODULE, manual: true, said: (kind, text) => heard(inst, kind, text) });
   return inst;
 }
@@ -117,13 +136,76 @@ function heard(inst, kind, text) {
     case '@run': tell(inst, 'run', JSON.parse(rest)); break;
     case '@all': tell(inst, 'whole', JSON.parse(rest)); break;
     case '@focus': focusing(inst, rest === '1'); break;
+    case '@copied': inst.copied = JSON.parse(rest); break;
+    case '@find': inst.finding = rest === '1'; break;
     default: break;
   }
 }
 
+// ---- the look: light or dark, as the page's ground is ----
+
+// a CSS colour as its red, green and blue (0 to 255), null where it is
+// none or shows nothing
+function parsed(css) {
+  const v = (css || '').trim();
+  let m = /^#([0-9a-f]{3})$/i.exec(v);
+  if (m) return m[1].split('').map((d) => parseInt(d + d, 16));
+  m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(v);
+  if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+  m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?\s*\)$/i.exec(v);
+  if (!m) return null;
+  if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+// any CSS colour (a name, hsl(…)) as the browser reads it
+function resolved(css) {
+  if (!css || !document.body) return null;
+  const probe = document.createElement('span');
+  probe.style.color = css;
+  if (!probe.style.color) return null;
+  probe.style.display = 'none';
+  document.body.appendChild(probe);
+  const read = getComputedStyle(probe).color;
+  probe.remove();
+  return parsed(read);
+}
+
+// the page's look: `light` where its ground (the token `--crow-bg`, else
+// the body's own background) is bright, `dark` where it is not or there is
+// none. The ground's text is read each time; it is worked out again only
+// when it changed.
+let ground_text = null;
+let ground_look = 'dark';
+function shade() {
+  const root = getComputedStyle(document.documentElement);
+  let raw = root.getPropertyValue('--crow-bg').trim();
+  if (!raw && document.body) raw = getComputedStyle(document.body).backgroundColor;
+  if (raw === ground_text) return ground_look;
+  ground_text = raw;
+  const rgb = parsed(raw) || resolved(raw);
+  ground_look = 'dark';
+  if (rgb) {
+    const bright = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+    if (bright > 0.5) ground_look = 'light';
+  }
+  return ground_look;
+}
+
+// the program told the page's look where it is not the one it was last
+// told: `look`, then the look's name as the text that follows
+function looked(inst) {
+  const want = shade();
+  if (inst.look === want || !inst.page) return;
+  inst.look = want;
+  inst.page.give({ type: 'look' });
+  inst.page.give({ type: 'text', text: want });
+}
+
 // the props applied: the mode sizes the canvas, and a text the program
 // does not have is given it (one it reported itself is not: the page
-// echoing a change back must not move the caret)
+// echoing a change back must not move the caret); the page's look is
+// looked at again
 function apply(inst, props) {
   inst.mode = props.mode === 'file' ? 'file' : 'cell';
   inst.canvas.className = 'editor-canvas editor-' + inst.mode;
@@ -136,15 +218,22 @@ function apply(inst, props) {
     inst.page.give({ type: 'props' });
     inst.page.give({ type: 'text', text });
   }
+  looked(inst);
 }
 
 // a frame a screen refresh: the program draws when something happened
+// (twice a second the page's look is looked at: a theme switched, or the
+// system's turning dark, reaches the editor without a new mount)
 function loop(inst) {
   requestAnimationFrame((t) => {
     if (!inst.active) return;
     if (!inst.el || !inst.el.isConnected) {
       release(inst);
       return;
+    }
+    if (t - inst.looked > LOOK_EVERY || t < inst.looked) {
+      inst.looked = t;
+      looked(inst);
     }
     inst.page.step(t);
     loop(inst);
@@ -162,7 +251,8 @@ function attach(inst, holder) {
 
 // an editor whose element left the page: back in the pool, its keyboard
 // let go (the page moved on — a save or a cancel took the element — so an
-// edit not yet sent is not sent)
+// edit not yet sent is not sent). The next source it is given starts with
+// the search closed, and it is told the page's look again.
 function release(inst) {
   inst.active = false;
   clearTimeout(inst.timer);
@@ -173,6 +263,9 @@ function release(inst) {
   inst.el = null;
   inst.send = null;
   inst.known = null;
+  inst.look = null;
+  inst.finding = false;
+  inst.copied = null;
   pool.push(inst);
 }
 
@@ -216,11 +309,45 @@ document.addEventListener('keyup', (e) => { if (!ours(e.target)) e.stopPropagati
 
 // Ctrl+S, Ctrl+Enter and Ctrl+Shift+Enter in an editor are the editor's
 // (the page's own shortcuts leave a key whose default is prevented alone,
-// and the browser does not save the page)
+// and the browser does not save the page); so are Ctrl or Cmd with A
+// (select all), Z and Y (undo and redo, Shift+Z too) and F (the search),
+// which the browser would do to the page instead; and Escape while the
+// editor's search is open closes the search, not the editing (the page's
+// Cancel has Escape for its shortcut). Ctrl or Cmd with C, X and V are
+// left alone: the browser's copy, cut and paste events are answered below.
+const OWN_KEYS = ['s', 'a', 'z', 'y', 'f'];
 window.addEventListener('keydown', (e) => {
   if (!focused || !ours(e.target)) return;
-  if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S' || e.key === 'Enter')) e.preventDefault();
+  const key = typeof e.key === 'string' ? e.key : '';
+  if ((e.ctrlKey || e.metaKey) && (key === 'Enter' || OWN_KEYS.includes(key.toLowerCase()))) e.preventDefault();
+  if (key === 'Escape' && focused.finding) e.preventDefault();
 }, true);
+
+// a copy or a cut in the editor with the keyboard: the program is asked,
+// and answers in the same frame with the text selected (a cut takes it out
+// of the text too), which goes onto the clipboard inside the reader's own
+// gesture. Nothing selected: the clipboard is left as it is.
+function clipped(e, kind) {
+  if (!focused || !ours(e.target)) return;
+  const inst = focused;
+  if (!inst.page || !inst.active) return;
+  inst.copied = null;
+  inst.page.give({ type: kind });
+  inst.page.step(performance.now());
+  if (inst.copied && e.clipboardData) e.clipboardData.setData('text/plain', inst.copied);
+  e.preventDefault();
+}
+document.addEventListener('copy', (e) => clipped(e, 'copy'));
+document.addEventListener('cut', (e) => clipped(e, 'cut'));
+
+// (WebKit offers a copy or a cut only where the page has text selected —
+// and the editor's selection is the program's, not the page's — unless the
+// event before it is prevented: then the copy or the cut above is fired)
+function offered(e) {
+  if (focused && ours(e.target)) e.preventDefault();
+}
+document.addEventListener('beforecopy', offered);
+document.addEventListener('beforecut', offered);
 
 // a paste goes to the editor with the keyboard as typed text
 document.addEventListener('paste', (e) => {

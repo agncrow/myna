@@ -18,6 +18,7 @@ use math
 use myna.workspace
 use myna.tracking
 use myna.registry
+use myna.tokens
 
 struct Scored [key, value]
 
@@ -209,6 +210,10 @@ fn score[name, ref, body]
 --- the route a registered model is served at: the scoring server's
 --- `/invocations`, under the model's name and a version's reference
 fn h_invocations[req]
+    --- (a call says who it is, and reads the open project: myna/tokens.co)
+    no = tokens.refusal[req.headers, 'read']
+    if no ne ''
+        return respond[tokens.status_of[no], '{"error_code": `_q[tokens.code_of[no]]`, "message": `_q[tokens.reason_of[no]]`}']
     s = score[req.params.model, req.params.ref, req.body]
     if not s.ok
         code = 400

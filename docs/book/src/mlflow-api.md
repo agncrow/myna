@@ -16,3 +16,9 @@ The client is the test, not an integration Myna depends on.
 Errors take MLflow's form: `{"error_code": "RESOURCE_DOES_NOT_EXIST",
 "message": …}` with status 404, `RESOURCE_ALREADY_EXISTS` and
 `INVALID_PARAMETER_VALUE` with 400.
+
+Once the workspace has users, every endpoint but `/version` asks who
+calls: set `MLFLOW_TRACKING_TOKEN` to a [token](workspace.md#tokens) an
+admin made, and MLflow's client sends it. A call without one is answered
+`UNAUTHENTICATED` with 401; one whose user may not read, or write, in
+the open project `PERMISSION_DENIED` with 403.

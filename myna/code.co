@@ -14,7 +14,13 @@
 --- the cells' order or number forgets them. The cell or file being edited
 --- is drawn by Lory's editor (drawn/edit.co, mounted by widgets/editor.js):
 --- line numbers, Crow coloured, Tab, Ctrl+S to save, Ctrl+Enter to run.
+--- A cell or a file being read is the page's own markup, drawn alike: its
+--- lines numbered, Crow coloured by Crow's own token rules (doc's
+--- highlighter). The open files are tabs, kept in the page's address with
+--- the file shown, so a reload opens the same ones; a tab's ✕ closes its
+--- file, and with the last one closed no file is open until one is picked.
 use web, ui, frame
+use doc as md
 use myna.workspace
 use myna.engine
 use myna.workbench
@@ -40,7 +46,10 @@ cell_ms = []
 cell_ran = []
 names_left = []
 run_note = ''
-open_files = []
+--- the open files, as the address keeps them: their paths, a bar between
+tabbed = ''
+--- every tab was closed: no file is shown until one is opened
+closed = false
 console = ''
 console_for = ''
 git_open = false
@@ -54,15 +63,34 @@ git_message = ''
 held_versions = frame.new[version = ['none'], at = [''], change = ['']]
 versions_for = ''
 
---- the file shown: the one chosen where it still exists, else the first
---- notebook, else the first file, else none
-fn _shown[chosen, files]
+--- the file shown: the one chosen where it still exists; else none where
+--- the reader closed every tab; else the first notebook, else the first
+--- file, else none
+fn _shown[chosen, none, files]
     if chosen ne ''
         if chosen in files
             return chosen
+    if none
+        return ''
     if len[files] eq 0
         return ''
     return files[0]
+
+--- the open files of the address's text, and the text of a list of them
+--- (a path that holds the bar between them is not kept as a tab)
+fn _tabs_of[joined]
+    found = []
+    for path in split[joined, '|']
+        if path ne '' and path not in found
+            found = push[found, path]
+    return found
+
+fn _tabs_text[paths]
+    kept = []
+    for path in paths
+        if '|' not in path
+            kept = push[kept, path]
+    return join[kept, '|']
 
 --- the files are read again after every write
 derive files
@@ -75,7 +103,11 @@ derive notebooks
 
 derive shown
     seen = written
-    return _shown[current, workspace.code_files[]]
+    return _shown[current, closed, workspace.code_files[]]
+
+--- the open files, in the order they were opened
+derive open_files
+    return _tabs_of[tabbed]
 
 --- the key the file's runs and schedule are kept under
 derive key
@@ -86,16 +118,16 @@ derive is_code
 
 derive cell_sources
     seen = written
-    return workspace.cells_at[_shown[current, workspace.code_files[]]]
+    return workspace.cells_at[_shown[current, closed, workspace.code_files[]]]
 
 derive cell_ids
     seen = written
-    return range[len[workspace.cells_at[_shown[current, workspace.code_files[]]]]]
+    return range[len[workspace.cells_at[_shown[current, closed, workspace.code_files[]]]]]
 
 --- the file's text, for the text view
 derive file_text
     seen = written
-    t = workspace.text_at[_shown[current, workspace.code_files[]]]
+    t = workspace.text_at[_shown[current, closed, workspace.code_files[]]]
     if not t.ok
         return ''
     return t
@@ -106,24 +138,24 @@ derive versions
 derive runs
     seen = written
     tick = now[]
-    return workspace.runs[workspace.key_of[_shown[current, workspace.code_files[]]]]
+    return workspace.runs[workspace.key_of[_shown[current, closed, workspace.code_files[]]]]
 
 derive every
     seen = written
-    return workspace.every[workspace.key_of[_shown[current, workspace.code_files[]]]]
+    return workspace.every[workspace.key_of[_shown[current, closed, workspace.code_files[]]]]
 
 derive next_due
     seen = written
     tick = now[]
-    return workspace.due[workspace.key_of[_shown[current, workspace.code_files[]]]]
+    return workspace.due[workspace.key_of[_shown[current, closed, workspace.code_files[]]]]
 
 derive reads
     seen = written
-    return engine.reads[workspace.cells_at[_shown[current, workspace.code_files[]]]]
+    return engine.reads[workspace.cells_at[_shown[current, closed, workspace.code_files[]]]]
 
 derive writes
     seen = written
-    return engine.writes[workspace.cells_at[_shown[current, workspace.code_files[]]]]
+    return engine.writes[workspace.cells_at[_shown[current, closed, workspace.code_files[]]]]
 
 fn _seconds[written_as]
     n = int[written_as]
@@ -201,6 +233,9 @@ fn _keep_draft[]
     was = _source_of[editing, cell_ids, cell_sources]
     if was eq draft
         return
+    if not access.may_write
+        notice['The change was not saved: this needs an editor\'s grant on the open project']
+        return
     w = workspace.put_cell_at[shown, editing, draft, true]
     if not w.ok
         notice['The cell was not saved: `w.reason`']
@@ -225,7 +260,8 @@ fn _without[paths, path]
 fn open_file[path]
     _keep_draft[]
     current = path
-    open_files = _with[open_files, path]
+    tabbed = _tabs_text[_with[_tabs_of[tabbed], path]]
+    closed = false
     editing = -1
     draft = ''
     text_editing = false
@@ -236,17 +272,26 @@ fn open_file[path]
 fn open_notebook[name]
     open_file[workspace.notebook_path[name]]
 
+--- a tab closed: the file shown gives way to the tab opened last, and
+--- with no tab left no file is open (the file shown at first, before any
+--- was opened, is a tab too, and closes as one)
 fn close_file[path]
-    if path eq shown
+    was = shown
+    if path eq was
         _keep_draft[]
-    open_files = _without[open_files, path]
-    if path eq current
+    kept = _without[_tabs_of[tabbed], path]
+    tabbed = _tabs_text[kept]
+    if path eq was
         current = ''
-        if len[open_files] gt 0
-            current = open_files[len[open_files] - 1]
+        if len[kept] gt 0
+            current = kept[len[kept] - 1]
+        else
+            closed = true
         editing = -1
         draft = ''
         text_editing = false
+        text_draft = ''
+        as_text = false
         _forget_run[]
 
 fn ask_name[]
@@ -277,7 +322,8 @@ fn create[]
     new_name = ''
     path = workspace.notebook_path[name]
     current = path
-    open_files = _with[open_files, path]
+    tabbed = _tabs_text[_with[_tabs_of[tabbed], path]]
+    closed = false
     _forget_run[]
     editing = 0
     draft = ''
@@ -310,7 +356,8 @@ fn create_file[]
     creating = false
     new_path = ''
     current = path
-    open_files = _with[open_files, path]
+    tabbed = _tabs_text[_with[_tabs_of[tabbed], path]]
+    closed = false
     _forget_run[]
     editing = -1
     as_text = not ends[path, '.co']
@@ -331,8 +378,13 @@ fn delete_file[]
         return
     s = workspace.put_schedule[k, 0, str[now[]]]
     written = written + 1
-    open_files = _without[open_files, path]
+    kept = _without[_tabs_of[tabbed], path]
+    tabbed = _tabs_text[kept]
     current = ''
+    if len[kept] gt 0
+        current = kept[len[kept] - 1]
+    else
+        closed = true
     editing = -1
     draft = ''
     text_editing = false
@@ -464,7 +516,7 @@ fn _execute[upto]
     if count lte 0
         return
     file = '`engine.slug[path]`.page'
-    r = engine.run[workspace.home[], file, engine.program[srcs, count], limit]
+    r = engine.run[workspace.home[], file, engine.program[srcs, count], limit, workspace.base_path[]]
     if not r.ok
         notice['The cells did not run: `r.reason`']
         return
@@ -765,10 +817,53 @@ view _output[i]
         return stack[]
     return stack[pre[cell_out[i], font = 'mono', size = 's'], background = 'bg', pad = 's', radius = 's']
 
+--- ---- a text as it is read: its lines numbered, Crow coloured ----
+
+fn _tick[]
+    return '\`'
+
+--- a fence no line of the text can close: more backticks in a row than
+--- the text holds anywhere
+fn _fence[source]
+    f = join[[_tick[], _tick[], _tick[]], '']
+    while f in source
+        f = join[[f, _tick[]], '']
+    return f
+
+--- how many lines a text shows: a line break at its end ends the last
+--- line, and begins none
+fn _lines_in[source]
+    n = len[split[source, '\n']]
+    if n gt 1 and ends[source, '\n']
+        n = n - 1
+    return n
+
+--- the numbers of a text's lines, one a line
+fn _numbers[n]
+    words = for i in range[n]
+        '`i + 1`'
+    return join[words, '\n']
+
+--- Crow source as markup, coloured by Crow's own token rules: doc's
+--- highlighter, asked for a block the book shows and does not run
+fn _coloured[source]
+    body = source
+    if not ends[body, '\n']
+        body = join[[body, '\n'], '']
+    f = _fence[source]
+    return md.markdown[join[[f, 'crow,ignore\n', body, f, '\n'], '']]
+
+--- a text drawn as the editor draws it, to read: the numbers of its
+--- lines beside it, and its Crow coloured where it is Crow
+view _listing[source, crow]
+    if crow
+        return row[pre[_numbers[_lines_in[source]], class = 'lines'], stack[_coloured[source], fill = 'true', class = 'text'], gap = 'none', align = 'start', class = 'src']
+    return row[pre[_numbers[_lines_in[source]], class = 'lines'], stack[pre[source], fill = 'true', class = 'text'], gap = 'none', align = 'start', class = 'src']
+
 view _source[source]
     if source eq ''
         return p['empty cell: Edit to write Crow', color = 'muted', size = 's']
-    return pre[source, font = 'mono', size = 's']
+    return _listing[source, true]
 
 view _cell_number[i, word, ms]
     return row[
@@ -881,17 +976,25 @@ view _tree[]
         return stack[p['No files yet', color = 'muted', size = 's'], gap = 'xs', pad = 's', surface = 'card', border = true, width = '220px', class = 'tree']
     return stack[scroll[_tree_rows[], height = '640px'], gap = 'xs', pad = 's', surface = 'card', border = true, width = '220px', class = 'tree']
 
---- the open files as tabs, the shown one marked, each closed by its ✕
+--- the open files as tabs, the shown one marked, each closed by its ✕:
+--- the files opened that are still there, and the file shown where the
+--- reader opened none yet
+fn _held[opened, files, showing]
+    held = []
+    for path in opened
+        if path in files
+            held = push[held, path]
+    if showing ne '' and showing not in held
+        held = push[held, showing]
+    return held
+
 view _tab[path]
     if path eq shown
-        return row[button[path, click = open_file[path], weight = 'bold', surface = 'card', border = true], button['✕', click = close_file[path], tip = 'Close the file'], gap = 'none', align = 'center', class = 'tab on']
-    return row[button[path, click = open_file[path]], button['✕', click = close_file[path], tip = 'Close the file'], gap = 'none', align = 'center', class = 'tab']
+        return row[button[path, click = open_file[path], weight = 'bold', surface = 'card', border = true], button['✕', click = close_file[path], tip = 'Close `path`'], gap = 'none', align = 'center', class = 'tab on']
+    return row[button[path, click = open_file[path]], button['✕', click = close_file[path], tip = 'Close `path`'], gap = 'none', align = 'center', class = 'tab']
 
 view _tabs[]
-    held = open_files
-    if shown ne '' and shown not in held
-        held = push[held, shown]
-    opened = for path in held
+    opened = for path in _held[open_files, files, shown]
         _tab[path]
     return row[opened, gap = 'xs', wrap = true, class = 'tabs']
 
@@ -1092,7 +1195,7 @@ view _text_view[]
             gap = 's', pad = 'm', surface = 'card', border = true]
     return stack[
         row[p['text', color = 'muted', size = 's'], button['Edit', click = edit_text], justify = 'between', align = 'center', class = 'cellbar'],
-        pre[file_text, font = 'mono', size = 's'],
+        _listing[file_text, is_code],
         gap = 's', pad = 'm', surface = 'card', border = true]
 
 view _cells_view[]
@@ -1112,10 +1215,20 @@ view _first_page[]
         row[button['New notebook', click = ask_name], button['New file', click = ask_file], gap = 's'],
         gap = 's', pad = 'l', surface = 'card', border = true]
 
+--- what the page shows while every tab is closed
+view _nothing_open[]
+    return stack[
+        h2['No file is open'],
+        p['Pick a file in the tree to open it here, or make a notebook or a file.', color = 'muted'],
+        row[button['New notebook', click = ask_name], button['New file', click = ask_file], gap = 's'],
+        gap = 's', pad = 'l', surface = 'card', border = true]
+
 view _opened[]
     path = shown
     if path eq ''
-        return _first_page[]
+        if len[files] eq 0
+            return _first_page[]
+        return _nothing_open[]
     return stack[
         _tabs[],
         _header[path],
@@ -1364,11 +1477,87 @@ test files_are_made_edited_and_checked[]
     assert['hi' in a.console, a.console]
     click[a, show_as_text]
     assert[a.as_text]
-    assert['log[\'hi\']' in html[a]]
+    --- (the text is read with its lines numbered and its Crow coloured)
+    read_as = html[a]
+    assert['<pre class="lines">1</pre>' in read_as]
+    assert['<span class="s">\'hi\'</span>' in read_as]
     assert[len[a.open_files] eq 2]
+    assert[a.tabbed eq 'docs/notes.md|app/hello.co']
     click[a, close_file['docs/notes.md']]
     assert[a.open_files eq ['app/hello.co']]
     click[a, open_file['myna.json']]
     assert[not a.is_code]
     assert['"name"' in html[a]]
+    assert['class="lines"' in html[a]]
     gone = rm[workspace.code[]]
+
+--- a tab's ✕ closes its file — the file shown at first, which the reader
+--- never opened, too — and with the last tab closed no file is open until
+--- one is picked; the tabs are a fact of the address
+test a_tab_closes_and_no_file_is_open[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    a = app[render, wide = true]
+    --- (the file shown before any was opened is drawn as a tab)
+    first = a.shown
+    assert[first ne '']
+    assert[a.open_files eq []]
+    assert['Close `first`' in html[a]]
+    click[a, close_file[first]]
+    assert[a.shown eq '', a.shown]
+    assert[a.closed]
+    assert['No file is open' in html[a]]
+    --- (a file picked is open again, and a tab)
+    click[a, open_file['myna.json']]
+    assert[a.shown eq 'myna.json']
+    assert[not a.closed]
+    assert[a.tabbed eq 'myna.json']
+    click[a, open_file['crowfile']]
+    assert[a.open_files eq ['myna.json', 'crowfile']]
+    --- (the tab shown closed: the one opened before it is shown)
+    click[a, close_file['crowfile']]
+    assert[a.shown eq 'myna.json']
+    click[a, close_file['myna.json']]
+    assert[a.shown eq '']
+    assert[a.tabbed eq '']
+    --- (the address sets the facts a session starts from: its tabs open)
+    change[a, 'tabbed', 'myna.json|crowfile']
+    change[a, 'current', 'crowfile']
+    change[a, 'closed', false]
+    assert[a.shown eq 'crowfile', a.shown]
+    assert[a.open_files eq ['myna.json', 'crowfile']]
+    assert['Close myna.json' in html[a]]
+    gone = rm[workspace.code[]]
+
+test a_text_is_numbered_by_its_lines[]
+    assert[_lines_in['a'] eq 1]
+    assert[_lines_in['a\n'] eq 1]
+    assert[_lines_in['a\nb'] eq 2]
+    assert[_lines_in['a\n\n'] eq 2]
+    assert[_numbers[3] eq '1\n2\n3']
+    --- (the fence is longer than any run of backticks the text holds)
+    t = _tick[]
+    three = join[[t, t, t], '']
+    assert[_fence['x = 1'] eq three]
+    assert[_fence[join[['a ', three, ' b'], '']] eq join[[three, t], '']]
+
+--- a cell that imports Myna logs a run, and the run is the open project's
+--- own: the cell's program is told where the server's folder is, so it
+--- writes the logs the Experiments page reads
+test a_cell_logs_a_run_to_the_projects_experiments[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[render, wide = true]
+    click[a, ask_name]
+    change[a, 'new_name', 'logs']
+    click[a, create]
+    change[a, 'draft', 'use myna.tracking\n\nrun = tracking.start_run[\'trial\', \'first\']\nm = tracking.log_metric[run, \'rmse\', 0.5, 0]\ndone = tracking.end_run[run, \'FINISHED\']\nlog[\'logged a run\']']
+    click[a, run_all]
+    assert[cell_end eq ['ok'], join[cell_out, ' | ']]
+    assert['logged a run' in cell_out[0]]
+    assert[workspace.table_count['_ml_runs'] eq 1, 'the run is in the open project\'s log']
+    assert[workspace.table_count['_ml_metrics'] eq 1]
+    assert[not exists['`workspace.home[]`/myna_data'], 'the cell made no workspace of its own in the data folder']
+    gone = rm[workspace.base[]]

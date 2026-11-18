@@ -10,11 +10,14 @@
 ---     pages = myna.pages[]
 ---     page['/orders', orders.render]
 ---
---- `ready` opens the app's own folder as the project (an app runs in its
---- project: the manifest myna.json beside its crowfile), readies the
---- workspace, links Myna's styles and widgets beside the app (css/,
---- widgets/) where the app has none of its own, and notes the port for
---- the scheduler; `serve` is the app's own line, since a server starts
+--- `ready` notes the app's own folder as its project (an app runs in its
+--- project: the manifest myna.json beside its crowfile) — the one it
+--- serves for as long as it runs — registers it in its workspace (its
+--- own, or the one it joined: myna/projects.co), readies the folders,
+--- links Myna's styles and widgets beside the app (css/, widgets/) where
+--- the app has none of its own, and notes the port for the scheduler and,
+--- in the workspace, where this server answers; `serve` is the app's own
+--- line, since a server starts
 --- only from a program's top level, and `builds` names Myna's web builds
 --- (the Code page's editor, the drawn workbench) as its files; `pages`
 --- registers every page and route of the workbench, and the app's own
@@ -53,22 +56,30 @@ fn folder[]
         return 'crow_modules/myna'
     return 'myna'
 
---- the app's folder opened as the project, where the program runs in one
---- (a manifest beside it) and it is not the open project yet; '' where
---- the program is Myna's own checkout, which opens projects by hand
+--- the app's own project, where the program runs in one (a manifest
+--- beside it): noted as this program's (`.app` in its own folder), so it
+--- serves that project whatever is opened or closed, and registered in
+--- its workspace; '' where the program is a workspace's own server
+--- (Myna's checkout), which opens projects by hand
 fn _opened_here[]
+    noted = '`workspace.base[]`/.app'
     if not exists['myna.json'] or not exists['crowfile']
+        if exists[noted]
+            gone = rm[noted]
         return ''
     r = shell['pwd -P']
     if not r.ok
         return ''
     here = trim[r.stdout]
-    if projects.current[] eq here
-        return here
+    if not exists[workspace.base[]]
+        made = mkdir[workspace.base[]]
+    w = write[noted, here]
+    if not w.ok
+        log['the folder was not noted as this app\'s project: `w.reason`']
+        return ''
     opened = projects.open_folder[here]
     if not opened.ok
-        log['the folder was not opened as the project: `opened.reason`']
-        return ''
+        log['the project was not registered in its workspace: `opened.reason`']
     return here
 
 --- Myna's styles and widgets linked beside an app (the page's shell reads
@@ -115,14 +126,29 @@ fn _noted_port[port]
         made = mkdir[base]
     return write['`base`/.port', '`port`']
 
---- the workbench made ready to serve on a port: the project opened, the
---- workspace ready, the styles and widgets linked, the port noted;
---- answers the project's folder ('' for Myna's own checkout)
+--- the folder the program runs in, kept for the pages that say a folder
+--- by its whole path (the workspace's, which an app's Join takes)
+fn _noted_folder[]
+    r = shell['pwd -P']
+    if not r.ok
+        return ''
+    base = workspace.base[]
+    if not exists[base]
+        made = mkdir[base]
+    return write['`base`/.cwd', trim[r.stdout]]
+
+--- the workbench made ready to serve on a port: an app's project noted
+--- and registered, the folders ready, the styles and widgets linked, the
+--- port and the program's folder noted, and the server's address noted
+--- in the workspace; answers the project's folder ('' for a workspace's
+--- own server)
 fn ready[port]
     here = _opened_here[]
     workspace.ready[]
     linked = _linked[]
     noted = _noted_port[port]
+    stood = _noted_folder[]
+    served = projects.note_server[here, port]
     return here
 
 --- the folder of web builds, for the server's `files`: Myna's own (the
@@ -139,7 +165,7 @@ fn builds[]
 
 --- every page and route of the workbench, registered
 fn pages[]
-    page['/', code.render, url = ['code.current', 'code.naming']]
+    page['/', code.render, url = ['code.current', 'code.naming', 'code.tabbed', 'code.closed']]
     page['/catalog', catalog.render, url = ['catalog.picked']]
     page['/jobs', jobs.render]
     page['/settings', settings.render]
