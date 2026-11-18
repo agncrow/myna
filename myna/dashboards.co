@@ -20,6 +20,7 @@ use myna.access
 use myna.queries
 use myna.tiles
 use myna.projects
+use myna.design
 
 --- a tile as the page draws it: what it shows, its last answer (its
 --- labels and numbers for bars and a number, the frame for a table) or
@@ -382,16 +383,211 @@ fn run_board[]
 fn toggle_output[]
     output_open = not output_open
 
-view _labelled[label, child]
-    return stack[p[label, size = 'xs', class = 'qlabel'], child, gap = 'xs']
+--- ---- the page, as spec/pages/dashboards.yaml designs it ----
+
+--- Every element of the design is drawn once, in its order, under a
+--- heading for its group (a card each), carrying the design's id (a bound
+--- control, which takes no id, inside a `ctl` wrapper that takes no room).
+
+fn _label_at[labels, i]
+    if i lt len[labels]
+        return labels[i]
+    return '`i + 1`'
+
+--- when the tile's answer was made, and from which saved query where its
+--- title does not say
+fn _caption[t]
+    when = workspace.short_at[t.at]
+    if t.at eq ''
+        return 'from `t.query`'
+    return 'from `t.query` · `when`'
+
+--- a table is as wide as the dashboard: its columns need the room
+fn _tile_class[t]
+    if t.draw eq 'table'
+        return 'tile widetile'
+    return 'tile'
+
+--- the parameters as the program is handed them, on one line
+fn _params_line[lines_text]
+    given = []
+    for line in split[lines_text, '\n']
+        t = trim[line]
+        if t ne ''
+            given = push[given, t]
+    if len[given] eq 0
+        return 'no parameters'
+    return join[given, ' · ']
+
+fn _every_label[seconds]
+    if seconds eq 0
+        return 'off'
+    if seconds lt 3600
+        return '`seconds / 60` min'
+    if seconds lt 86400
+        return '`seconds / 3600` h'
+    return '`seconds / 86400` d'
+
+fn _where[name]
+    if name eq ''
+        return 'Dashboards'
+    return 'Dashboards / `name`'
+
+--- whether each tile is the first of its kind (bars, number, table): the
+--- first carries the kind's id, the rest its class
+fn _firsts[shown_tiles]
+    seen = []
+    out = []
+    for t in shown_tiles
+        if t.draw in seen
+            out = push[out, false]
+        else
+            seen = push[seen, t.draw]
+            out = push[out, true]
+    return out
+
+--- a card of one group of the design, its name the heading
+view _card[group_id, name, body, cls]
+    return stack[h3[name], body, id = group_id, gap = 's', pad = 'm', surface = 'card', border = true, class = 'card `cls`']
+
+--- a text or a stat of the design: its label over its value
+view _fact[name, label, value]
+    return stack[p[label, color = 'muted', size = 'xs'], p[value, font = 'mono', size = 's'], id = name, gap = 'xs', class = 'dashboard-fact']
+
+--- ---- the list and the about line ----
+
+--- the dashboards as tabs, each a link to its own address, the one shown
+--- marked (the dashboard shown is the first where the address names none)
+view _board_link[name]
+    if name in board_pages and workbench.app_base ne '-'
+        return a[name, href = workbench.address_under[workbench.app_base, board_pages[name]], class = 'boardtab']
+    if name eq shown
+        return a[name, href = '/dashboards?current=`name`', class = 'boardtab on']
+    return a[name, href = '/dashboards?current=`name`', class = 'boardtab']
+
+view _list[]
+    links = for n in names
+        _board_link[n]
+    return stack[p['Dashboards', color = 'muted', size = 'xs', class = 'dashboard-caption'], row[links, gap = 'none', wrap = true, class = 'boardtabs'], id = 'dashboard-list', gap = 'xs']
+
+view _about[]
+    if manifest_board.about eq ''
+        return stack[]
+    return _fact['dashboard-about', 'About', manifest_board.about]
+
+--- ---- Program ----
+
+view _run_mode[]
+    if run_mode eq 'compiled'
+        return _fact['dashboard-run-mode', 'Compiled or interpreted', 'compiled: Run starts its binary in bin/']
+    return _fact['dashboard-run-mode', 'Compiled or interpreted', 'interpreted: bin/ holds no binary built from the sources as they are (Compile it on the Projects page)']
+
+view _params_editor[]
+    if not (editing_params and params_for eq shown)
+        return stack[]
+    return stack[
+        div[field['A name=value line each', params_text, lines = 8], id = 'dashboard-params-text', class = 'ctl'],
+        row[
+            button['Run with these', click = run_board, id = 'dashboard-params-run', class = 'primary'],
+            button['Save', click = save_params, id = 'dashboard-params-save'],
+            button['Defaults', click = default_params, id = 'dashboard-params-defaults', tip = 'The manifest\'s defaults'],
+            button['Cancel', click = close_params, id = 'dashboard-params-cancel', shortcut = 'escape'],
+            gap = 's', wrap = true],
+        gap = 's', class = 'dashboard-params wide mono']
+
+view _status_word[status]
+    if status eq 'ok'
+        return p['ok', color = 'up', size = 'xs', weight = 'bold']
+    return p[status, color = 'down', size = 'xs', weight = 'bold']
+
+view _output_toggle[]
+    if output_open
+        return button['Hide output', click = toggle_output, id = 'dashboard-output-toggle']
+    return button['Output', click = toggle_output, id = 'dashboard-output-toggle']
+
+view _output_box[]
+    if not output_open
+        return stack[]
+    return stack[p['Run output', color = 'muted', size = 'xs'], scroll[pre[last_output, font = 'mono', size = 's'], height = '320px'], id = 'dashboard-output', gap = 'xs']
+
+view _last_run[]
+    if len[board_runs] eq 0
+        return stack[p['last run', color = 'muted', size = 'xs'], p['Not run from Myna yet: Run writes the tables its tiles show', color = 'muted', size = 'xs'], id = 'dashboard-last-run', gap = 'xs']
+    at = workspace.text_of[board_runs.at[0]]
+    status = workspace.text_of[board_runs.status[0]]
+    secs = queries.shown_number[float[workspace.small[board_runs.ms[0]]] / 1000.0]
+    return stack[
+        row[p['last run', color = 'muted', size = 'xs'], _status_word[status], p['`at` · `secs` s', color = 'muted', size = 'xs'], id = 'dashboard-last-run', gap = 's', align = 'center', wrap = true],
+        _output_toggle[],
+        _output_box[],
+        gap = 's']
+
+--- a dashboard of the open project's manifest that names a program
+view _program[]
+    if board_program eq ''
+        return stack[]
+    return _card['dashboard-program-group', 'Program', stack[
+        a['Program · `board_program`', href = '/?current=`board_program`', id = 'dashboard-program', class = 'button', tip = 'Open the program on the Code page'],
+        _run_mode[],
+        row[
+            button['Run', click = run_board, id = 'dashboard-run', class = 'primary', tip = 'Run the program with these parameters, then refresh the tiles'],
+            button['Parameters', click = edit_params, id = 'dashboard-params', tip = 'The name=value lines the program is handed'],
+            gap = 's', wrap = true],
+        _fact['dashboard-params-line', 'Parameters given', _params_line[params_now]],
+        _params_editor[],
+        _last_run[],
+        gap = 's'], 'runpanel dashboard-program-card']
+
+--- ---- Refresh ----
+
+view _every_button[seconds]
+    if every eq seconds
+        return button[_every_label[seconds], click = refresh_every[seconds], class = 'primary']
+    return button[_every_label[seconds], click = refresh_every[seconds]]
+
+view _refresh[]
+    return _card['dashboard-refresh-group', 'Refresh', stack[
+        row[p['Refreshed by the scheduler', color = 'muted', size = 's'], _every_button[0], _every_button[60], _every_button[900], _every_button[3600], _every_button[86400], id = 'dashboard-every', gap = 'xs', align = 'center', wrap = true],
+        row[
+            button['Refresh now', click = refresh_now, id = 'dashboard-refresh', class = 'primary', tip = 'Ask every tile\'s query again'],
+            button['Add tile', click = open_adding, id = 'dashboard-add-tile'],
+            button['Remove dashboard', click = drop_board, id = 'dashboard-remove', confirm = 'Remove this dashboard? Its tiles go with it.'],
+            gap = 's', wrap = true],
+        gap = 's'], 'dashboard-refresh-card']
+
+--- ---- Add a tile ----
+
+view _adding[]
+    if not adding
+        return stack[]
+    if len[query_names] eq 0
+        return _card['dashboard-add-a-tile', 'Add a tile', stack[
+            p['There are no saved queries yet: save one on the Query page, then add it here.', size = 's'],
+            row[
+                button['Cancel', click = close_adding, id = 'dashboard-add-cancel', shortcut = 'escape'],
+                a['Open Query', href = '/query', id = 'dashboard-open-query', class = 'button'],
+                gap = 's', align = 'center', wrap = true],
+            gap = 's'], 'qform']
+    return _card['dashboard-add-a-tile', 'Add a tile', stack[
+        row[
+            div[label['Saved query', select[query_names, add_query]], id = 'dashboard-add-query', class = 'ctl'],
+            div[label['Drawn as', select[['bars', 'number', 'table'], add_draw]], id = 'dashboard-add-draw', class = 'ctl'],
+            div[field['Title', add_title, type = 'text'], id = 'dashboard-add-title', class = 'ctl'],
+            gap = 'm', wrap = true, align = 'end'],
+        row[
+            button['Add', click = add_one, id = 'dashboard-add', class = 'primary'],
+            button['Cancel', click = close_adding, id = 'dashboard-add-cancel', shortcut = 'escape'],
+            gap = 's', wrap = true],
+        gap = 'm'], 'qform dashboard-add-card']
+
+--- ---- Tiles ----
 
 view _bar[label, v, top]
     share = queries.share[v, top]
     return row[
         p[label, size = 'xs', width = '96px', class = 'tlabel'],
         --- (the bar is the vocabulary's progress, its share of the largest:
-        --- drawn as a bar by a headset's drawn page too, where a box the
-        --- stylesheet coloured was nothing)
+        --- drawn as a bar by a headset's drawn page too)
         stack[progress[share, 100], fill = 'true', class = 'ttrack'],
         p[queries.shown_number[v], size = 'xs', font = 'mono', width = '64px', class = 'tvalue'],
         gap = 's', align = 'center']
@@ -412,11 +608,6 @@ view _bars[t]
         return stack[bars, p['the first 12 of `len[t.amounts]` rows', color = 'muted', size = 'xs'], gap = 'xs']
     return stack[bars, gap = 'xs']
 
-fn _label_at[labels, i]
-    if i lt len[labels]
-        return labels[i]
-    return '`i + 1`'
-
 view _number_of[t]
     if len[t.amounts] eq 0
         return stack[p['`t.rows`', size = 'xl', weight = 'bold', font = 'mono'], p['rows', color = 'muted', size = 'xs'], gap = 'xs']
@@ -436,21 +627,22 @@ view _drawn[t]
         return stack[table[t.answer, hide = ['_pos'], sort = true], class = 'answer tall']
     return _bars[t]
 
---- when the tile's answer was made, and from which saved query where its
---- title does not say
-fn _caption[t]
-    when = workspace.short_at[t.at]
-    if t.at eq ''
-        return 'from `t.query`'
-    return 'from `t.query` · `when`'
+--- a tile's kind as the design names it
+fn _kind_word[draw]
+    if draw eq 'number'
+        return 'Number'
+    if draw eq 'table'
+        return 'Table'
+    return 'Bars'
 
---- a table is as wide as the dashboard: its columns need the room
-fn _tile_class[t]
-    if t.draw eq 'table'
-        return 'tile widetile'
-    return 'tile'
+--- the tile's drawing: the first tile of each kind carries the design's id
+--- for it (dashboard-tile-bars, -number, -table), the rest its class
+view _kind_box[t, first]
+    if first
+        return stack[p[_kind_word[t.draw], color = 'muted', size = 'xs', class = 'dashboard-caption'], _drawn[t], id = 'dashboard-tile-`t.draw`', gap = 'xs', class = 'dashboard-tile-`t.draw`']
+    return stack[p[_kind_word[t.draw], color = 'muted', size = 'xs', class = 'dashboard-caption'], _drawn[t], gap = 'xs', class = 'dashboard-tile-`t.draw`']
 
-view _tile_card[t]
+view _tile_card[t, first]
     return stack[
         row[
             p[t.title, weight = 'bold'],
@@ -459,191 +651,53 @@ view _tile_card[t]
                 button['↓', click = later_place[t.tile], tip = 'Move later'],
                 button['✕', click = drop_tile[t.tile], tip = 'Remove the tile', confirm = 'Remove this tile?'],
                 gap = 'xs', class = 'tilebar'],
-            justify = 'between', align = 'center', gap = 's'],
-        _drawn[t],
+            justify = 'between', align = 'center', gap = 's', wrap = true],
+        _kind_box[t, first],
         p[_caption[t], color = 'muted', size = 'xs'],
         gap = 's', pad = 'm', surface = 'card', border = true, class = _tile_class[t]]
 
---- the parameters as the program is handed them, on one line
-fn _params_line[lines_text]
-    given = []
-    for line in split[lines_text, '\n']
-        t = trim[line]
-        if t ne ''
-            given = push[given, t]
-    if len[given] eq 0
-        return 'no parameters'
-    return join[given, ' · ']
-
-view _run_state[]
-    if run_mode eq 'compiled'
-        return p['compiled: Run starts its binary in bin/', color = 'up', size = 'xs']
-    return p['interpreted: bin/ holds no binary built from the sources as they are (Compile it on the Projects page)', color = 'muted', size = 'xs']
-
-view _params_editor[]
-    if not (editing_params and params_for eq shown)
-        return stack[]
-    return stack[
-        p['a name=value line each; a blank value takes the program\'s own default', color = 'muted', size = 'xs'],
-        stack[field['', params_text, lines = 8], class = 'wide mono'],
-        row[
-            button['Run with these', click = run_board, class = 'primary'],
-            button['Save', click = save_params],
-            button['Defaults', click = default_params, tip = 'The manifest\'s defaults'],
-            button['Cancel', click = close_params, shortcut = 'escape'],
-            gap = 's', wrap = true],
-        gap = 's']
-
-view _status_word[status]
-    if status eq 'ok'
-        return p['ok', color = 'up', size = 'xs', weight = 'bold']
-    return p[status, color = 'down', size = 'xs', weight = 'bold']
-
-view _output_box[]
-    if not output_open
-        return stack[]
-    return scroll[pre[last_output, font = 'mono', size = 's'], height = '320px']
-
-view _last_run[]
-    if len[board_runs] eq 0
-        return p['Not run from Myna yet: Run writes the tables its tiles show', color = 'muted', size = 'xs']
-    at = workspace.text_of[board_runs.at[0]]
-    status = workspace.text_of[board_runs.status[0]]
-    secs = queries.shown_number[float[workspace.small[board_runs.ms[0]]] / 1000.0]
-    label = 'Output'
-    if output_open
-        label = 'Hide output'
-    return stack[
-        row[p['last run', color = 'muted', size = 'xs'], _status_word[status], p['`at` · `secs` s', color = 'muted', size = 'xs'], button[label, click = toggle_output], gap = 's', align = 'center', wrap = true],
-        _output_box[],
-        gap = 's']
-
---- a dashboard of the open project's manifest that names a program: the
---- program, how Run runs it, its parameters and its last run
-view _run_panel[]
-    if board_program eq ''
-        return stack[]
-    return stack[
-        row[
-            stack[
-                row[p['Program', color = 'muted', size = 'xs'], a[board_program, href = '/?current=`board_program`', font = 'mono', size = 's', tip = 'Open the program on the Code page'], gap = 's', align = 'center'],
-                _run_state[],
-                gap = 'xs'],
-            row[
-                button['Run', click = run_board, class = 'primary', tip = 'Run the program with these parameters, then refresh the tiles'],
-                button['Parameters', click = edit_params, tip = 'The name=value lines the program is handed'],
-                gap = 's'],
-            justify = 'between', align = 'center', gap = 'm', wrap = true],
-        p[_params_line[params_now], font = 'mono', size = 'xs'],
-        _params_editor[],
-        _last_run[],
-        gap = 's', pad = 'm', surface = 'card', border = true, class = 'runpanel']
-
-view _about[]
-    if manifest_board.about eq ''
-        return stack[]
-    return p[manifest_board.about, color = 'muted', size = 's']
-
-fn _every_label[seconds]
-    if seconds eq 0
-        return 'off'
-    if seconds lt 3600
-        return '`seconds / 60` min'
-    if seconds lt 86400
-        return '`seconds / 3600` h'
-    return '`seconds / 86400` d'
-
-view _every_button[seconds]
-    if every eq seconds
-        return button[_every_label[seconds], click = refresh_every[seconds], class = 'primary']
-    return button[_every_label[seconds], click = refresh_every[seconds]]
-
-view _controls[]
-    return row[
-        row[p['Refreshed by the scheduler', color = 'muted', size = 's'], _every_button[0], _every_button[60], _every_button[900], _every_button[3600], _every_button[86400], gap = 'xs', align = 'center', wrap = true],
-        row[
-            button['Refresh now', click = refresh_now, class = 'primary', tip = 'Ask every tile\'s query again'],
-            button['Add tile', click = open_adding],
-            button['Remove dashboard', click = drop_board, confirm = 'Remove this dashboard? Its tiles go with it.'],
-            gap = 's', wrap = true],
-        justify = 'between', align = 'center', gap = 'm', wrap = true]
-
-view _adding[]
-    if not adding
-        return stack[]
-    if len[query_names] eq 0
-        return stack[
-            p['There are no saved queries yet: save one on the Query page, then add it here.', size = 's'],
-            row[a['Open Query', href = '/query'], button['Cancel', click = close_adding], gap = 's', align = 'center'],
-            gap = 's', pad = 'm', surface = 'card', border = true]
-    return stack[
-        h2['Add a tile'],
-        row[
-            _labelled['Saved query', select[query_names, add_query]],
-            _labelled['Drawn as', select[['bars', 'number', 'table'], add_draw]],
-            field['Title', add_title, type = 'text'],
-            gap = 'm', wrap = true, align = 'end'],
-        row[button['Add', click = add_one, class = 'primary'], button['Cancel', click = close_adding, shortcut = 'escape'], gap = 's'],
-        gap = 'm', pad = 'm', surface = 'card', border = true, class = 'qform']
-
---- the dashboards as tabs, each a link to its own address, the one shown
---- marked (the dashboard shown is the first where the address names none)
-view _board_link[name]
-    if name in board_pages and workbench.app_base ne '-'
-        return a[name, href = workbench.address_under[workbench.app_base, board_pages[name]], class = 'boardtab']
-    if name eq shown
-        return a[name, href = '/dashboards?current=`name`', class = 'boardtab on']
-    return a[name, href = '/dashboards?current=`name`', class = 'boardtab']
-
-view _switcher[]
-    links = for n in names
-        _board_link[n]
-    return row[links, gap = 'none', wrap = true, class = 'boardtabs']
-
 view _tiles[]
     if len[board] eq 0
-        return p['No tiles yet: Add tile shows a saved query here, or Pin one from the Query page.', color = 'muted', size = 's']
-    cards = for t in board
-        _tile_card[t]
-    return grid[cards, columns = 3, gap = 'm', class = 'tiles']
+        return _card['dashboard-tiles-group', 'Tiles', p['No tiles yet: Add tile shows a saved query here, or Pin one from the Query page.', color = 'muted', size = 's', id = 'dashboard-tiles'], 'dashboard-tiles-card']
+    firsts = _firsts[board]
+    cards = for i in range[len[board]]
+        _tile_card[board[i], firsts[i]]
+    return _card['dashboard-tiles-group', 'Tiles', grid[cards, columns = 3, gap = 'm', id = 'dashboard-tiles', class = 'tiles'], 'dashboard-tiles-card']
+
+--- ---- No dashboards yet ----
 
 view _first_page[]
-    return stack[
-        h2['No dashboards yet'],
-        p['A dashboard shows saved queries side by side, each as bars, a number or a table, and the scheduler can refresh it every few minutes.', color = 'muted'],
-        row[button['New dashboard', click = ask_name], gap = 's'],
-        gap = 's', pad = 'l', surface = 'card', border = true, max_width = '640px']
+    return _card['dashboard-no-dashboards-yet', 'No dashboards yet', row[button['New dashboard', click = ask_name, id = 'dashboard-first-new'], gap = 's'], 'dashboard-first']
+
+--- ---- New dashboard (the dialog) ----
 
 view _naming[]
     return modal[
         stack[
-            h2['New dashboard'],
-            form[field['Name', new_name, type = 'text'], button['Create', class = 'primary'], submit = create_board],
-            button['Cancel', click = close_naming, shortcut = 'escape'],
-            gap = 'm', pad = 'l', class = 'naming'],
+            h3['New dashboard'],
+            form[
+                div[field['Name', new_name, type = 'text'], id = 'dashboard-name', class = 'ctl'],
+                button['Create', id = 'dashboard-create', class = 'primary'],
+                submit = create_board],
+            button['Cancel', click = close_naming, id = 'dashboard-create-cancel', shortcut = 'escape'],
+            id = 'dashboard-new-dashboard', gap = 'm', pad = 'l', class = 'naming'],
         open = naming]
 
 view _body[]
     if shown eq ''
-        return stack[row[h1['Dashboards'], gap = 's'], _first_page[], gap = 'm']
+        return stack[_first_page[], gap = 'm', class = 'cells']
     return stack[
-        row[h1['Dashboards'], p['saved queries side by side, refreshed on demand or on a schedule', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
-        _switcher[],
+        _list[],
         _about[],
-        _run_panel[],
-        _controls[],
+        _program[],
+        _refresh[],
         _adding[],
         _tiles[],
         gap = 'm', class = 'cells']
 
-fn _where[name]
-    if name eq ''
-        return 'Dashboards'
-    return 'Dashboards / `name`'
-
 view render[]
     return stack[
-        workbench.screen['Dashboards', _where[shown], button['New dashboard', click = ask_name], _body[]],
+        workbench.screen['Dashboards', _where[shown], button['New dashboard', click = ask_name, id = 'dashboard-new'], _body[]],
         _naming[]]
 
 --- a dashboard is made, a saved query added as bars and as a number,
@@ -719,5 +773,109 @@ test a_program_dashboard_runs_and_shows_what_it_wrote[]
     click[a, toggle_output]
     assert['wrote 4 greetings to crow' in html[a]]
     done = projects.close_project[]
+    assert[workspace.scratch[]]
+    gone = rm[workspace.code[]]
+
+--- where a state of the page is not its design (spec/pages/dashboards.yaml)
+--- on any display: the wide render for web and the headsets, the 390-wide
+--- one for a phone
+fn _off[desk, phone]
+    spec = 'spec/pages/dashboards.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+fn _no_faults[]
+    return slice[[''], 0, 0]
+
+--- each of a state's faults, said with the state's name
+fn _tagged[state, found]
+    out = for f in found
+        '`state`: `f`'
+    return out
+
+--- the faults of the design itself, for its author to settle, left out:
+--- its tiles' kinds are listed bars, number, table, but the tiles stand in
+--- the order the dashboard gives them (the Hello manifest's number first);
+--- and its Tiles are typed a table, but are a grid of tile cards, each with
+--- its buttons, which holds no table until a table tile has rows
+fn _open_in_spec[found]
+    --- (none now: the design types the tiles a list and marks each tile
+    --- kind `order: free`)
+    return found
+
+--- the ids the design puts on the web page that a state does not show
+fn _gone[desk]
+    return design.missing['spec/pages/dashboards.yaml', desk, 'web', '']
+
+--- the ids only some states show: the Parameters editor (while it is
+--- open), the run's output (its toggle once a run is kept, the output once
+--- toggled open), the Add tile form (its fields where there are saved
+--- queries, Open Query where there are none), and the first New dashboard
+--- (where there is no dashboard)
+fn _params_ids[]
+    return ['dashboard-params-text', 'dashboard-params-run', 'dashboard-params-save', 'dashboard-params-defaults', 'dashboard-params-cancel']
+
+fn _fields_ids[]
+    return ['dashboard-add-query', 'dashboard-add-draw', 'dashboard-add-title', 'dashboard-add']
+
+--- a dashboard's own ids: none is shown where there is no dashboard
+fn _board_ids[]
+    return concat[['dashboard-list', 'dashboard-about', 'dashboard-program', 'dashboard-run-mode', 'dashboard-run', 'dashboard-params', 'dashboard-params-line'], _params_ids[], ['dashboard-last-run', 'dashboard-output-toggle', 'dashboard-output', 'dashboard-every', 'dashboard-refresh', 'dashboard-add-tile', 'dashboard-remove'], _fields_ids[], ['dashboard-add-cancel', 'dashboard-open-query', 'dashboard-tiles', 'dashboard-tile-bars', 'dashboard-tile-number', 'dashboard-tile-table']]
+
+--- the page is its design on every display, in each state it shows: a
+--- program dashboard, its parameters edited, its Add tile form without and
+--- with saved queries, a run and its output, then a workspace with no
+--- dashboards and its New dashboard dialog
+test the_page_is_its_design_on_every_display[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    --- (the whole workspace, so the project is made afresh, not run yet)
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    opened = projects.open_folder['`folder`']
+    assert[opened.ok]
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    found = _no_faults[]
+    found = concat[found, _tagged['opening', _off[html[a], html[m]]]]
+    assert[_gone[html[a]] eq concat[['dashboard-first-new'], _params_ids[], ['dashboard-output-toggle', 'dashboard-output'], _fields_ids[], ['dashboard-add-cancel', 'dashboard-open-query']], 'opening']
+    click[a, edit_params]
+    click[m, edit_params]
+    found = concat[found, _tagged['params', _off[html[a], html[m]]]]
+    assert[_gone[html[a]] eq concat[['dashboard-first-new', 'dashboard-output-toggle', 'dashboard-output'], _fields_ids[], ['dashboard-add-cancel', 'dashboard-open-query']], 'params']
+    click[a, open_adding]
+    click[m, open_adding]
+    found = concat[found, _tagged['adding', _off[html[a], html[m]]]]
+    assert[_gone[html[a]] eq concat[['dashboard-first-new', 'dashboard-output-toggle', 'dashboard-output'], _fields_ids[]], 'adding']
+    click[a, close_adding]
+    click[m, close_adding]
+    s = workspace.put_query['by shop', map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'sum'], '2026-11-05T10:00:00Z', true]
+    q = app[render, wide = true]
+    qm = app[render, width = 390, wide = true]
+    click[q, open_adding]
+    click[qm, open_adding]
+    found = concat[found, _tagged['adding with queries', _off[html[q], html[qm]]]]
+    assert[_gone[html[q]] eq concat[['dashboard-first-new'], _params_ids[], ['dashboard-output-toggle', 'dashboard-output', 'dashboard-open-query']], 'adding with queries']
+    click[a, run_board]
+    click[a, toggle_output]
+    click[m, run_board]
+    click[m, toggle_output]
+    found = concat[found, _tagged['run', _off[html[a], html[m]]]]
+    assert[_gone[html[a]] eq concat[['dashboard-first-new'], _params_ids[], _fields_ids[], ['dashboard-add-cancel', 'dashboard-open-query']], 'run']
+    done = projects.close_project[]
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    b = app[render, wide = true]
+    bm = app[render, width = 390, wide = true]
+    found = concat[found, _tagged['none', _off[html[b], html[bm]]]]
+    assert[_gone[html[b]] eq _board_ids[], 'none']
+    click[b, ask_name]
+    click[bm, ask_name]
+    found = concat[found, _tagged['naming', _off[html[b], html[bm]]]]
+    assert[_gone[html[b]] eq _board_ids[], 'naming']
+    found = _open_in_spec[found]
+    assert[len[found] eq 0, join[found, '\n']]
     assert[workspace.scratch[]]
     gone = rm[workspace.code[]]

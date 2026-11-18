@@ -26,6 +26,7 @@ use myna.engine
 use myna.workbench
 use myna.access
 use myna.projects
+use myna.design
 
 current = ''
 naming = false
@@ -797,7 +798,24 @@ fn _when[at]
     plain = told
     return '`plain` UTC'
 
---- ---- the views ----
+--- ---- the views: the page as its design draws it (spec/pages/code.yaml),
+--- a card for each of its groups, every element by its id ----
+
+--- a repeated element's id: the design's own on the first of its kind,
+--- its place after it on the others (`code-cell-run-2`), so no id is
+--- held twice
+fn _nth[base, i, first]
+    if i eq first
+        return base
+    return '`base`-`i + 1`'
+
+--- the first cell drawn to be read, not edited: the one whose controls
+--- carry the design's ids for a cell being read
+fn _first_read[ids, open_cell]
+    if len[ids] gt 0
+        if ids[0] eq open_cell
+            return 1
+    return 0
 
 view _word[word]
     if word eq 'ok'
@@ -807,15 +825,6 @@ view _word[word]
     if word eq 'changed'
         return p['changed since it ran', color = 'accent', size = 's']
     return p[word, color = 'muted', size = 's']
-
-view _output[i]
-    if i gte len[cell_out]
-        return stack[]
-    if cell_out[i] eq ''
-        if cell_end[i] eq 'ok'
-            return p['printed nothing', color = 'muted', size = 's']
-        return stack[]
-    return stack[pre[cell_out[i], font = 'mono', size = 's'], background = 'bg', pad = 's', radius = 's']
 
 --- ---- a text as it is read: its lines numbered, Crow coloured ----
 
@@ -860,70 +869,12 @@ view _listing[source, crow]
         return row[pre[_numbers[_lines_in[source]], class = 'lines'], stack[_coloured[source], fill = 'true', class = 'text'], gap = 'none', align = 'start', class = 'src']
     return row[pre[_numbers[_lines_in[source]], class = 'lines'], stack[pre[source], fill = 'true', class = 'text'], gap = 'none', align = 'start', class = 'src']
 
-view _source[source]
-    if source eq ''
-        return p['empty cell: Edit to write Crow', color = 'muted', size = 's']
-    return _listing[source, true]
-
-view _cell_number[i, word, ms]
-    return row[
-        p['[`i + 1`]', font = 'mono', color = 'muted', size = 's'],
-        _word[word],
-        p[_took[ms], color = 'muted', size = 's'],
-        gap = 's', align = 'center']
-
---- beside "editing": how the cell's last run ended, where it ran
-view _ran_word[i]
-    word = _word_of[i, cell_end, cell_ran, cell_sources]
-    if word eq 'not run'
-        return stack[]
-    if word eq 'changed'
-        return stack[]
-    return row[p['· last run', color = 'muted', size = 's'], _word[word], p[_took[_ms_of[i, cell_ms]], color = 'muted', size = 's'], gap = 'xs', align = 'center']
-
 fn _ms_of[i, ms]
     if i lt len[ms]
         return ms[i]
     return -1
 
-view _editor[i, cid, last]
-    return stack[
-        row[
-            row[p['[`i + 1`]', font = 'mono', color = 'muted', size = 's'], p['editing', color = 'accent', size = 's', weight = 'bold'], _ran_word[i], gap = 's', align = 'center'],
-            row[
-                button['Run', click = run_to[cid], shortcut = 'ctrl+enter meta+enter', tip = 'Save, then run the cells down to this one (Ctrl+Enter)'],
-                button['Save', click = save, shortcut = 'ctrl+s meta+s', tip = 'Save the cell (Ctrl+S)'],
-                button['Cancel', click = cancel, shortcut = 'escape', tip = 'Forget the changes (Escape)'],
-                button['Delete', click = delete_cell[cid], confirm = 'Delete cell [`i + 1`]?'],
-                gap = 'xs', align = 'center', wrap = true],
-            justify = 'between', align = 'center', wrap = true, gap = 's', class = 'cellbar'],
-        stack[widget['editor', props = map[text = draft, mode = 'cell'], on = map[change = edited, save = save_edited, run = run_edited, whole = run_all_edited]], class = 'code'],
-        _output[i],
-        gap = 's', pad = 'm', surface = 'card', border = true]
-
-view _viewer[i, cid, source, last]
-    return stack[
-        row[
-            _cell_number[i, _word_of[i, cell_end, cell_ran, cell_sources], _ms_of[i, cell_ms]],
-            row[
-                button['Run', click = run_to[cid], tip = 'Run the cells down to this one'],
-                button['Edit', click = edit[cid]],
-                button['↑', click = move_up[cid], tip = 'Move the cell up', disabled = i eq 0],
-                button['↓', click = move_down[cid], tip = 'Move the cell down', disabled = i eq last],
-                button['Delete', click = delete_cell[cid], confirm = 'Delete cell [`i + 1`]?'],
-                gap = 'xs', align = 'center', wrap = true],
-            justify = 'between', align = 'center', wrap = true, gap = 's', class = 'cellbar'],
-        _source[source],
-        _output[i],
-        gap = 's', pad = 'm', surface = 'card', border = true]
-
-view cell_view[i]
-    ids = cell_ids
-    srcs = cell_sources
-    last = len[ids] - 1
-    if ids[i] eq editing
-        return _editor[i, ids[i], last]
-    return _viewer[i, ids[i], srcs[i], last]
+--- ---- Files: the tree ----
 
 --- the tree: every file of the project, the notebooks first, a folder's
 --- name over its files; a press opens the file
@@ -971,10 +922,33 @@ view _tree_rows[]
         _tree_row[r]
     return stack[rows, gap = 'xs']
 
-view _tree[]
-    if len[files] eq 0
-        return stack[p['No files yet', color = 'muted', size = 's'], gap = 'xs', pad = 's', surface = 'card', border = true, width = '220px', class = 'tree']
-    return stack[scroll[_tree_rows[], height = '640px'], gap = 'xs', pad = 's', surface = 'card', border = true, width = '220px', class = 'tree']
+view _files_card[]
+    return stack[
+        h3['Files'],
+        div[scroll[_tree_rows[], height = '640px'], id = 'code-tree'],
+        id = 'code-files', gap = 's', pad = 's', surface = 'card', border = true, width = '220px', class = 'tree code-card']
+
+--- ---- No files yet / No file is open ----
+
+view _first_page[]
+    return stack[
+        h3['No files yet', id = 'code-first-page'],
+        row[
+            button['New notebook', click = ask_name, id = 'code-first-new-notebook'],
+            button['New file', click = ask_file, id = 'code-first-new-file'],
+            gap = 's', wrap = true],
+        id = 'code-no-files-yet', gap = 's', pad = 'm', surface = 'card', border = true, class = 'code-card']
+
+view _nothing_open[]
+    return stack[
+        h3['No file is open', id = 'code-nothing-open'],
+        row[
+            button['New notebook', click = ask_name, id = 'code-none-new-notebook'],
+            button['New file', click = ask_file, id = 'code-none-new-file'],
+            gap = 's', wrap = true],
+        id = 'code-no-file-is-open', gap = 's', pad = 'm', surface = 'card', border = true, class = 'code-card']
+
+--- ---- Open files: the tabs ----
 
 --- the open files as tabs, the shown one marked, each closed by its ✕:
 --- the files opened that are still there, and the file shown where the
@@ -988,62 +962,203 @@ fn _held[opened, files, showing]
         held = push[held, showing]
     return held
 
-view _tab[path]
+view _tab[path, i]
+    shut = button['✕', click = close_file[path], id = _nth['code-tab-close', i, 0], tip = 'Close `path`']
     if path eq shown
-        return row[button[path, click = open_file[path], weight = 'bold', surface = 'card', border = true], button['✕', click = close_file[path], tip = 'Close `path`'], gap = 'none', align = 'center', class = 'tab on']
-    return row[button[path, click = open_file[path]], button['✕', click = close_file[path], tip = 'Close `path`'], gap = 'none', align = 'center', class = 'tab']
+        return row[button[path, click = open_file[path], weight = 'bold', surface = 'card', border = true], shut, gap = 'none', align = 'center', class = 'tab on']
+    return row[button[path, click = open_file[path]], shut, gap = 'none', align = 'center', class = 'tab']
 
-view _tabs[]
-    opened = for path in _held[open_files, files, shown]
-        _tab[path]
-    return row[opened, gap = 'xs', wrap = true, class = 'tabs']
+view _tabs_card[]
+    held = _held[open_files, files, shown]
+    opened = for i in range[len[held]]
+        _tab[held[i], i]
+    return stack[
+        h3['Open files'],
+        row[opened, id = 'code-tabs', gap = 'xs', wrap = true, class = 'tabs'],
+        id = 'code-open-files', gap = 's', pad = 'm', surface = 'card', border = true, class = 'code-card']
 
-view _header[path]
-    kind = 'file'
-    if is_code
-        kind = 'Crow'
-    if starts[path, 'notebooks/']
-        kind = 'notebook'
-    return row[
-        row[h1[_base_of[path]], p[kind, color = 'muted', size = 'xs'], gap = 's', align = 'center'],
-        row[
-            _view_switch[],
-            _code_actions[],
-            button['History', click = open_history],
-            button['Git', click = open_git],
-            button['Delete', click = delete_file, confirm = 'Delete `path`? Its file goes; its runs stay in the log.'],
-            gap = 's', align = 'center', wrap = true],
-        justify = 'between', align = 'center', wrap = true]
+--- ---- File: what the file is, and what is done to it ----
 
 --- cells or text, for a .co file
 view _view_switch[]
     if not is_code
         return stack[]
     if as_text
-        return button['As cells', click = show_as_cells, tip = 'Show the file as cells']
-    return button['As text', click = show_as_text, tip = 'Show the file as one text']
+        return button['As cells', click = show_as_cells, id = 'code-view-switch', tip = 'Show the file as cells']
+    return button['As text', click = show_as_text, id = 'code-view-switch', tip = 'Show the file as one text']
 
---- what a .co file is run as, whole
+--- what a .co file is run as, whole, and when it runs by itself
 view _code_actions[]
     if not is_code
         return stack[]
     return row[
-        button['Run all', click = run_all, shortcut = 'ctrl+shift+enter meta+shift+enter', tip = 'Run every cell (Ctrl+Shift+Enter)'],
-        dropdown[summary['More'], stack[
-            button['Run the file', click = run_file, tip = 'crow run -i, or its binary where it is compiled'],
-            button['Test the file', click = test_file, tip = 'crow test'],
-            button['Check the file', click = build_file, tip = 'crow build --ir: the type check'],
+        button['Run all', click = run_all, id = 'code-run-all', shortcut = 'ctrl+shift+enter meta+shift+enter', tip = 'Run every cell (Ctrl+Shift+Enter)'],
+        dropdown[summary['More', id = 'code-more'], stack[
+            button['Run the file', click = run_file, id = 'code-run-file', tip = 'crow run -i, or its binary where it is compiled'],
+            button['Test the file', click = test_file, id = 'code-test-file', tip = 'crow test'],
+            button['Check the file', click = build_file, id = 'code-check-file', tip = 'crow build --ir: the type check'],
             divider[],
-            p['Schedule', color = 'muted', size = 'xs', weight = 'bold'],
-            button['Only when run by hand', click = schedule[0]],
-            button['Every 15 minutes', click = schedule[900]],
-            button['Every hour', click = schedule[3600]],
-            button['Every day', click = schedule[86400]],
+            stack[
+                p['Schedule', color = 'muted', size = 'xs', weight = 'bold'],
+                button['Only when run by hand', click = schedule[0]],
+                button['Every 15 minutes', click = schedule[900]],
+                button['Every hour', click = schedule[3600]],
+                button['Every day', click = schedule[86400]],
+                id = 'code-schedule', gap = 'xs'],
             gap = 'xs', pad = 's'], side = 'right'],
         gap = 's', align = 'center']
 
-view _line[label, value]
-    return stack[p[label, color = 'muted', size = 'xs', weight = 'bold'], p[value, size = 's'], gap = 'xs']
+view _file_card[path]
+    kind = 'file'
+    if is_code
+        kind = 'Crow'
+    if starts[path, 'notebooks/']
+        kind = 'notebook'
+    return stack[
+        h3['File'],
+        row[
+            row[p[_base_of[path], weight = 'bold'], p[kind, color = 'muted', size = 'xs'], id = 'code-file', gap = 's', align = 'center'],
+            row[
+                _view_switch[],
+                _code_actions[],
+                button['History', click = open_history, id = 'code-history'],
+                button['Git', click = open_git, id = 'code-git'],
+                button['Delete', click = delete_file, id = 'code-delete-file', confirm = 'Delete `path`? Its file goes; its runs stay in the log.'],
+                gap = 's', align = 'center', wrap = true],
+            justify = 'between', align = 'center', wrap = true, gap = 's'],
+        _run_note[],
+        id = 'code-file-group', gap = 's', pad = 'm', surface = 'card', border = true, class = 'code-card']
+
+--- how the cells last ran, where they have run
+view _run_note[]
+    if run_note eq ''
+        return stack[]
+    return p[run_note, id = 'code-run-note', color = 'muted', size = 's']
+
+--- ---- Cells ----
+
+--- what a cell printed, under its caption (nothing where it has not run)
+view _output[i]
+    oid = _nth['code-cell-output', i, 0]
+    if i gte len[cell_out]
+        return stack[]
+    if cell_out[i] eq ''
+        if cell_end[i] eq 'ok'
+            return div[p['Output', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], p['printed nothing', color = 'muted', size = 's'], id = oid]
+        return stack[]
+    return div[p['Output', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], stack[pre[cell_out[i], font = 'mono', size = 's'], background = 'bg', pad = 's', radius = 's'], id = oid]
+
+view _source[source, sid]
+    if source eq ''
+        return div[p['Source', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], p['empty cell: Edit to write Crow', color = 'muted', size = 's'], id = sid]
+    return div[p['Source', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], _listing[source, true], id = sid]
+
+--- beside "editing": how the cell's last run ended, where it ran
+view _ran_word[i]
+    word = _word_of[i, cell_end, cell_ran, cell_sources]
+    if word eq 'not run'
+        return stack[]
+    if word eq 'changed'
+        return stack[]
+    return row[p['· last run', color = 'muted', size = 's'], _word[word], p[_took[_ms_of[i, cell_ms]], color = 'muted', size = 's'], gap = 'xs', align = 'center']
+
+--- the cell being edited, in Lory's editor (one at a time: its ids are
+--- the design's own)
+view _editor[i, cid, last]
+    return stack[
+        row[
+            row[p['[`i + 1`]', font = 'mono', color = 'muted', size = 's'], p['editing', color = 'accent', size = 's', weight = 'bold'], _ran_word[i], id = 'code-cell-editing', gap = 's', align = 'center'],
+            row[
+                button['Run', click = run_to[cid], id = _nth['code-cell-run', i, 0], shortcut = 'ctrl+enter meta+enter', tip = 'Save, then run the cells down to this one (Ctrl+Enter)'],
+                button['Save', click = save, id = 'code-cell-save', shortcut = 'ctrl+s meta+s', tip = 'Save the cell (Ctrl+S)'],
+                button['Cancel', click = cancel, id = 'code-cell-cancel', shortcut = 'escape', tip = 'Forget the changes (Escape)'],
+                button['Delete', click = delete_cell[cid], id = _nth['code-cell-delete', i, 0], confirm = 'Delete cell [`i + 1`]?'],
+                gap = 'xs', align = 'center', wrap = true],
+            justify = 'between', align = 'center', wrap = true, gap = 's', class = 'cellbar'],
+        div[p['Cell editor', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], stack[widget['editor', props = map[text = draft, mode = 'cell'], on = map[change = edited, save = save_edited, run = run_edited, whole = run_all_edited]], class = 'code'], id = 'code-cell-editor'],
+        _output[i],
+        gap = 's', pad = 'm', surface = 'card', border = true]
+
+--- a cell being read
+view _viewer[i, cid, source, last, first]
+    word = _word_of[i, cell_end, cell_ran, cell_sources]
+    return stack[
+        row[
+            row[
+                p['[`i + 1`]', font = 'mono', color = 'muted', size = 's'],
+                _word[word],
+                p[_took[_ms_of[i, cell_ms]], color = 'muted', size = 's'],
+                id = _nth['code-cell-status', i, first], gap = 's', align = 'center'],
+            row[
+                button['Run', click = run_to[cid], id = _nth['code-cell-run', i, 0], tip = 'Run the cells down to this one'],
+                button['Edit', click = edit[cid], id = _nth['code-cell-edit', i, first]],
+                button['↑', click = move_up[cid], id = _nth['code-cell-up', i, first], tip = 'Move the cell up', disabled = i eq 0],
+                button['↓', click = move_down[cid], id = _nth['code-cell-down', i, first], tip = 'Move the cell down', disabled = i eq last],
+                button['Delete', click = delete_cell[cid], id = _nth['code-cell-delete', i, 0], confirm = 'Delete cell [`i + 1`]?'],
+                gap = 'xs', align = 'center', wrap = true],
+            justify = 'between', align = 'center', wrap = true, gap = 's', class = 'cellbar'],
+        _source[source, _nth['code-cell-source', i, first]],
+        _output[i],
+        gap = 's', pad = 'm', surface = 'card', border = true]
+
+view cell_view[i]
+    ids = cell_ids
+    srcs = cell_sources
+    last = len[ids] - 1
+    if ids[i] eq editing
+        return _editor[i, ids[i], last]
+    return _viewer[i, ids[i], srcs[i], last, _first_read[ids, editing]]
+
+view _cells_card[]
+    items = for i in range[len[cell_ids]]
+        cell_view[i]
+    return stack[
+        h3['Cells'],
+        stack[items, id = 'code-cells', gap = 'm'],
+        row[button['+ cell', click = add_cell, id = 'code-add-cell', tip = 'Add a cell at the end'], gap = 's'],
+        id = 'code-cells-group', gap = 'm', pad = 'm', surface = 'card', border = true, class = 'code-card']
+
+--- ---- Text: the file as text, shown, or edited and saved ----
+
+view _text_card[]
+    if text_editing
+        return stack[
+            h3['Text'],
+            row[
+                p['editing', id = 'code-text-label', color = 'accent', size = 's', weight = 'bold'],
+                row[
+                    button['Save', click = save_text, id = 'code-text-save', shortcut = 'ctrl+s meta+s'],
+                    button['Cancel', click = cancel_text, id = 'code-text-cancel', shortcut = 'escape'],
+                    gap = 'xs'],
+                justify = 'between', align = 'center', class = 'cellbar'],
+            div[p['File editor', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], stack[widget['editor', props = map[text = text_draft, mode = 'file'], on = map[change = text_edited, save = save_text_edited, run = run_text_edited, whole = run_text_edited]], class = 'code'], id = 'code-text-editor'],
+            id = 'code-text-group', gap = 's', pad = 'm', surface = 'card', border = true, class = 'code-card']
+    return stack[
+        h3['Text'],
+        row[p['text', id = 'code-text-label', color = 'muted', size = 's'], button['Edit', click = edit_text, id = 'code-text-edit'], justify = 'between', align = 'center', class = 'cellbar'],
+        div[p['File text', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], _listing[file_text, is_code], id = 'code-text'],
+        id = 'code-text-group', gap = 's', pad = 'm', surface = 'card', border = true, class = 'code-card']
+
+view _file_view[]
+    if is_code and not as_text
+        return _cells_card[]
+    return _text_card[]
+
+--- ---- Console: a file run, tested or type-checked whole ----
+
+view _console_card[]
+    if console eq ''
+        return stack[]
+    return stack[
+        h3['Console'],
+        row[p[console_for, id = 'code-console-for', color = 'muted', size = 'xs', weight = 'bold'], button['Clear', click = clear_console, id = 'code-console-clear'], justify = 'between', align = 'center'],
+        div[p['Console output', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], scroll[pre[console, font = 'mono', size = 's'], height = '260px'], id = 'code-console'],
+        id = 'code-console-group', gap = 's', pad = 'm', surface = 'card', border = true, class = 'console code-card']
+
+--- ---- This file ----
+
+view _line[name, label, value]
+    return stack[p[label, color = 'muted', size = 'xs', weight = 'bold'], p[value, size = 's'], id = name, gap = 'xs']
 
 fn _counted[n, word]
     if n eq 1
@@ -1068,34 +1183,35 @@ view _variable[pair]
 
 view _variables[]
     if len[names_left] eq 0
-        return p['run the cells to see the names they leave', color = 'muted', size = 's']
+        return stack[p['Variables', color = 'muted', size = 'xs', weight = 'bold'], p['run the cells to see the names they leave', color = 'muted', size = 's'], id = 'code-variables', gap = 'xs']
     rows = for pair in names_left
         _variable[pair]
-    return stack[rows, gap = 'xs']
+    return stack[p['Variables', color = 'muted', size = 'xs', weight = 'bold'], rows, id = 'code-variables', gap = 'xs']
 
 view _last_run[]
     r = runs
     if len[r] eq 0
-        return _line['Last run', 'never']
-    return _line['Last run', 'run `r.run[0]` · `r.status[0]` · `r.ms[0]` ms · `r.at[0]` · by `r.by[0]`']
+        return _line['code-about-last-run', 'Last run', 'never']
+    return _line['code-about-last-run', 'Last run', 'run `r.run[0]` · `r.status[0]` · `r.ms[0]` ms · `r.at[0]` · by `r.by[0]`']
 
-view _about[]
+view _about_card[]
     saved = 'History lists its commits'
     if versions_for eq shown
         saved = _counted[len[versions], 'commit']
     return stack[
-        h2['This file'],
-        _line['Path', shown],
-        _line['Cells', '`len[cell_ids]`'],
-        _line['Versions', saved],
-        _line['Reads', _listed[reads, 'no table']],
-        _line['Writes', _listed[writes, 'no table']],
-        _line['Schedule', _schedule_words[every, next_due]],
+        h3['This file'],
+        _line['code-about-path', 'Path', shown],
+        _line['code-about-cells', 'Cells', '`len[cell_ids]`'],
+        _line['code-about-versions', 'Versions', saved],
+        _line['code-about-reads', 'Reads', _listed[reads, 'no table']],
+        _line['code-about-writes', 'Writes', _listed[writes, 'no table']],
+        _line['code-about-schedule', 'Schedule', _schedule_words[every, next_due]],
         _last_run[],
         divider[],
-        p['Variables', color = 'muted', size = 'xs', weight = 'bold'],
         _variables[],
-        gap = 's', pad = 'm', surface = 'card', border = true, width = '300px', class = 'about']
+        id = 'code-this-file', gap = 's', pad = 'm', surface = 'card', border = true, width = '300px', class = 'about code-card']
+
+--- ---- History (a drawer) ----
 
 view _runs_table[]
     r = runs
@@ -1116,19 +1232,19 @@ view _versions_table[]
 view _history[]
     return drawer[
         stack[
-            row[h2['History'], button['Close', click = close_history, shortcut = 'escape'], justify = 'between', align = 'center'],
-            p['Runs', color = 'muted', size = 'xs', weight = 'bold'],
-            _runs_table[],
-            p['Versions: the file\'s commits', color = 'muted', size = 'xs', weight = 'bold'],
-            _versions_table[],
-            gap = 'm', pad = 'm'],
+            row[h3['History'], button['Close', click = close_history, id = 'code-history-close', shortcut = 'escape'], justify = 'between', align = 'center'],
+            stack[p['Runs', color = 'muted', size = 'xs', weight = 'bold'], _runs_table[], id = 'code-runs', gap = 's', class = 'code-scrollx'],
+            stack[p['Versions: the file\'s commits', color = 'muted', size = 'xs', weight = 'bold'], _versions_table[], id = 'code-versions', gap = 's', class = 'code-scrollx'],
+            id = 'code-history-group', gap = 'm', pad = 'm'],
         open = history_open, side = 'right']
+
+--- ---- Git (a drawer) ----
 
 view _git_state[]
     if not git_in
         return stack[
-            p['The code is not a git repository', color = 'muted', size = 's'],
-            row[button['Init', click = init_git, tip = 'git init'], gap = 's'],
+            p['The code is not a git repository', id = 'code-git-none', color = 'muted', size = 's'],
+            row[button['Init', click = init_git, id = 'code-git-init', tip = 'git init'], gap = 's'],
             gap = 's']
     changes = p['nothing to commit', color = 'muted', size = 's']
     if git_text ne ''
@@ -1137,91 +1253,53 @@ view _git_state[]
     if git_branch_name eq ''
         at_branch = 'no commits yet'
     return stack[
-        p[at_branch, font = 'mono', size = 's'],
-        changes,
-        form[field['Message', git_message, type = 'text'], button['Commit', class = 'primary'], submit = commit_git],
-        row[button['Pull', click = pull_git], button['Push', click = push_git], button['Refresh', click = refresh_git], gap = 's'],
+        stack[p['Branch', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], p[at_branch, font = 'mono', size = 's'], id = 'code-git-branch', gap = 'xs'],
+        div[p['Changes', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], changes, id = 'code-git-changes', class = 'code-scrollx'],
+        form[div[field['Message', git_message, type = 'text'], id = 'code-git-message', class = 'ctl'], button['Commit', id = 'code-git-commit', class = 'primary'], submit = commit_git],
+        row[
+            button['Pull', click = pull_git, id = 'code-git-pull'],
+            button['Push', click = push_git, id = 'code-git-push'],
+            button['Refresh', click = refresh_git, id = 'code-git-refresh'],
+            gap = 's', wrap = true],
         gap = 's']
 
 view _git[]
     return drawer[
         stack[
-            row[h2['Git'], button['Close', click = close_git, shortcut = 'escape'], justify = 'between', align = 'center'],
+            row[h3['Git'], button['Close', click = close_git, id = 'code-git-close', shortcut = 'escape'], justify = 'between', align = 'center'],
             _git_state[],
-            gap = 'm', pad = 'm'],
+            id = 'code-git-group', gap = 'm', pad = 'm'],
         open = git_open, side = 'right']
+
+--- ---- Run, New notebook, New file (dialogs) ----
 
 view _run_output[]
     return modal[
         stack[
-            row[h2['Run `run_open`'], button['Close', click = close_run, shortcut = 'escape'], justify = 'between', align = 'center'],
-            scroll[pre[run_text, font = 'mono', size = 's'], height = '420px'],
-            gap = 'm', pad = 'l'],
+            row[h3['Run `run_open`', id = 'code-run-title'], button['Close', click = close_run, id = 'code-run-close', shortcut = 'escape'], justify = 'between', align = 'center'],
+            div[p['Run output', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], scroll[pre[run_text, font = 'mono', size = 's'], height = '420px'], id = 'code-run-output'],
+            id = 'code-run', gap = 'm', pad = 'l'],
         open = run_open gte 0]
 
 view _naming[]
     return modal[
         stack[
-            h2['New notebook'],
-            form[field['Name', new_name, type = 'text'], button['Create', class = 'primary'], submit = create],
-            button['Cancel', click = close_naming, shortcut = 'escape'],
-            gap = 'm', pad = 'l', class = 'naming'],
+            h3['New notebook'],
+            form[div[field['Name', new_name, type = 'text'], id = 'code-notebook-name', class = 'ctl'], button['Create', id = 'code-notebook-create', class = 'primary'], submit = create],
+            button['Cancel', click = close_naming, id = 'code-notebook-cancel', shortcut = 'escape'],
+            id = 'code-new-notebook-group', gap = 'm', pad = 'l', class = 'naming'],
         open = naming]
 
 view _creating[]
     return modal[
         stack[
-            h2['New file'],
-            p['a path inside the project, as app/orders.co or docs/notes.md', color = 'muted', size = 's'],
-            form[field['Path', new_path, type = 'text'], button['Create', class = 'primary'], submit = create_file],
-            button['Cancel', click = close_creating, shortcut = 'escape'],
-            gap = 'm', pad = 'l', class = 'naming'],
+            h3['New file'],
+            form[div[field['Path', new_path, type = 'text'], id = 'code-file-path', class = 'ctl', tip = 'A path inside the project, as app/orders.co or docs/notes.md'], button['Create', id = 'code-file-create', class = 'primary'], submit = create_file],
+            button['Cancel', click = close_creating, id = 'code-file-cancel', shortcut = 'escape'],
+            id = 'code-new-file-group', gap = 'm', pad = 'l', class = 'naming'],
         open = creating]
 
-view _console[]
-    if console eq ''
-        return stack[]
-    return stack[
-        row[p[console_for, color = 'muted', size = 'xs', weight = 'bold'], button['Clear', click = clear_console], justify = 'between', align = 'center'],
-        scroll[pre[console, font = 'mono', size = 's'], height = '260px'],
-        gap = 's', pad = 'm', surface = 'card', border = true, class = 'console']
-
---- the file as text: shown, or edited and saved
-view _text_view[]
-    if text_editing
-        return stack[
-            row[p['editing', color = 'accent', size = 's', weight = 'bold'], row[button['Save', click = save_text, shortcut = 'ctrl+s meta+s'], button['Cancel', click = cancel_text, shortcut = 'escape'], gap = 'xs'], justify = 'between', align = 'center', class = 'cellbar'],
-            stack[widget['editor', props = map[text = text_draft, mode = 'file'], on = map[change = text_edited, save = save_text_edited, run = run_text_edited, whole = run_text_edited]], class = 'code'],
-            gap = 's', pad = 'm', surface = 'card', border = true]
-    return stack[
-        row[p['text', color = 'muted', size = 's'], button['Edit', click = edit_text], justify = 'between', align = 'center', class = 'cellbar'],
-        _listing[file_text, is_code],
-        gap = 's', pad = 'm', surface = 'card', border = true]
-
-view _cells_view[]
-    items = for i in range[len[cell_ids]]
-        cell_view[i]
-    return stack[items, row[button['+ cell', click = add_cell, tip = 'Add a cell at the end'], gap = 's'], gap = 'm']
-
-view _file_view[]
-    if is_code and not as_text
-        return _cells_view[]
-    return _text_view[]
-
-view _first_page[]
-    return stack[
-        h2['No files yet'],
-        p['A notebook is a Crow program whose cells are marked by --- %% lines, run top to bottom: each cell shows what it printed, how it ended and how long it took. Any other file of the project is edited here as text.', color = 'muted'],
-        row[button['New notebook', click = ask_name], button['New file', click = ask_file], gap = 's'],
-        gap = 's', pad = 'l', surface = 'card', border = true]
-
---- what the page shows while every tab is closed
-view _nothing_open[]
-    return stack[
-        h2['No file is open'],
-        p['Pick a file in the tree to open it here, or make a notebook or a file.', color = 'muted'],
-        row[button['New notebook', click = ask_name], button['New file', click = ask_file], gap = 's'],
-        gap = 's', pad = 'l', surface = 'card', border = true]
+--- ---- the page ----
 
 view _opened[]
     path = shown
@@ -1230,33 +1308,40 @@ view _opened[]
             return _first_page[]
         return _nothing_open[]
     return stack[
-        _tabs[],
-        _header[path],
-        p[run_note, color = 'muted', size = 's'],
+        _tabs_card[],
+        _file_card[path],
         row[
-            stack[_file_view[], _console[], gap = 'm', fill = 'true', class = 'cells'],
-            _about[],
+            stack[_file_view[], _console_card[], gap = 'm', fill = 'true', class = 'cells'],
+            _about_card[],
             gap = 'm', align = 'start', below = 'tablet', becomes = 'stack'],
         gap = 'm']
 
 view _body[]
     return stack[
-        row[_tree[], stack[_opened[], gap = 'm', fill = 'true', class = 'opened'], gap = 'm', align = 'start', below = 'tablet', becomes = 'stack'],
+        row[_files_card[], stack[_opened[], gap = 'm', fill = 'true', class = 'opened'], gap = 'm', align = 'start', below = 'tablet', becomes = 'stack'],
         _history[],
         _git[],
         _run_output[],
-        gap = 'm']
+        gap = 'm', class = 'code-page']
 
 fn _where[path]
     if path eq ''
         return 'Code'
     return 'Code / `path`'
 
+--- the page's own actions, handed to the frame's top bar
+view _top_actions[]
+    return row[
+        button['New notebook', click = ask_name, id = 'code-new-notebook'],
+        button['New file', click = ask_file, id = 'code-new-file'],
+        gap = 's']
+
 view render[]
     return stack[
-        workbench.screen['Code', _where[shown], row[button['New notebook', click = ask_name], button['New file', click = ask_file], gap = 's'], _body[]],
+        workbench.screen['Code', _where[shown], _top_actions[], _body[]],
         _naming[],
         _creating[]]
+
 
 --- a notebook is made, its cells written and run, what each printed shown
 --- under it with how it ended, and the notebook is a file
@@ -1561,3 +1646,186 @@ test a_cell_logs_a_run_to_the_projects_experiments[]
     assert[workspace.table_count['_ml_metrics'] eq 1]
     assert[not exists['`workspace.home[]`/myna_data'], 'the cell made no workspace of its own in the data folder']
     gone = rm[workspace.base[]]
+
+--- the spec labels that describe a value or join two states rather than
+--- words to show (the design's to settle, not the page's): their label
+--- faults are left out
+fn _unsettled[]
+    --- (none now: the design marks those elements `caption: false`)
+    return slice[[''], 0, 0]
+
+--- the groups of ids a state may not show, each for its reason
+--- the first page, drawn only where the project has no files
+fn _ids_first[]
+    return ['code-first-page', 'code-first-new-notebook', 'code-first-new-file']
+
+--- the page for no file open
+fn _ids_none[]
+    return ['code-nothing-open', 'code-none-new-notebook', 'code-none-new-file']
+
+--- what a file open shows: its tab and its card
+fn _ids_open[]
+    return ['code-tabs', 'code-tab-close', 'code-file', 'code-history', 'code-git', 'code-delete-file']
+
+--- what a .co file is run as (not drawn for another file)
+fn _ids_acts[]
+    return ['code-view-switch', 'code-run-all', 'code-more', 'code-run-file', 'code-test-file', 'code-check-file', 'code-schedule']
+
+--- how the cells last ran, drawn once they have run
+fn _ids_note[]
+    return ['code-run-note']
+
+--- a .co file shown as cells
+fn _ids_cells[]
+    return ['code-cells', 'code-cell-status', 'code-cell-editing', 'code-cell-run', 'code-cell-edit', 'code-cell-up', 'code-cell-down', 'code-cell-save', 'code-cell-cancel', 'code-cell-delete', 'code-cell-source', 'code-cell-editor', 'code-cell-output', 'code-add-cell']
+
+--- a cell being read
+fn _ids_read[]
+    return ['code-cell-status', 'code-cell-edit', 'code-cell-up', 'code-cell-down', 'code-cell-source']
+
+--- the cell being edited
+fn _ids_edit[]
+    return ['code-cell-editing', 'code-cell-save', 'code-cell-cancel', 'code-cell-editor']
+
+--- the file shown as text
+fn _ids_text[]
+    return ['code-text-label', 'code-text-edit', 'code-text-save', 'code-text-cancel', 'code-text', 'code-text-editor']
+
+--- the text being read
+fn _ids_text_read[]
+    return ['code-text-edit', 'code-text']
+
+--- the text being edited
+fn _ids_text_edit[]
+    return ['code-text-save', 'code-text-cancel', 'code-text-editor']
+
+--- the console, drawn once a file was run, tested or checked
+fn _ids_console[]
+    return ['code-console-for', 'code-console-clear', 'code-console']
+
+--- This file, about the file open
+fn _ids_about[]
+    return ['code-about-path', 'code-about-cells', 'code-about-versions', 'code-about-reads', 'code-about-writes', 'code-about-schedule', 'code-about-last-run', 'code-variables']
+
+--- Git inside a repository
+fn _ids_git_in[]
+    return ['code-git-branch', 'code-git-changes', 'code-git-message', 'code-git-commit', 'code-git-pull', 'code-git-push', 'code-git-refresh']
+
+--- Git outside a repository
+fn _ids_git_out[]
+    return ['code-git-none', 'code-git-init']
+
+--- the page in a state is its design (spec/pages/code.yaml) on every
+--- display (`desk` drawn wide, `phone` 390 wide), and shows all of it but
+--- `lacking`
+fn _is_its_design[desk, phone, lacking]
+    spec = 'spec/pages/code.yaml'
+    d = desk
+    ph = phone
+    every_ = concat[design.faults[spec, d, 'web', ''], design.faults[spec, ph, 'mobile', ''], design.faults[spec, d, 'vr', ''], design.faults[spec, d, 'ar', '']]
+    found = for f in every_
+        said = for u in _unsettled[]
+            if ': `u`:' in f
+                u
+        if len[said] eq 0
+            f
+    assert[len[found] eq 0, join[found, '\n']]
+    want = sort[lacking]
+    for sf in ['web', 'vr', 'ar']
+        got = design.missing[spec, d, sf, '']
+        assert[sort[got] eq want, '`sf` lacks `join[got, \', \']`']
+    gotm = design.missing[spec, ph, 'mobile', '']
+    assert[sort[gotm] eq want, 'mobile lacks `join[gotm, \', \']`']
+    return true
+
+--- the page is its design on every display, in each state it has: the
+--- project's crowfile open, no file open, the two dialogs, a notebook with
+--- its cell edited and then its cells read and run, its text read and
+--- edited, History, a run's output, Git outside a repository and in one,
+--- and no files at all. (A notebook with one cell read and another edited
+--- is no state the design's order allows: it lists a read cell's controls
+--- and an edited cell's interleaved.)
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    --- (the page opened: the project's crowfile, as text (no .co file, nothing run))
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_acts[]], _ids_note[]], _ids_cells[]], _ids_text_edit[]], _ids_console[]], _ids_git_in[]]]
+    --- (no file open: every tab closed)
+    click[a, close_file[a.shown]]
+    click[m, close_file[m.shown]]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[concat[concat[concat[concat[_ids_first[], _ids_open[]], _ids_acts[]], _ids_note[]], _ids_cells[]], _ids_text[]], _ids_console[]], _ids_about[]], _ids_git_in[]]]
+    --- (the New notebook dialog over it)
+    click[a, ask_name]
+    click[m, ask_name]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[concat[concat[concat[concat[_ids_first[], _ids_open[]], _ids_acts[]], _ids_note[]], _ids_cells[]], _ids_text[]], _ids_console[]], _ids_about[]], _ids_git_in[]]]
+    --- (the New file dialog over it)
+    click[a, close_naming]
+    click[a, ask_file]
+    click[m, close_naming]
+    click[m, ask_file]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[concat[concat[concat[concat[_ids_first[], _ids_open[]], _ids_acts[]], _ids_note[]], _ids_cells[]], _ids_text[]], _ids_console[]], _ids_about[]], _ids_git_in[]]]
+    --- (a new notebook, its one cell edited (not run))
+    click[a, close_creating]
+    click[a, ask_name]
+    change[a, 'new_name', 'ids']
+    click[a, create]
+    click[m, close_creating]
+    click[m, ask_name]
+    change[m, 'new_name', 'ids2']
+    click[m, create]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_note[]], _ids_read[]], _ids_text[]], _ids_console[]], _ids_git_in[]], ['code-cell-output']]]
+    --- (its two cells read, run and the file checked)
+    change[a, 'draft', 'log[1]']
+    click[a, save]
+    click[a, add_cell]
+    change[a, 'draft', 'log[2]']
+    click[a, save]
+    click[a, run_all]
+    click[a, build_file]
+    change[m, 'draft', 'log[1]']
+    click[m, save]
+    click[m, add_cell]
+    change[m, 'draft', 'log[2]']
+    click[m, save]
+    click[m, run_all]
+    click[m, build_file]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_edit[]], _ids_text[]], _ids_git_in[]]]
+    --- (the file as text)
+    click[a, show_as_text]
+    click[m, show_as_text]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_cells[]], _ids_text_edit[]], _ids_git_in[]]]
+    --- (its text edited)
+    click[a, edit_text]
+    click[m, edit_text]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_cells[]], _ids_text_read[]], _ids_git_in[]]]
+    --- (History)
+    click[a, cancel_text]
+    click[a, open_history]
+    click[m, cancel_text]
+    click[m, open_history]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_cells[]], _ids_text_edit[]], _ids_git_in[]]]
+    --- (a run's output)
+    click[a, show_run[a.runs.run[0]]]
+    click[m, show_run[m.runs.run[0]]]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_cells[]], _ids_text_edit[]], _ids_git_in[]]]
+    --- (Git outside a repository)
+    click[a, close_run]
+    click[a, close_history]
+    click[a, open_git]
+    click[m, close_run]
+    click[m, close_history]
+    click[m, open_git]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_cells[]], _ids_text_edit[]], _ids_git_in[]]]
+    --- (Git in one)
+    click[a, init_git]
+    click[m, init_git]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[_ids_first[], _ids_none[]], _ids_cells[]], _ids_text_edit[]], _ids_git_out[]]]
+    --- (no files at all)
+    gone2 = rm[workspace.code[]]
+    change[a, 'written', a.written + 1]
+    change[m, 'written', m.written + 1]
+    held = _is_its_design[html[a], html[m], concat[concat[concat[concat[concat[concat[concat[concat[_ids_none[], _ids_open[]], _ids_acts[]], _ids_note[]], _ids_cells[]], _ids_text[]], _ids_console[]], _ids_about[]], _ids_git_out[]]]
+    gone3 = rm[workspace.code[]]

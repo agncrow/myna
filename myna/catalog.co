@@ -9,6 +9,7 @@ use web, ui, frame, magpie
 use myna.workspace
 use myna.workbench
 use myna.projects
+use myna.design
 
 picked = ''
 
@@ -95,60 +96,78 @@ fn pick[name]
 fn unpick[]
     picked = ''
 
-view _listing[]
-    l = listing
-    if len[l] eq 0
-        return stack[
-            p['No tables yet. A notebook cell makes one: magpie.batch[\'orders\', frame.new[item = [\'apples\'], qty = [3]], by = [\'item\']]', color = 'muted'],
-            gap = 's']
-    return table[l, key = 'table', click = pick, actions = map[Open = pick], sort = true]
-
---- the tables shared with this project, listed apart from its own
-view _shared[]
-    s = shared_listing
-    if len[s] eq 0
-        return stack[]
-    return stack[
-        row[h2['Shared with this project'], p['tables other projects of the workspace share: read here as project:table, written by their own project', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
-        table[s, key = 'table', click = pick, actions = map[Open = pick], sort = true],
-        gap = 's']
-
 fn _rows_word[n]
     if n eq 1
         return '1 row'
     return '`n` rows'
-
-view _rows[rows]
-    if len[rows] gt 50
-        return table[rows, hide = ['_pos'], page = 50, sort = true]
-    return table[rows, hide = ['_pos'], sort = true]
-
-view _picked[]
-    name = chosen
-    if name eq ''
-        return p['Pick a table to see its rows', color = 'muted', size = 's']
-    rows = preview
-    return stack[
-        row[row[h2[name], p['`_rows_word[picked_count]` · newest version of each key', color = 'muted', size = 's'], gap = 's', align = 'center'], row[a['Query this table', href = '/query?tbl=`name`', class = 'button'], button['Close', click = unpick], gap = 's', align = 'center'], justify = 'between', align = 'center', wrap = true],
-        _rows[rows],
-        gap = 's', pad = 'm', surface = 'card', border = true]
-
-view _body[]
-    place = folder
-    return stack[
-        row[h1['Catalog'], p['the tables of `whose`, each a Magpie log in `place`', color = 'muted', size = 's'], gap = 's', align = 'center'],
-        _listing[],
-        _shared[],
-        _picked[],
-        gap = 'm']
 
 fn _where[name]
     if name eq ''
         return 'Catalog'
     return 'Catalog / `name`'
 
+--- ---- the page, drawn from spec/pages/catalog.yaml ----
+
+--- the top bar's action: the notebook page with its New notebook dialog
+--- open (workbench.new_notebook's link, carrying the spec's id)
+view _new_notebook[]
+    return a['New notebook', href = '/?naming=true', class = 'button', id = 'cat-new-notebook']
+
+--- Catalog: whose tables these are, then the tables, or that there are none
+view _tables[]
+    l = listing
+    if len[l] eq 0
+        return p['No tables yet. A notebook cell makes one: magpie.batch[\'orders\', frame.new[item = [\'apples\'], qty = [3]], by = [\'item\']]', color = 'muted', id = 'cat-empty']
+    return div[p['Tables', color = 'muted', size = 'xs', class = 'cat-caption'], table[l, key = 'table', click = pick, actions = map[Open = pick], sort = true], id = 'cat-tables', class = 'cat-scroll']
+
+view _catalog_card[]
+    place = folder
+    return stack[
+        h3['Catalog'],
+        p['the tables of `whose`, each a Magpie log in `place`', color = 'muted', size = 's', id = 'cat-whose'],
+        _tables[],
+        gap = 's', pad = 'm', surface = 'card', border = true, id = 'cat-catalog']
+
+--- Shared with this project: drawn while another project shares a table
+view _shared_card[]
+    s = shared_listing
+    if len[s] eq 0
+        return stack[]
+    return stack[
+        h3['Shared with this project'],
+        div[table[s, key = 'table', click = pick, actions = map[Open = pick], sort = true], id = 'cat-shared', class = 'cat-scroll'],
+        gap = 's', pad = 'm', surface = 'card', border = true, id = 'cat-shared-with-this-project']
+
+view _rows[rows]
+    if len[rows] gt 50
+        return div[p['Rows', color = 'muted', size = 'xs', class = 'cat-caption'], table[rows, hide = ['_pos'], page = 50, sort = true], id = 'cat-rows', class = 'cat-scroll']
+    return div[p['Rows', color = 'muted', size = 'xs', class = 'cat-caption'], table[rows, hide = ['_pos'], sort = true], id = 'cat-rows', class = 'cat-scroll']
+
+--- Table: the one picked, its rows; or how to pick one
+view _table_card[]
+    name = chosen
+    if name eq ''
+        return stack[
+            h3['Table'],
+            p['Pick a table to see its rows', color = 'muted', size = 's', id = 'cat-pick-hint'],
+            gap = 's', pad = 'm', surface = 'card', border = true, id = 'cat-table']
+    return stack[
+        h3['Table'],
+        row[
+            p['`name` · `_rows_word[picked_count]` · newest version of each key', size = 's', id = 'cat-picked'],
+            row[
+                a['Query this table', href = '/query?tbl=`name`', class = 'button', id = 'cat-query'],
+                button['Close', click = unpick, id = 'cat-close'],
+                gap = 's', align = 'center', wrap = true],
+            justify = 'between', align = 'center', gap = 's', wrap = true],
+        _rows[preview],
+        gap = 's', pad = 'm', surface = 'card', border = true, id = 'cat-table']
+
+view _body[]
+    return stack[_catalog_card[], _shared_card[], _table_card[], gap = 'm', class = 'cat-page']
+
 view render[]
-    return workbench.screen['Catalog', _where[chosen], workbench.new_notebook[], _body[]]
+    return workbench.screen['Catalog', _where[chosen], _new_notebook[], _body[]]
 
 --- a table a cell wrote is listed with its size and opened to its rows
 test a_table_is_listed_and_opened[]
@@ -227,5 +246,50 @@ test a_shared_table_is_listed_and_opened[]
     click[s, pick['One:orders']]
     assert[s.chosen eq 'One:orders']
     assert['pears' in html[s]]
+    done = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+--- the page as one display draws it in a state: its faults against
+--- spec/pages/catalog.yaml on the desk's and the headsets'
+fn _faults_in[desk, phone]
+    spec = 'spec/pages/catalog.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+--- the page is its design (spec/pages/catalog.yaml) on every display: with
+--- no tables, then with a table of its own, one shared and one picked
+test the_page_is_its_design_on_every_display[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    spec = 'spec/pages/catalog.yaml'
+    e = app[render, wide = true]
+    em = app[render, width = 390, wide = true]
+    bare = html[e]
+    found = _faults_in[bare, html[em]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (no tables: none listed, none shared, none picked)
+    for sf in design.surfaces[]
+        assert[design.missing[spec, bare, sf, ''] eq ['cat-tables', 'cat-shared', 'cat-picked', 'cat-query', 'cat-close', 'cat-rows'], '`sf`: `design.missing[spec, bare, sf, \'\']`']
+    one = projects.test_project['one']
+    two = projects.test_project['two']
+    w = write['`one`/myna.json', projects.hello_manifest['One']]
+    w = write['`two`/myna.json', projects.hello_manifest['Two']]
+    assert[projects.open_folder[one].ok]
+    b = magpie.batch['`one`/data/orders', frame.new[item = ['apples', 'pears'], qty = [3, 5]], by = ['item']]
+    assert[projects.open_folder[two].ok]
+    m = magpie.batch['`two`/data/notes', frame.new[id = [1], body = ['hi']], by = ['id']]
+    assert[workspace.put_share['One', 'orders', 'Two', 'you', true].ok]
+    s = app[render, wide = true]
+    sm = app[render, width = 390, wide = true]
+    click[s, pick['One:orders']]
+    click[sm, pick['One:orders']]
+    drawn = html[s]
+    found2 = _faults_in[drawn, html[sm]]
+    assert[len[found2] eq 0, join[found2, '\n']]
+    --- (tables there and one picked: no empty line, no hint to pick)
+    for sf in design.surfaces[]
+        assert[design.missing[spec, drawn, sf, ''] eq ['cat-empty', 'cat-pick-hint'], '`sf`: `design.missing[spec, drawn, sf, \'\']`']
     done = projects.close_project[]
     gone = rm[workspace.base[]]

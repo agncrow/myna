@@ -1,0 +1,52 @@
+# Drafted from the current page (myna/catalog.co, 2026-11-18); not yet reviewed.
+page:
+  id: catalog
+  groups:
+    - id: cat-catalog
+      label: Catalog
+    - id: cat-shared-with-this-project
+      label: Shared with this project
+    - id: cat-table
+      label: Table
+  elements:
+    - id: cat-new-notebook
+      type: button
+      label: New notebook
+      place: top
+
+    - id: cat-whose
+      type: text
+      label: the tables of · each a Magpie log in
+      group: cat-catalog
+    - id: cat-empty
+      type: text
+      label: No tables yet
+      group: cat-catalog
+    - id: cat-tables
+      type: table
+      label: Tables
+      group: cat-catalog
+    - id: cat-shared
+      type: table
+      label: Shared with this project
+      group: cat-shared-with-this-project
+    - id: cat-pick-hint
+      type: text
+      label: Pick a table to see its rows
+      group: cat-table
+    - id: cat-picked
+      type: text
+      label: Table · rows · newest version of each key
+      group: cat-table
+    - id: cat-query
+      type: button
+      label: Query this table
+      group: cat-table
+    - id: cat-close
+      type: button
+      label: Close
+      group: cat-table
+    - id: cat-rows
+      type: table
+      label: Rows
+      group: cat-table

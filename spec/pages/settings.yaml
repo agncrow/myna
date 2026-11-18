@@ -1,0 +1,54 @@
+# Drafted from the current page (myna/settings.co, 2026-11-18); not yet reviewed.
+page:
+  id: settings
+  groups:
+    - id: set-workspace-group
+      label: Workspace
+    - id: set-theme-group
+      label: Theme
+  elements:
+    - id: set-new-notebook
+      type: button
+      label: New notebook
+      place: top
+
+    - id: set-workspace
+      type: text
+      label: Workspace
+      group: set-workspace-group
+    - id: set-folder
+      type: text
+      label: The workspace's folder
+      group: set-workspace-group
+    - id: set-limit
+      type: text
+      label: A run may take
+      group: set-workspace-group
+    - id: set-runner
+      type: text
+      label: Runs cells with
+      group: set-workspace-group
+    - id: set-edit
+      type: button
+      label: Edit
+      group: set-workspace-group
+    - id: set-name
+      type: textfield
+      label: Workspace name
+      group: set-workspace-group
+      required: true
+    - id: set-time-limit
+      type: number
+      label: Time limit for a run in this project, in seconds
+      group: set-workspace-group
+      required: true
+    - id: set-save
+      type: button
+      label: Save
+      group: set-workspace-group
+      primary: true
+
+    - id: set-theme
+      type: select
+      label: Theme
+      group: set-theme-group

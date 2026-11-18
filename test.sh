@@ -46,4 +46,16 @@ if [ -x "$python" ]; then
 else
     echo "== tests/mlflow/house_prices.py skipped: no Python with scikit-learn at $python"
 fi
+# every page held against its design (spec/) in a browser, on Web, Phone,
+# VR and AR: what the unit tests cannot see (layout, sideways scroll, what
+# the headset draws, VR against AR, the frame). It needs a running app, so
+# it runs when CONFORM_AT names one (CONFORM_AT=http://127.0.0.1:3800), and
+# Lory's studio beside this checkout (or at $LORY). No headset is needed.
+conform="${LORY:-$PWD/../lory}/studio/conform.py"
+if [ -n "${CONFORM_AT:-}" ] && [ -f "$conform" ]; then
+    echo "== the design, in a browser at $CONFORM_AT"
+    python3 -I "$conform" "$PWD/spec" --at "$CONFORM_AT"
+else
+    echo "== the design in a browser skipped: set CONFORM_AT to a running app's address (and LORY, if Lory is not at ../lory)"
+fi
 echo "every test passed"

@@ -12,6 +12,7 @@ use myna.workbench
 use myna.access
 use myna.queries
 use myna.tiles
+use myna.design
 
 --- the fields of the query being written
 tbl = ''
@@ -190,62 +191,6 @@ fn to_notebook[]
     made = name
     notice['Made the notebook `name`']
 
-view _verb_button[name, label]
-    if verb eq name
-        return button[label, click = pick_verb[name], class = 'primary']
-    return button[label, click = pick_verb[name]]
-
-view _labelled[label, child]
-    return stack[p[label, size = 'xs', class = 'qlabel'], child, gap = 'xs']
-
-view _columns_hint[]
-    cols = table_columns
-    if len[cols] eq 0
-        return p['pick a table to see its columns', color = 'muted', size = 's']
-    listed = join[cols, ', ']
-    return p['columns: `listed` · several columns go by commas · a search takes a prefix (kit*) or a fuzzy word (kitchn~)', color = 'muted', size = 's']
-
-view _verb_fields[]
-    cols = table_columns
-    choices = push[cols, '']
-    if verb eq 'summary'
-        return stack[
-            row[
-                field['Group by', by_text, type = 'text'],
-                field['Of', of_text, type = 'text'],
-                _labelled['How', select[['sum', 'count', 'mean', 'min', 'max', 'std', 'var', 'first', 'last'], how]],
-                gap = 'm', wrap = true, align = 'end'],
-            row[
-                _labelled['Where', select[choices, on_col]],
-                _labelled['is', select[['eq', 'ne', 'lt', 'le', 'gt', 'ge'], op]],
-                field['Value', value, type = 'text'],
-                gap = 'm', wrap = true, align = 'end'],
-            gap = 'm']
-    if verb eq 'search'
-        return row[
-            _labelled['Text column', select[choices, column]],
-            field['Words', words, type = 'text'],
-            field['Rows', k, type = 'text'],
-            gap = 'm', wrap = true, align = 'end']
-    return row[
-        field['Columns', columns_text, type = 'text'],
-        field['Rows', k, type = 'text'],
-        gap = 'm', wrap = true, align = 'end']
-
-view _form[]
-    return stack[
-        row[
-            _labelled['Table', select[push[tables, ''], tbl]],
-            _labelled['Verb', row[_verb_button['latest', 'Latest'], _verb_button['summary', 'Summary'], _verb_button['search', 'Search'], _verb_button['run', 'Newest run'], gap = 'xs']],
-            gap = 'm', wrap = true, align = 'end'],
-        _columns_hint[],
-        _verb_fields[],
-        row[
-            button['Run', click = run_query, class = 'primary', shortcut = 'ctrl+enter meta+enter', tip = 'Run the query (Ctrl+Enter)'],
-            button['Open as notebook', click = to_notebook, tip = 'Write the query as the first cell of a new notebook'],
-            gap = 's', wrap = true],
-        gap = 'm', pad = 'm', surface = 'card', border = true, class = 'qform']
-
 --- a number a cell holds, 0 where it holds none
 fn _number[c]
     n = float[c]
@@ -259,6 +204,93 @@ fn _cell_text[c]
         return ''
     return s
 
+fn _where[name]
+    if name eq ''
+        return 'Query'
+    return 'Query / `name`'
+
+--- ---- the page, drawn from spec/pages/query.yaml ----
+
+--- the top bar's action: the notebook page with its New notebook dialog
+--- open (workbench.new_notebook's link, carrying the spec's id)
+view _new_notebook[]
+    return a['New notebook', href = '/?naming=true', class = 'button', id = 'qry-new-notebook']
+
+--- a select with its label above it, carrying a spec id
+view _picker[name, label, child]
+    return div[stack[p[label, size = 'xs', class = 'qlabel'], child, gap = 'xs'], id = name, class = 'ctl']
+
+view _text[name, label, var]
+    return div[field[label, var, type = 'text'], id = name, class = 'ctl']
+
+view _verb_button[name, label]
+    if verb eq name
+        return button[label, click = pick_verb[name], class = 'primary']
+    return button[label, click = pick_verb[name]]
+
+--- Verb: the list of Magpie's four reading verbs, the one chosen marked
+view _verbs[]
+    return stack[
+        p['Verb', size = 'xs', class = 'qlabel'],
+        row[_verb_button['latest', 'Latest'], _verb_button['summary', 'Summary'], _verb_button['search', 'Search'], _verb_button['run', 'Newest run'], gap = 'xs', wrap = true],
+        id = 'qry-verb', gap = 'xs']
+
+view _columns_hint[]
+    cols = table_columns
+    if len[cols] eq 0
+        return p['pick a table to see its columns', color = 'muted', size = 's', id = 'qry-columns-hint']
+    listed = join[cols, ', ']
+    return p['columns: `listed` · several columns go by commas · a search takes a prefix (kit*) or a fuzzy word (kitchn~)', color = 'muted', size = 's', id = 'qry-columns-hint']
+
+--- the fields that belong to the verb chosen
+view _verb_fields[]
+    cols = table_columns
+    choices = push[cols, '']
+    if verb eq 'summary'
+        return stack[
+            row[
+                _text['qry-by', 'Group by', by_text],
+                _text['qry-of', 'Of', of_text],
+                _picker['qry-how', 'How', select[['sum', 'count', 'mean', 'min', 'max', 'std', 'var', 'first', 'last'], how]],
+                gap = 'm', wrap = true, align = 'end'],
+            row[
+                _picker['qry-where', 'Where', select[choices, on_col]],
+                _picker['qry-op', 'is', select[['eq', 'ne', 'lt', 'le', 'gt', 'ge'], op]],
+                _text['qry-value', 'Value', value],
+                gap = 'm', wrap = true, align = 'end'],
+            gap = 'm']
+    if verb eq 'search'
+        return row[
+            _picker['qry-column', 'Text column', select[choices, column]],
+            _text['qry-words', 'Words', words],
+            _text['qry-rows', 'Rows', k],
+            gap = 'm', wrap = true, align = 'end']
+    return row[
+        _text['qry-columns', 'Columns', columns_text],
+        _text['qry-rows', 'Rows', k],
+        gap = 'm', wrap = true, align = 'end']
+
+view _made[]
+    if made eq ''
+        return stack[]
+    return row[p['The query is the first cell of', size = 's'], a[made, href = '/?current=notebooks/`made`.co'], id = 'qry-made', gap = 's', align = 'center', wrap = true]
+
+view _query_card[]
+    return stack[
+        h3['Query'],
+        row[
+            _picker['qry-table', 'Table', select[push[tables, ''], tbl]],
+            _verbs[],
+            gap = 'm', wrap = true, align = 'end'],
+        _columns_hint[],
+        _verb_fields[],
+        row[
+            button['Run', click = run_query, id = 'qry-run', class = 'primary', shortcut = 'ctrl+enter meta+enter', tip = 'Run the query (Ctrl+Enter)'],
+            button['Open as notebook', click = to_notebook, id = 'qry-to-notebook', tip = 'Write the query as the first cell of a new notebook'],
+            gap = 's', wrap = true],
+        _made[],
+        gap = 'm', pad = 'm', surface = 'card', border = true, id = 'qry-query', class = 'qform']
+
 view _bar[label, v, top]
     share = queries.share[v, top]
     return row[
@@ -269,7 +301,8 @@ view _bar[label, v, top]
         p[queries.shown_number[v], size = 's', font = 'mono', width = '90px', class = 'barvalue'],
         gap = 's', align = 'center']
 
---- a summary's first aggregate, a bar per group of its first column
+--- Summary bars: a summary's first aggregate, a bar per group of its
+--- first column (drawn only for a summary that has them)
 view _bars[f]
     if queries.field_of[asked, 'verb'] ne 'summary'
         return stack[]
@@ -294,59 +327,51 @@ view _bars[f]
             top = v
     bars = for i in range[len[labels]]
         _bar[labels[i], amounts[i], top]
-    return stack[p['`value_col` by `label_col`', color = 'muted', size = 'xs', weight = 'bold'], bars, gap = 'xs']
+    return stack[p['Summary bars: `value_col` by `label_col`', color = 'muted', size = 'xs', weight = 'bold'], bars, id = 'qry-bars', gap = 'xs']
 
-view _answer[]
+--- Answer: how to begin, why the query could not be asked, or the answer
+view _answer_body[]
     if queries.field_of[asked, 'verb'] eq ''
-        return p['Pick a table and a verb, then Run', color = 'muted', size = 's']
+        return p['Pick a table and a verb, then Run', color = 'muted', size = 's', id = 'qry-answer-hint']
     if problem ne ''
-        return p[problem, color = 'down', size = 's']
+        return p[problem, color = 'down', size = 's', id = 'qry-problem']
     f = result
     rows = len[f]
     said = queries.named[asked]
     return stack[
-        row[h2['Answer'], p['`said` · `rows` rows', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
+        p['`said` · `rows` rows', color = 'muted', size = 's', id = 'qry-said'],
         _bars[f],
-        table[f, hide = ['_pos'], sort = true],
-        gap = 'm', pad = 'm', surface = 'card', border = true, class = 'answer']
+        div[table[f, hide = ['_pos'], sort = true], id = 'qry-answer', class = 'qry-scroll'],
+        gap = 'm']
 
-view _made[]
-    if made eq ''
-        return stack[]
-    return row[p['The query is the first cell of', size = 's'], a[made, href = '/?current=notebooks/`made`.co'], gap = 's', align = 'center']
-
-view _saved[]
-    s = saved
-    return stack[
-        h2['Saved queries'],
-        form[row[field['Name', save_name, type = 'text'], button['Save'], gap = 's', align = 'end'], submit = save_query],
-        _saved_list[s],
-        gap = 's', pad = 'm', surface = 'card', border = true]
+view _answer_card[]
+    return stack[h3['Answer'], _answer_body[], gap = 's', pad = 'm', surface = 'card', border = true, id = 'qry-answer-group', class = 'answer']
 
 view _saved_list[s]
     if len[s] eq 0
-        return p['none yet: name the query and Save', color = 'muted', size = 's']
-    listed = table[s, key = 'name', hide = ['at'], actions = map[Open = open_query, Pin = pin_query, Remove = delete_query], confirm = map[Remove = 'Remove this saved query?']]
+        return p['none yet: name the query and Save', color = 'muted', size = 's', id = 'qry-saved']
+    return div[table[s, key = 'name', hide = ['at'], actions = map[Open = open_query, Pin = pin_query, Remove = delete_query], confirm = map[Remove = 'Remove this saved query?']], id = 'qry-saved', class = 'qry-scroll']
+
+--- Pin to: the dashboard a Pin puts a saved query on, once there is one
+view _pin_to[]
     if len[boards] eq 0
-        return stack[listed, p['Pin puts a query on a dashboard: make one on the Dashboards page first', color = 'muted', size = 'xs'], gap = 's']
-    return stack[listed, row[p['Pin to', color = 'muted', size = 's'], select[boards, pin_to], gap = 's', align = 'center'], gap = 's']
+        return p['Pin puts a query on a dashboard: make one on the Dashboards page first', color = 'muted', size = 'xs']
+    return div[row[p['Pin to', color = 'muted', size = 's'], select[boards, pin_to], gap = 's', align = 'center', wrap = true], id = 'qry-pin-to', class = 'ctl']
+
+view _saved_card[]
+    s = saved
+    return stack[
+        h3['Saved queries'],
+        form[row[_text['qry-save-name', 'Name', save_name], button['Save', id = 'qry-save'], gap = 's', align = 'end', wrap = true], submit = save_query],
+        _saved_list[s],
+        _pin_to[],
+        gap = 's', pad = 'm', surface = 'card', border = true, id = 'qry-saved-queries', class = 'qform']
 
 view _body[]
-    return stack[
-        row[h1['Query'], p['ask a table with Magpie\'s verbs, save the question, take it into a notebook', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
-        _form[],
-        _made[],
-        _answer[],
-        _saved[],
-        gap = 'm', class = 'cells']
-
-fn _where[name]
-    if name eq ''
-        return 'Query'
-    return 'Query / `name`'
+    return stack[_query_card[], _answer_card[], _saved_card[], gap = 'm', class = 'cells']
 
 view render[]
-    return workbench.screen['Query', _where[tbl], workbench.new_notebook[], _body[]]
+    return workbench.screen['Query', _where[tbl], _new_notebook[], _body[]]
 
 --- a summary is asked by the form, drawn as bars and a table, saved,
 --- opened again and written into a notebook
@@ -400,4 +425,104 @@ test a_search_and_latest_rows_are_asked[]
     click[a, pick_verb['latest']]
     click[a, run_query]
     assert['a garden chair' in html[a]]
+    gone = rm[workspace.code[]]
+
+--- the spec labels that describe a value rather than words to show (the
+--- design's to settle, not the page's): their label faults are left out
+fn _unsettled[]
+    --- (none now: the design marks those elements `caption: false`)
+    return slice[[''], 0, 0]
+
+--- the page's faults against spec/pages/query.yaml in a state, as the
+--- desk (and the headsets) and the phone draw it
+fn _faults_in[desk, phone]
+    spec = 'spec/pages/query.yaml'
+    every_ = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    out = for f in every_
+        said = for u in _unsettled[]
+            if ': `u`:' in f
+                u
+        if len[said] eq 0
+            f
+    return out
+
+--- the state shows the same ids on every display, and lacks just `want`
+fn _lacks[desk, phone, want]
+    spec = 'spec/pages/query.yaml'
+    w = design.missing[spec, desk, 'web', '']
+    assert[w eq want, 'web lacks `join[w, \', \']`']
+    assert[design.missing[spec, phone, 'mobile', ''] eq want, 'mobile']
+    assert[design.missing[spec, desk, 'vr', ''] eq want, 'vr']
+    assert[design.missing[spec, desk, 'ar', ''] eq want, 'ar']
+    return true
+
+--- the verbs' fields: a summary's, a search's, the latest rows'
+fn _summary_fields[]
+    return ['qry-by', 'qry-of', 'qry-how', 'qry-where', 'qry-op', 'qry-value']
+
+fn _search_fields[]
+    return ['qry-column', 'qry-words']
+
+--- the page is its design (spec/pages/query.yaml) on every display, in
+--- each state it shows: the form with the summary's fields before a run,
+--- a problem, a summary's answer and bars, the search's and the latest
+--- rows' fields, the notebook made, and Pin to once a board exists
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    found = _faults_in[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (before a run: the summary's fields only; no answer yet, no notebook
+    --- made, no board to pin to)
+    lacked = _lacks[html[a], html[m], concat[_search_fields[], ['qry-columns', 'qry-rows', 'qry-made', 'qry-problem', 'qry-said', 'qry-bars', 'qry-answer', 'qry-pin-to']]]
+    click[a, run_query]
+    click[m, run_query]
+    found = _faults_in[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (no table picked: the problem in the hint's place, still no answer)
+    lacked = _lacks[html[a], html[m], concat[_search_fields[], ['qry-columns', 'qry-rows', 'qry-made', 'qry-answer-hint', 'qry-said', 'qry-bars', 'qry-answer', 'qry-pin-to']]]
+    change[a, 'tbl', 'orders']
+    change[a, 'by_text', 'shop']
+    change[a, 'of_text', 'qty']
+    click[a, run_query]
+    change[m, 'tbl', 'orders']
+    change[m, 'by_text', 'shop']
+    change[m, 'of_text', 'qty']
+    click[m, run_query]
+    found = _faults_in[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (a summary answered: the other verbs' fields, no hint or problem)
+    lacked = _lacks[html[a], html[m], concat[_search_fields[], ['qry-columns', 'qry-rows', 'qry-made', 'qry-answer-hint', 'qry-problem', 'qry-pin-to']]]
+    click[a, pick_verb['search']]
+    click[m, pick_verb['search']]
+    found = _faults_in[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (a search: its column, words and rows, not the summary's or the
+    --- latest rows' columns)
+    lacked = _lacks[html[a], html[m], concat[_summary_fields[], ['qry-columns', 'qry-made', 'qry-answer-hint', 'qry-problem', 'qry-pin-to']]]
+    click[a, pick_verb['latest']]
+    click[m, pick_verb['latest']]
+    found = _faults_in[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (the latest rows: their columns and rows only)
+    lacked = _lacks[html[a], html[m], concat[concat[_summary_fields[], _search_fields[]], ['qry-made', 'qry-answer-hint', 'qry-problem', 'qry-pin-to']]]
+    click[a, to_notebook]
+    click[m, to_notebook]
+    found = _faults_in[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (the notebook made: its line shown)
+    lacked = _lacks[html[a], html[m], concat[concat[_summary_fields[], _search_fields[]], ['qry-answer-hint', 'qry-problem', 'qry-pin-to']]]
+    d = tiles.make_board['Sales', 0]
+    change[a, 'save_name', 'kept']
+    click[a, save_query]
+    change[m, 'save_name', 'kept2']
+    click[m, save_query]
+    found = _faults_in[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (a board there: Pin to shown)
+    lacked = _lacks[html[a], html[m], concat[concat[_summary_fields[], _search_fields[]], ['qry-answer-hint', 'qry-problem']]]
     gone = rm[workspace.code[]]

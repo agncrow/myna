@@ -1,0 +1,1043 @@
+--- A page held against its design inside `crow test`: the unit-test twin
+--- of Lory Studio's conform.py (lory/studio/conform.py), which holds a
+--- running app in a browser. A test renders its page (`html[a]` of
+--- `app[render, wide = true]`, or `width = 390` for a phone) and asks
+---
+---     design.faults['spec/pages/simulation.yaml', html[a], 'web', '']
+---
+--- for the sentences that say where the page is not its design: none
+--- when it is. The design is a page's YAML (studio/README.md: `groups`,
+--- `elements`, `tabs` with their own `elements`), read here line by line
+--- by its indentation; the page is its HTML, read here as a tree of tags.
+--- Every element of the page carries its design id (`id="…"`), and each
+--- group's card the group's.
+---
+--- For each element on the display (`on`, all four when it says none):
+---
+---   shown     its id is in the page. Absent is no fault by itself (what a
+---             page shows depends on its state); `missing` lists the ones
+---             absent, for a test that put the page in a known state
+---   kind      within its markup — from its opening tag to the end tag that
+---             closes it, matched tag by tag (Crow escapes `<` and `>` in
+---             text and attributes, so the tags are the page's own) — the
+---             control its type names, as conform.py's `html_seen` asks:
+---             datepicker an input of type date, timepicker of type time,
+---             number one of type number or any field (conform.py takes
+---             either), textfield a field (an input that is not a check,
+---             a range, a radio or hidden; a textarea; a contenteditable;
+---             a widget; a canvas), select a `<select`, checkbox an input
+---             of type checkbox, slider of type range, button a `<button`,
+---             `<summary`, `role="button"`, an `<a` with an href or the class
+---             button, table a `<table`, `role="grid"`, a widget or a canvas,
+---             chart a canvas, an svg or a widget. text, stat and list are
+---             not asked. A table or a chart drawn as its empty state — no
+---             control in it at all and at most 20 words ("No trades yet",
+---             a chart's box with no symbol) — passes: conform.py has no
+---             such rule, and would say so of the page in that state
+---   label     its words — the text in its markup (not a title's, a
+---             script's or a style's), the `title`, `aria-label` and
+---             `placeholder` of every tag in it, and the words of a label
+---             it stands in — hold at least 60% of the design label's
+---             words (lower case letters and digits; entities read), as
+---             conform.py's `held`; not asked when the label is its
+---             group's (the card's heading is then its label)
+---   group     the nearest card around it that carries a group's id is the
+---             design's group (an element with `place` is not asked)
+---   order     it stands after the element the design lists before it,
+---             of those shown (an element with `place` is not asked)
+---   surfaces  an element the design leaves off this display is not in
+---             the page. The HTML is one for every display today, so an
+---             `on: [vr, ar]` element (the headset's own "Stand out") is a
+---             fault in 'web' and 'mobile' where it is drawn, and never
+---             asked for in 'vr' and 'ar'
+---   (vr, ar)  Lory's drawn page draws the tree the HTML is made from, ids
+---             and all, and draws as a placeholder what is raw HTML and no
+---             control of Crow's (packages/drawn/drawing.co): an `input`
+---             outside Crow's field, check, radio or tabs (or a field's file
+---             input), a `textarea` outside a field, a `select` outside
+---             Crow's select, an `iframe`, `video`, `audio` or `canvas`
+---             anywhere. (An `svg` is no fault: the tree carries each one
+---             as a picture's address, drawn as a texture.) And a widget
+---             in it is one whose module names a drawn form the headset
+---             has (`widgets/<name>.drawn.json`: kite.charts, lory.table
+---             or lory.text)
+---
+--- and of the page: a group with elements shown has a card of its id
+--- whose words hold all of its heading's; an id the page carries that
+--- starts with the design's prefix (the first word of most of its ids,
+--- `sim-`) and is not in the design is a fault, a numbered repeat of one
+--- (`sim-date-2`) let by.
+---
+--- Where it differs from conform.py, which reads a laid page: nothing
+--- here can tell what takes no room or runs past the screen's edge
+--- (conform.py's `shown` boxes and `reach`), whether a drawn control has
+--- something to press (`press`), whether VR and AR stand alike, nor the
+--- frame around the page (navigation, title); a `<details>` left shut
+--- hides nothing here; and a label's words include what CSS would hide.
+--- The phone is the same checks on the 390-wide render: HTML proves
+--- nothing of widths.
+
+struct Group [id, label]
+
+struct Tab [id, label, on]
+
+--- (`caption` false: its label names the value it shows and is not
+--- written on the page; `free`: it stands where its row or its panel does,
+--- not where the list has it)
+struct Element [id, type, label, group, on, place, tab, caption, free]
+
+struct Page [id, groups, tabs, elements]
+
+--- a page's HTML as its tags, in the order they stand: each tag's name
+--- (`/div` a closing one, `!` a comment), what is written inside it, the
+--- text after it up to the next tag, the place of the tag that closes it
+--- (its own for a tag that holds nothing), the place of the tag it stands
+--- in (-1 none) and its id ('' none)
+struct Doc [tags, heads, texts, closes, ups, ids]
+
+--- what an element's markup holds: counts of the controls by kind, its
+--- words, the widgets in it and its raw HTML a headset draws as a
+--- placeholder
+struct Facts [date, time, number, check, range, field, choose, button, grid, chart, controls, words, widgets, raw]
+
+fn surfaces[]
+    return ['web', 'mobile', 'vr', 'ar']
+
+fn _no_texts[]
+    return slice[[''], 0, 0]
+
+fn _blank[]
+    return Element['', '', '', '', _no_texts[], '', '', true, false]
+
+--- ---- the design: a page's YAML ----
+
+--- a line without its comment (a `#` at its start or after a space,
+--- outside quotes)
+fn _uncommented[line]
+    if not ('#' in line)
+        return line
+    cs = split[line, '']
+    q = ''
+    i = 0
+    while i lt len[cs]
+        c = cs[i]
+        if q ne ''
+            if c eq q
+                q = ''
+        else if c eq '"' or c eq '\''
+            q = c
+        else if c eq '#' and (i eq 0 or cs[max[0, i - 1]] eq ' ')
+            return slice[line, 0, i]
+        i = i + 1
+    return line
+
+--- a plain or quoted word as it reads
+fn _scalar[s]
+    t = trim[s]
+    n = len[t]
+    if n gte 2 and starts[t, '"'] and ends[t, '"']
+        return replace[replace[slice[t, 1, n - 1], '\\"', '"'], '\\\\', '\\']
+    if n gte 2 and starts[t, '\''] and ends[t, '\'']
+        return replace[slice[t, 1, n - 1], '\'\'', '\'']
+    return t
+
+--- `[a, b]` written on a line, or one word, as a list of words
+fn _listed[s]
+    t = trim[s]
+    if starts[t, '['] and ends[t, ']']
+        inner = trim[slice[t, 1, len[t] - 1]]
+        if inner eq ''
+            return _no_texts[]
+        out = for w in split[inner, ',']
+            _scalar[w]
+        return out
+    return [_scalar[t]]
+
+--- the key of `key: value` ('' where the line is a word alone)
+fn _key_of[body]
+    cut = split[body, ':']
+    if len[cut] lt 2
+        return ''
+    k = trim[cut[0]]
+    if k eq '' or ' ' in k or starts[k, '"'] or starts[k, '\'']
+        return ''
+    return k
+
+fn _value_of[body]
+    cut = split[body, ':']
+    return trim[join[slice[cut, 1, len[cut]], ':']]
+
+--- an element read whole: the four displays where it names none
+fn _settled[e]
+    if len[e.on] eq 0
+        e.on = surfaces[]
+    return e
+
+fn _kept_element[els, e]
+    if e.id eq ''
+        return els
+    return push[els, _settled[e]]
+
+fn _kept_group[gs, g]
+    if g.id eq ''
+        return gs
+    return push[gs, g]
+
+fn _kept_tab[ts, t]
+    if t.id eq ''
+        return ts
+    if len[t.on] eq 0
+        t.on = surfaces[]
+    return push[ts, t]
+
+--- where a line stands: the keys and list items over it, as a path
+--- (`elements/-`, `tabs/-/elements/-/on`), without the `page` they are in
+fn _path_of[names]
+    p = join[names, '/']
+    if p eq 'page'
+        return ''
+    if starts[p, 'page/']
+        return slice[p, 5, len[p]]
+    return p
+
+--- `read_page[text]`: a page's design, from the text of its YAML — its
+--- id, its groups, its tabs and its elements (a tab's with the tab's id
+--- in `tab`, the page's own with ''). The YAML is the Studio's part of it:
+--- maps and lists by indentation, `- ` items, plain and quoted words,
+--- `[a, b]` on a line, `#` comments. Any other key (`required`,
+--- `primary`, a chart's own `chart:` map) is read past.
+fn read_page[spec]
+    s_ind = []
+    s_name = _no_texts[]
+    page_id = ''
+    gs = slice[[Group['', '']], 0, 0]
+    ts = slice[[Tab['', '', _no_texts[]]], 0, 0]
+    els = slice[[_blank[]], 0, 0]
+    g = Group['', '']
+    t = Tab['', '', _no_texts[]]
+    e = _blank[]
+    rows = split[replace[spec, '\r', ''], '\n']
+    k = 0
+    while k lt len[rows]
+        raw = replace[_uncommented[rows[k]], '\t', '    ']
+        k = k + 1
+        body = trim[raw]
+        if body eq ''
+            continue
+        ind = len[split[raw, body][0]]
+        dash = starts[body, '- '] or body eq '-'
+        col = ind
+        if dash
+            body = trim[slice[body, 1, len[body]]]
+            col = ind + 2
+            --- (an item closes what is deeper, and the item before it)
+            while len[s_ind] gt 0 and s_ind[-1] gt ind
+                s_ind = pop[s_ind]
+                s_name = pop[s_name]
+            if len[s_ind] gt 0 and s_ind[-1] eq ind and s_name[-1] eq '-'
+                s_ind = pop[s_ind]
+                s_name = pop[s_name]
+        else
+            while len[s_ind] gt 0 and s_ind[-1] gte col
+                s_ind = pop[s_ind]
+                s_name = pop[s_name]
+        here = _path_of[s_name]
+        key = _key_of[body]
+        if dash
+            if here eq 'groups'
+                els = _kept_element[els, e]
+                e = _blank[]
+                gs = _kept_group[gs, g]
+                g = Group['', '']
+            else if here eq 'elements' or here eq 'tabs/-/elements'
+                els = _kept_element[els, e]
+                gs = _kept_group[gs, g]
+                g = Group['', '']
+                e = _blank[]
+                if here ne 'elements'
+                    e.tab = t.id
+            else if here eq 'tabs'
+                els = _kept_element[els, e]
+                e = _blank[]
+                gs = _kept_group[gs, g]
+                g = Group['', '']
+                ts = _kept_tab[ts, t]
+                t = Tab['', '', _no_texts[]]
+            else if key eq '' and (here eq 'elements/-/on' or here eq 'tabs/-/elements/-/on')
+                e.on = push[e.on, _scalar[body]]
+            else if key eq '' and here eq 'tabs/-/on'
+                t.on = push[t.on, _scalar[body]]
+            s_ind = push[s_ind, ind]
+            s_name = push[s_name, '-']
+            here = _path_of[s_name]
+        if key eq ''
+            continue
+        value = _value_of[body]
+        if value eq ''
+            s_ind = push[s_ind, col]
+            s_name = push[s_name, key]
+            continue
+        if here eq '' and key eq 'id'
+            page_id = _scalar[value]
+        else if here eq 'groups/-'
+            if key eq 'id'
+                g.id = _scalar[value]
+            else if key eq 'label'
+                g.label = _scalar[value]
+        else if here eq 'tabs/-'
+            if key eq 'id'
+                t.id = _scalar[value]
+            else if key eq 'label'
+                t.label = _scalar[value]
+            else if key eq 'on'
+                t.on = _listed[value]
+        else if here eq 'elements/-' or here eq 'tabs/-/elements/-'
+            if key eq 'id'
+                e.id = _scalar[value]
+                if here ne 'elements/-'
+                    e.tab = t.id
+            else if key eq 'type'
+                e.type = _scalar[value]
+            else if key eq 'label'
+                e.label = _scalar[value]
+            else if key eq 'group'
+                e.group = _scalar[value]
+            else if key eq 'place'
+                e.place = _scalar[value]
+            else if key eq 'caption'
+                e.caption = _scalar[value] ne 'false'
+            else if key eq 'order'
+                e.free = _scalar[value] eq 'free'
+            else if key eq 'on'
+                e.on = _listed[value]
+    els = _kept_element[els, e]
+    gs = _kept_group[gs, g]
+    ts = _kept_tab[ts, t]
+    return Page[page_id, gs, ts, els]
+
+--- `page_of[path]`: the design of the page in the YAML file at `path`
+fn page_of[path]
+    s = read[path]
+    if not s.ok
+        return error['the design `path` cannot be read: `s.reason`']
+    return read_page[s]
+
+--- ---- the page: its HTML ----
+
+--- the tags that hold nothing and have no end tag
+fn _void[t]
+    t eq 'input' or t eq 'br' or t eq 'img' or t eq 'hr' or t eq 'meta' or t eq 'link' or t eq 'area' or t eq 'base' or t eq 'col' or t eq 'embed' or t eq 'source' or t eq 'track' or t eq 'wbr'
+
+--- an attribute's value as the tag writes it ('' where it has none)
+fn _attr[head, name]
+    cut = split[head, ' `name`="']
+    if len[cut] lt 2
+        return ''
+    return split[cut[1], '"'][0]
+
+--- text as it reads: the page's entities written out
+fn _unescaped[t]
+    if not ('&' in t)
+        return t
+    return replace[replace[replace[replace[replace[replace[t, '&lt;', '<'], '&gt;', '>'], '&quot;', '"'], '&#39;', '\''], '&nbsp;', ' '], '&amp;', '&']
+
+--- `parsed[html]`: a page's HTML as its tags (Doc). A tag is closed by
+--- the nearest open tag of its name; what is open inside it then is
+--- closed with it, and what is left open at the end ends with the page.
+fn parsed[html]
+    bits = split[html, '<']
+    tags = _no_texts[]
+    heads = _no_texts[]
+    texts = _no_texts[]
+    ids = _no_texts[]
+    closes = []
+    ups = []
+    held = []
+    i = 1
+    while i lt len[bits]
+        bit = bits[i]
+        i = i + 1
+        cut = split[bit, '>']
+        head = cut[0]
+        after = join[slice[cut, 1, len[cut]], '>']
+        k = len[tags]
+        up = -1
+        if len[held] gt 0
+            up = held[-1]
+        if starts[head, '/']
+            name = lower[trim[slice[head, 1, len[head]]]]
+            tags = push[tags, '/`name`']
+            heads = push[heads, '']
+            texts = push[texts, after]
+            ids = push[ids, '']
+            closes = push[closes, k]
+            ups = push[ups, up]
+            j = len[held] - 1
+            while j gte 0 and tags[held[max[0, j]]] ne name
+                j = j - 1
+            if j gte 0
+                while len[held] gt j
+                    closes[held[-1]] = k
+                    held = pop[held]
+        else if starts[head, '!']
+            tags = push[tags, '!']
+            heads = push[heads, '']
+            texts = push[texts, '']
+            ids = push[ids, '']
+            closes = push[closes, k]
+            ups = push[ups, up]
+        else
+            name = lower[split[split[trim[head], ' '][0], '/'][0]]
+            tags = push[tags, name]
+            heads = push[heads, head]
+            texts = push[texts, after]
+            ids = push[ids, _attr[head, 'id']]
+            closes = push[closes, k]
+            ups = push[ups, up]
+            if not _void[name] and not ends[head, '/']
+                held = push[held, k]
+    last = len[tags] - 1
+    while len[held] gt 0
+        closes[held[-1]] = last
+        held = pop[held]
+    return Doc[tags, heads, texts, closes, ups, ids]
+
+--- whether the raw tag at `j` stands inside the control of Crow's that
+--- draws it (the wrapper its builder writes, crow_web's view/tree.rs
+--- `read_element`): a field's input or textarea, a check's input, a
+--- radio's or tabs' input, a select's select
+fn _in_control[tags, heads, ups, j, t]
+    if t eq 'input' and _attr[heads[j], 'data-crow-upload'] ne ''
+        return false
+    u = ups[j]
+    while u gte 0
+        named = _attr[heads[u], 'class']
+        cls = ' `named` '
+        tag = tags[u]
+        if (t eq 'input' or t eq 'textarea') and tag eq 'div' and ' crow-field ' in cls
+            return true
+        if t eq 'input' and tag eq 'label' and ' crow-check ' in cls
+            return true
+        if t eq 'input' and tag eq 'div' and (' crow-radio ' in cls or ' crow-tabs ' in cls)
+            return true
+        if t eq 'select' and tag eq 'div' and ' crow-select ' in cls
+            return true
+        u = ups[u]
+    return false
+
+--- the words of the tags from `at` to its end: its text, and the title,
+--- label and placeholder of each
+fn _words_in[tags, heads, texts, closes, at]
+    words = _no_texts[]
+    last = closes[at]
+    j = at
+    while j lte last
+        t = tags[j]
+        if j lt last and t ne 'title' and t ne 'script' and t ne 'style'
+            words = push[words, texts[j]]
+        if t ne '' and not starts[t, '/'] and t ne '!'
+            h = heads[j]
+            words = push[words, _attr[h, 'title']]
+            words = push[words, _attr[h, 'aria-label']]
+            words = push[words, _attr[h, 'placeholder']]
+        j = j + 1
+    return words
+
+--- what the markup of the tag at `at` holds, to its end
+fn _facts[tags, heads, texts, closes, ups, at]
+    date = 0
+    time_ = 0
+    number = 0
+    check = 0
+    ranged = 0
+    field = 0
+    choose = 0
+    button = 0
+    grid = 0
+    drawing = 0
+    controls = 0
+    gadgets = _no_texts[]
+    raw = _no_texts[]
+    last = closes[at]
+    j = at
+    while j lte last
+        t = tags[j]
+        j = j + 1
+        if t eq '' or starts[t, '/'] or t eq '!'
+            continue
+        h = heads[j - 1]
+        ty = lower[_attr[h, 'type']]
+        named = _attr[h, 'class']
+        cls = ' `named` '
+        if t eq 'input'
+            controls = controls + 1
+            if ty eq 'date'
+                date = date + 1
+            if ty eq 'time'
+                time_ = time_ + 1
+            if ty eq 'number'
+                number = number + 1
+            if ty eq 'checkbox'
+                check = check + 1
+            if ty eq 'range'
+                ranged = ranged + 1
+            if ty ne 'checkbox' and ty ne 'range' and ty ne 'hidden' and ty ne 'radio'
+                field = field + 1
+        if t eq 'textarea'
+            controls = controls + 1
+            field = field + 1
+        if ' contenteditable="' in h
+            field = field + 1
+        if t eq 'select'
+            controls = controls + 1
+            choose = choose + 1
+        w = _attr[h, 'data-crow-widget']
+        if w ne ''
+            controls = controls + 1
+            field = field + 1
+            grid = grid + 1
+            drawing = drawing + 1
+            if not (w in gadgets)
+                gadgets = push[gadgets, w]
+        if t eq 'canvas'
+            controls = controls + 1
+            field = field + 1
+            grid = grid + 1
+            drawing = drawing + 1
+        if t eq 'button' or t eq 'summary'
+            controls = controls + 1
+            button = button + 1
+        if t eq 'a' and (_attr[h, 'href'] ne '' or ' button ' in cls)
+            controls = controls + 1
+            button = button + 1
+        role = _attr[h, 'role']
+        if role eq 'button'
+            button = button + 1
+        if role eq 'grid' or t eq 'table'
+            grid = grid + 1
+        if t eq 'svg'
+            drawing = drawing + 1
+        if t eq 'iframe' or t eq 'video' or t eq 'audio' or t eq 'canvas'
+            raw = push[raw, t]
+        else if (t eq 'input' or t eq 'textarea' or t eq 'select') and not _in_control[tags, heads, ups, j - 1, t]
+            raw = push[raw, t]
+    words = _words_in[tags, heads, texts, closes, at]
+    --- (the words of a label it stands in)
+    u = ups[at]
+    while u gte 0
+        if tags[u] eq 'label'
+            words = concat[words, _words_in[tags, heads, texts, closes, u]]
+            u = -1
+        else
+            u = ups[u]
+    return Facts[date, time_, number, check, ranged, field, choose, button, grid, drawing, controls, words, gadgets, raw]
+
+--- the words of a text, as the checks compare them: its letters and
+--- digits in lower case
+fn tokens[words]
+    flat = sub[lower[_unescaped[words]], '[^0-9a-z]+', ' ']
+    out = for w in split[flat, ' ']
+        if w ne ''
+            w
+    return out
+
+fn _count_in[need, have]
+    hits = for w in need
+        if w in have
+            1
+    return len[hits]
+
+fn _all_in[need, have]
+    return _count_in[need, have] eq len[need]
+
+--- whether the markup is the control the type names (text, stat and list
+--- are not asked)
+fn _kind_ok[f, want]
+    if want eq 'datepicker'
+        return f.date gt 0
+    if want eq 'timepicker'
+        return f.time gt 0
+    if want eq 'number'
+        return f.number gt 0 or f.field gt 0
+    if want eq 'checkbox'
+        return f.check gt 0
+    if want eq 'slider'
+        return f.range gt 0
+    if want eq 'select'
+        return f.choose gt 0
+    if want eq 'textfield'
+        return f.field gt 0
+    if want eq 'button'
+        return f.button gt 0
+    if want eq 'table'
+        return f.grid gt 0
+    if want eq 'chart'
+        return f.chart gt 0
+    return true
+
+--- what the markup holds, said
+fn _found[f, tag]
+    parts = _no_texts[]
+    if f.date gt 0
+        parts = push[parts, 'date']
+    if f.time gt 0
+        parts = push[parts, 'time']
+    if f.number gt 0
+        parts = push[parts, 'number']
+    if f.check gt 0
+        parts = push[parts, 'check']
+    if f.range gt 0
+        parts = push[parts, 'range']
+    if f.choose gt 0
+        parts = push[parts, 'select']
+    if f.field gt 0
+        parts = push[parts, 'field']
+    if f.button gt 0
+        parts = push[parts, 'button']
+    if f.grid gt 0
+        parts = push[parts, 'table']
+    if f.chart gt 0
+        parts = push[parts, 'chart']
+    if len[parts] eq 0
+        return 'a <`tag`> with none of the controls'
+    return join[parts, ', ']
+
+--- why a widget is not drawn in a headset ('' where it is): its module
+--- names a drawn form the headset has, in `widgets`/<name>.drawn.json
+fn _undrawn[widgets, name]
+    path = '`widgets`/`name`.drawn.json'
+    t = read[path]
+    if not t.ok
+        return 'its module names no drawn form (no `path`): the headset draws a box'
+    j = json[t]
+    if not j.ok
+        return '`path` is no JSON'
+    d = j['draws']
+    if not d.ok
+        return '`path` names nothing it draws'
+    w = '`d`'
+    if w eq 'kite.charts' or w eq 'lory.table' or w eq 'lory.text'
+        return ''
+    return '`path` draws it as `w`, a form the headset does not have'
+
+--- the first place of each id in the page
+fn _places[ids]
+    at = map[]
+    i = 0
+    while i lt len[ids]
+        x = ids[i]
+        if x ne '' and not (x in at)
+            at = set[at, x, i]
+        i = i + 1
+    return at
+
+--- the id of the nearest tag around `k` that is a group's card
+fn _group_around[ids, ups, gids, k]
+    u = ups[k]
+    while u gte 0
+        if ids[u] in gids
+            return ids[u]
+        u = ups[u]
+    return ''
+
+--- the elements a state shows: the page's own, and a tab's when one is named
+fn _listed_in[page, tab]
+    out = for e in page.elements
+        if e.tab eq '' or (tab ne '' and e.tab eq tab)
+            e
+    return out
+
+--- the first word of most of the design's ids, and its dash (`sim-`)
+fn _prefix[known]
+    firsts = for x in known
+        split[x, '-'][0]
+    best = ''
+    most = 0
+    i = 0
+    while i lt len[firsts]
+        h = firsts[i]
+        i = i + 1
+        same = for y in firsts
+            if y eq h
+                1
+        if len[same] gt most
+            best = h
+            most = len[same]
+    if best eq ''
+        return ''
+    return '`best`-'
+
+fn _known[page]
+    known = _no_texts[]
+    for e in page.elements
+        known = push[known, e.id]
+    for g in page.groups
+        known = push[known, g.id]
+    for t in page.tabs
+        known = push[known, t.id]
+    return known
+
+--- `faults_of[page, html, surface, tab]`: where the page's HTML is not its
+--- design (a Page, as `read_page` reads it) on a display ('web', 'mobile',
+--- 'vr', 'ar'), in a state: `tab` '' for the page's own elements, or a
+--- tab's id for its elements too. Plain sentences, none where the page is
+--- its design. `widgets` is the folder of the app's widgets, where their
+--- drawn forms are named (from where the test runs).
+fn faults_of[page, html, surface, tab, widgets = 'widgets']
+    found = _no_texts[]
+    if not (surface in surfaces[])
+        return ['`surface` is no display: web, mobile, vr or ar']
+    d = parsed[html]
+    tags = d.tags
+    heads = d.heads
+    texts = d.texts
+    closes = d.closes
+    ups = d.ups
+    ids = d.ids
+    at = _places[ids]
+    gids = _no_texts[]
+    for g in page.groups
+        gids = push[gids, g.id]
+    glabels = map[]
+    for g in page.groups
+        glabels = set[glabels, g.id, g.label]
+    headset = surface eq 'vr' or surface eq 'ar'
+    listed = _listed_in[page, tab]
+    before_id = ''
+    before_at = -1
+    i = 0
+    while i lt len[listed]
+        e = listed[i]
+        i = i + 1
+        on = surface in e.on
+        shown = e.id in at
+        if not on
+            if shown
+                sides = join[e.on, ', ']
+                found = push[found, '`surface`: `e.id` (surfaces) is in the page, which the design leaves off `surface` (on: `sides`)']
+            continue
+        if not shown
+            continue
+        k = at[e.id]
+        f = _facts[tags, heads, texts, closes, ups, k]
+        said = join[f.words, ' ']
+        have = tokens[said]
+        want = e.type
+        if not _kind_ok[f, want]
+            empty = (want eq 'table' or want eq 'chart') and f.controls eq 0 and len[have] lte 20
+            if not empty
+                what = _found[f, tags[k]]
+                found = push[found, '`surface`: `e.id` (kind): the design says `want`; here it is `what`']
+        ingroup = _group_around[ids, ups, gids, k]
+        need = tokens[e.label]
+        glabel = ''
+        if e.group in glabels
+            glabel = glabels[e.group]
+        headed = e.group ne '' and ingroup eq e.group and _all_in[need, tokens[glabel]]
+        enough = max[1, floor[float[len[need]] * 0.6 + 0.999]]
+        if e.caption and len[need] gt 0 and not headed and _count_in[need, have] lt enough
+            reads = trim[slice[trim[sub[_unescaped[said], '\\s+', ' ']], 0, 70]]
+            found = push[found, '`surface`: `e.id` (label): the design labels it “`e.label`”; here it reads “`reads`”']
+        if e.group ne '' and e.place eq '' and ingroup ne e.group
+            where_ = ingroup
+            if where_ eq ''
+                where_ = 'no group'
+            found = push[found, '`surface`: `e.id` (group): the design puts it in `e.group` (“`glabel`”); here it is in `where_`']
+        if e.place eq '' and not e.free
+            if before_at gte 0 and k lt before_at
+                found = push[found, '`surface`: `e.id` (order): it comes before `before_id`; the design lists it after']
+            else
+                before_id = e.id
+                before_at = k
+        if headset
+            for r in f.raw
+                found = push[found, '`surface`: `e.id` (drawn): it holds a raw <`r`>, which the headset draws as a placeholder']
+            for w in f.widgets
+                why = _undrawn[widgets, w]
+                if why ne ''
+                    found = push[found, '`surface`: `e.id` (drawn): its widget `w` is not drawn in the headset: `why`']
+    --- (the groups' cards)
+    for g in page.groups
+        mine = for e in listed
+            if e.group eq g.id and surface in e.on and e.place eq '' and e.id in at
+                1
+        gwords = tokens[g.label]
+        if len[mine] gt 0 and not (g.id in at)
+            n = len[mine]
+            found = push[found, '`surface`: `g.id` (group): the group “`g.label`” has no card of its id, though `n` of its elements are shown']
+        else if g.id in at and len[gwords] gt 0
+            c = at[g.id]
+            card = _words_in[tags, heads, texts, closes, c]
+            if not _all_in[gwords, tokens[join[card, ' ']]]
+                found = push[found, '`surface`: `g.id` (label): the group is headed “`g.label`” in the design; its card does not say so']
+    --- (the ids the design does not have)
+    known = _known[page]
+    head = _prefix[known]
+    seen = _no_texts[]
+    for x in ids
+        if head ne '' and starts[x, head] and not (x in known) and not (x in seen)
+            seen = push[seen, x]
+    for x in seen
+        base = sub[x, '-[0-9]+$', '']
+        if not (base in known)
+            found = push[found, '`surface`: `x` (surfaces) is in the page, and not in the design']
+    return found
+
+--- `faults[spec_path, html, surface, tab]`: `faults_of` the design in the
+--- YAML file at `spec_path` (a design that cannot be read is one fault)
+fn faults[spec_path, html, surface, tab, widgets = 'widgets']
+    s = read[spec_path]
+    if not s.ok
+        return ['the design `spec_path` cannot be read: `s.reason`']
+    return faults_of[read_page[s], html, surface, tab, widgets]
+
+--- `missing_of[page, html, surface, tab]`: the ids of the elements the
+--- design puts on the display, in that state, that the page does not show
+fn missing_of[page, html, surface, tab]
+    at = _places[parsed[html].ids]
+    out = for e in _listed_in[page, tab]
+        if surface in e.on and not (e.id in at)
+            e.id
+    return out
+
+--- `missing[spec_path, html, surface, tab]`: `missing_of` the design in
+--- the YAML file at `spec_path`
+fn missing[spec_path, html, surface, tab]
+    s = read[spec_path]
+    if not s.ok
+        return [spec_path]
+    return missing_of[read_page[s], html, surface, tab]
+
+
+--- ---- tests ----
+
+--- a page's design shaped as spec/pages/*.yaml are: groups, an element
+--- off the desk, a chart's own map, a tab with its own elements
+fn _demo_spec[]
+    return join[[
+        '# a comment',
+        'page:',
+        '  id: demo',
+        '  groups:',
+        '    - id: demo-form',
+        '      label: Form',
+        '    - id: demo-list',
+        '      label: Results',
+        '  elements:',
+        '    - id: demo-date',
+        '      type: datepicker',
+        '      label: Trade date',
+        '      group: demo-form',
+        '      required: true',
+        '    - id: demo-go',
+        '      type: button',
+        '      label: "Run it"   # quoted',
+        '      group: demo-form',
+        '      primary: true',
+        '    - id: demo-chart',
+        '      type: chart',
+        '      label: Daily chart',
+        '      group: demo-list',
+        '      chart:',
+        '        sample: gp-daily',
+        '        lines: [vwap, lr20]',
+        '        label: not the element\'s',
+        '    - id: demo-out',
+        '      type: button',
+        '      label: Stand out',
+        '      group: demo-list',
+        '      on: [vr, ar]',
+        '',
+        '    - id: demo-rows',
+        '      type: table',
+        '      label: Results',
+        '      group: demo-list',
+        '  tabs:',
+        '    - id: demo-more',
+        '      label: More',
+        '      elements:',
+        '        - id: demo-note',
+        '          type: text',
+        '          label: A note here',
+        '          group: demo-list',
+        '          on:',
+        '            - web',
+        '            - vr'], '\n']
+
+--- the page as its design draws it
+fn _demo_html[]
+    return join[[
+        '<div class="stack main"><h2 class="pagetitle">Demo</h2>',
+        '<div class="stack card" id="demo-form"><h3>Form</h3>',
+        '<div class="ctl" id="demo-date"><div class="crow-field"><label>Trade date</label><input aria-label="Trade date" data-crow-input="__field:day" type="date" value=""></div></div>',
+        '<button data-crow-click="go" id="demo-go">Run it</button>',
+        '</div>',
+        '<div class="stack card" id="demo-list"><h3>Results</h3>',
+        '<div class="chartbox" id="demo-chart" title="Daily chart"><div class="crow-widget" data-crow-props="{}" data-crow-widget="editor"></div></div>',
+        '<div id="demo-rows"><table><thead><tr><th>sym</th></tr></thead><tbody><tr><td>AAA &amp; co</td></tr></tbody></table></div>',
+        '</div></div>'], '']
+
+test the_reader_reads_a_pages_design[]
+    p = read_page[_demo_spec[]]
+    p.id eq 'demo'
+    len[p.groups] eq 2
+    p.groups[1].id eq 'demo-list'
+    p.groups[1].label eq 'Results'
+    len[p.elements] eq 6
+    p.elements[0].id eq 'demo-date'
+    p.elements[0].type eq 'datepicker'
+    p.elements[0].label eq 'Trade date'
+    p.elements[0].group eq 'demo-form'
+    p.elements[0].on eq ['web', 'mobile', 'vr', 'ar']
+    p.elements[0].tab eq ''
+    --- (a quoted word with its comment after it; a chart's own map read past)
+    p.elements[1].label eq 'Run it'
+    p.elements[2].label eq 'Daily chart'
+    p.elements[2].type eq 'chart'
+    p.elements[3].on eq ['vr', 'ar']
+    p.elements[4].id eq 'demo-rows'
+    --- (a tab's elements carry the tab's id, and a list written as items)
+    len[p.tabs] eq 1
+    p.tabs[0].id eq 'demo-more'
+    p.tabs[0].label eq 'More'
+    p.tabs[0].on eq ['web', 'mobile', 'vr', 'ar']
+    p.elements[5].id eq 'demo-note'
+    p.elements[5].tab eq 'demo-more'
+    p.elements[5].on eq ['web', 'vr']
+
+--- the Experiments page's design, as Myna keeps it: tabs, each with its
+--- elements (read from where Myna's tests run)
+test the_reader_reads_a_real_design_with_tabs[]
+    p = page_of['spec/pages/experiments.yaml']
+    assert[p.ok, p.reason]
+    p.id eq 'experiments'
+    len[p.groups] gt 0
+    len[p.tabs] gt 0
+    tabbed = for e in p.elements
+        if e.tab eq p.tabs[0].id
+            e
+    len[tabbed] gt 0
+    untyped = for e in p.elements
+        if e.id eq '' or e.type eq ''
+            e
+    len[untyped] eq 0
+
+test the_html_is_read_as_its_tags[]
+    d = parsed['<div id="a"><p>x &amp; y</p><input type="text"><br/><span id="b">z</span></div><p>after</p>']
+    d.tags eq ['div', 'p', '/p', 'input', 'br', 'span', '/span', '/div', 'p', '/p']
+    d.closes[0] eq 7
+    d.closes[1] eq 2
+    d.closes[3] eq 3
+    d.ups[5] eq 0
+    d.ids[5] eq 'b'
+    d.ups[8] eq -1
+    tokens['Min $Vol/min (K) &amp; RSI &gt; 70'] eq ['min', 'vol', 'min', 'k', 'rsi', '70']
+
+test a_page_that_is_its_design_has_no_faults[]
+    p = read_page[_demo_spec[]]
+    h = _demo_html[]
+    len[faults_of[p, h, 'web', '']] eq 0
+    len[faults_of[p, h, 'mobile', '']] eq 0
+    --- (myna's editor widget names lory.text: drawn in the headset)
+    vr = faults_of[p, h, 'vr', '']
+    assert[len[vr] eq 0, join[vr, ' | ']]
+    len[faults_of[p, h, 'ar', '']] eq 0
+    missing_of[p, h, 'web', ''] eq []
+    --- (the headset's own Stand out is not asked for on the desk, nor in
+    --- the headset; the tab's note only in its tab)
+    missing_of[p, h, 'vr', ''] eq ['demo-out']
+    missing_of[p, h, 'mobile', 'demo-more'] eq []
+    missing_of[p, h, 'web', 'demo-more'] eq ['demo-note']
+
+test a_wrong_kind_is_a_fault[]
+    p = read_page[_demo_spec[]]
+    h = replace[_demo_html[], 'type="date"', 'type="text"']
+    found = faults_of[p, h, 'web', '']
+    len[found] eq 1
+    'demo-date (kind): the design says datepicker' in found[0]
+    --- (a table drawn as its empty state passes; one with a control in it
+    --- and no table does not)
+    empty = replace[_demo_html[], '<table><thead><tr><th>sym</th></tr></thead><tbody><tr><td>AAA &amp; co</td></tr></tbody></table>', '<p>No results yet</p>']
+    len[faults_of[p, empty, 'web', '']] eq 0
+    pressed = replace[_demo_html[], '<table><thead><tr><th>sym</th></tr></thead><tbody><tr><td>AAA &amp; co</td></tr></tbody></table>', '<button>More results</button>']
+    'demo-rows (kind)' in join[faults_of[p, pressed, 'web', ''], ' | ']
+
+test a_wrong_group_and_a_wrong_order_are_faults[]
+    p = read_page[_demo_spec[]]
+    go = '<button data-crow-click="go" id="demo-go">Run it</button>'
+    moved = replace[replace[_demo_html[], go, ''], '<h3>Results</h3>', '<h3>Results</h3>`go`']
+    found = faults_of[p, moved, 'web', '']
+    said = join[found, ' | ']
+    'demo-go (group): the design puts it in demo-form' in said
+    'here it is in demo-list' in said
+    date = '<div class="ctl" id="demo-date"><div class="crow-field"><label>Trade date</label><input aria-label="Trade date" data-crow-input="__field:day" type="date" value=""></div></div>'
+    swapped = replace[replace[_demo_html[], date, ''], go, '`go` `date`']
+    order = faults_of[p, swapped, 'web', '']
+    len[order] eq 1
+    'demo-go (order): it comes before demo-date' in order[0]
+
+test a_missing_label_is_a_fault[]
+    p = read_page[_demo_spec[]]
+    h = replace[_demo_html[], '>Run it<', '>Go<']
+    found = faults_of[p, h, 'web', '']
+    len[found] eq 1
+    'demo-go (label): the design labels it “Run it”; here it reads “Go”' in found[0]
+    --- (60% of its words are enough; a label that is its group's is the
+    --- card's heading)
+    len[faults_of[p, replace[_demo_html[], '>Run it<', '>Run<'], 'web', '']] eq 1
+    len[faults_of[p, replace[_demo_html[], '>Run it<', '>Run it now<'], 'web', '']] eq 0
+    len[faults_of[p, replace[_demo_html[], 'AAA &amp; co', 'x'], 'web', '']] eq 0
+    --- (a card that does not say its group's heading)
+    headless = faults_of[p, replace[_demo_html[], '<h3>Form</h3>', ''], 'web', '']
+    'demo-form (label): the group is headed “Form”' in join[headless, ' | ']
+
+test an_id_not_in_the_design_is_a_fault[]
+    p = read_page[_demo_spec[]]
+    h = replace[_demo_html[], '</table></div>', '</table></div><p id="demo-extra">x</p><p id="demo-go-2">again</p><p id="other">mine</p>']
+    found = faults_of[p, h, 'web', '']
+    found eq ['web: demo-extra (surfaces) is in the page, and not in the design']
+
+test an_element_off_the_display_is_a_fault_where_it_is_drawn[]
+    p = read_page[_demo_spec[]]
+    h = replace[_demo_html[], '<div id="demo-rows">', '<button id="demo-out">Stand out</button><div id="demo-rows">']
+    web = faults_of[p, h, 'web', '']
+    len[web] eq 1
+    'web: demo-out (surfaces) is in the page, which the design leaves off web (on: vr, ar)' eq web[0]
+    len[faults_of[p, h, 'mobile', '']] eq 1
+    len[faults_of[p, h, 'vr', '']] eq 0
+    len[faults_of[p, h, 'ar', '']] eq 0
+    --- (a group with its elements shown and no card of its id)
+    cardless = replace[_demo_html[], 'id="demo-form"', 'id="demo-form-x"']
+    'demo-form (group): the group “Form” has no card of its id, though 2 of its elements are shown' in join[faults_of[p, cardless, 'web', ''], ' | ']
+
+test a_tabs_elements_are_held_in_their_tab[]
+    p = read_page[_demo_spec[]]
+    h = replace[_demo_html[], '</table></div>', '</table></div><p id="demo-note">Something else</p>']
+    len[faults_of[p, h, 'web', '']] eq 0
+    inside = faults_of[p, h, 'web', 'demo-more']
+    assert[len[inside] eq 1, join[inside, ' | ']]
+    'demo-note (label)' in inside[0]
+    --- (the note is off the phone: a fault there in its tab)
+    'demo-note (surfaces)' in join[faults_of[p, h, 'mobile', 'demo-more'], ' | ']
+
+test raw_html_and_an_undrawn_widget_are_faults_in_the_headset[]
+    p = read_page[_demo_spec[]]
+    h = replace[_demo_html[], '<td>AAA &amp; co</td>', '<td><input type="text" value="raw"><canvas></canvas></td>']
+    len[faults_of[p, h, 'web', '']] eq 0
+    vr = faults_of[p, h, 'vr', '']
+    len[vr] eq 2
+    'vr: demo-rows (drawn): it holds a raw <input>, which the headset draws as a placeholder' eq vr[0]
+    'raw <canvas>' in vr[1]
+    len[faults_of[p, h, 'ar', '']] eq 2
+    --- (Crow's own controls are drawn: a select in its wrapper, a check)
+    ok = replace[_demo_html[], '<td>AAA &amp; co</td>', '<td><div class="crow-select"><select><option>a</option></select></div><label class="crow-check"><input type="checkbox">on</label></td>']
+    len[faults_of[p, ok, 'vr', '']] eq 0
+    bare = replace[_demo_html[], '<td>AAA &amp; co</td>', '<td><select><option>a</option></select></td>']
+    'raw <select>' in join[faults_of[p, bare, 'vr', ''], ' | ']
+    --- (a widget whose module names no drawn form)
+    w = replace[_demo_html[], 'data-crow-widget="editor"', 'data-crow-widget="nosuch"']
+    len[faults_of[p, w, 'web', '']] eq 0
+    said = join[faults_of[p, w, 'vr', ''], ' | ']
+    'demo-chart (drawn): its widget nosuch is not drawn in the headset' in said
+    --- (and an unknown display is said)
+    faults_of[p, _demo_html[], 'tv', ''] eq ['tv is no display: web, mobile, vr or ar']

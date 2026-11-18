@@ -1,0 +1,23 @@
+# Drafted from the current page (myna/soon.co, 2026-11-18); not yet reviewed.
+page:
+  id: ask
+  groups:
+    - id: ask-ask
+      label: Ask
+  elements:
+    - id: ask-not-built
+      type: text
+      label: Not built yet
+      group: ask-ask
+    - id: ask-what
+      type: text
+      label: Questions about the open project answered by a model that reads its tables and runs its notebooks as tools.
+      group: ask-ask
+    - id: ask-meanwhile
+      type: text
+      label: Meanwhile a notebook cell can call a model through Crow's llm module.
+      group: ask-ask
+    - id: ask-open-notebooks
+      type: button
+      label: Open the notebooks
+      group: ask-ask

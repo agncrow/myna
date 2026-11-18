@@ -29,7 +29,9 @@ application:
       route: /experiments
     - id: runs
       label: Runs
-      route: /runs
+      route: /runs/:run
+      nav: false
+      from: exp-runs
     - id: models
       label: Models
       route: /models

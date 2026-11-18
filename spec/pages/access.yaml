@@ -1,0 +1,104 @@
+# Drafted from the current page (myna/grants.co, 2026-11-18); not yet reviewed.
+page:
+  id: access
+  groups:
+    - id: acc-access
+      label: Access
+    - id: acc-project-group
+      label: Project
+    - id: acc-people
+      label: People
+    - id: acc-shared-tables
+      label: Shared tables
+  elements:
+    - id: acc-about
+      type: text
+      label: who may read, write and grant in each project of the workspace, and the tables each shares
+      group: acc-access
+    - id: acc-no-project
+      type: text
+      label: The workspace holds no project yet
+      group: acc-project-group
+    - id: acc-project
+      type: select
+      label: Project
+      group: acc-project-group
+    - id: acc-project-name
+      type: text
+      label: Project name
+      group: acc-project-group
+    - id: acc-project-folder
+      type: text
+      label: Folder
+      group: acc-project-group
+    - id: acc-grants-empty
+      type: text
+      label: Nobody has a grant on this project
+      group: acc-people
+    - id: acc-grants
+      type: list
+      label: People
+      group: acc-people
+    - id: acc-grant-remove
+      type: button
+      label: Remove
+      group: acc-people
+    - id: acc-may-not-grant
+      type: text
+      label: An admin, or the project's owner, grants on it
+      group: acc-people
+    - id: acc-add-users-first
+      type: text
+      label: Add users first (Users)
+      group: acc-people
+    - id: acc-grant-user
+      type: select
+      label: User
+      group: acc-people
+    - id: acc-grant-role
+      type: select
+      label: Role
+      group: acc-people
+    - id: acc-grant
+      type: button
+      label: Grant
+      group: acc-people
+      primary: true
+
+    - id: acc-shared-about
+      type: text
+      label: A table shared is read by the other project's readers under project:table
+      group: acc-shared-tables
+    - id: acc-shares-empty
+      type: text
+      label: This project shares no table
+      group: acc-shared-tables
+    - id: acc-shares
+      type: list
+      label: Shared tables
+      group: acc-shared-tables
+    - id: acc-share-remove
+      type: button
+      label: Remove
+      group: acc-shared-tables
+    - id: acc-no-table
+      type: text
+      label: This project holds no table to share yet
+      group: acc-shared-tables
+    - id: acc-share-table
+      type: select
+      label: Table
+      group: acc-shared-tables
+    - id: acc-share-with
+      type: select
+      label: with
+      group: acc-shared-tables
+    - id: acc-share
+      type: button
+      label: Share
+      group: acc-shared-tables
+      primary: true
+    - id: acc-shared-in
+      type: list
+      label: Shared with this project
+      group: acc-shared-tables

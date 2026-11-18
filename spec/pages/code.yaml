@@ -1,0 +1,347 @@
+# Drafted from the current page (myna/code.co, 2026-11-18); not yet reviewed.
+page:
+  id: code
+  groups:
+    - id: code-files
+      label: Files
+    - id: code-no-files-yet
+      label: No files yet
+    - id: code-no-file-is-open
+      label: No file is open
+    - id: code-open-files
+      label: Open files
+    - id: code-file-group
+      label: File
+    - id: code-cells-group
+      label: Cells
+    - id: code-text-group
+      label: Text
+    - id: code-console-group
+      label: Console
+    - id: code-this-file
+      label: This file
+    - id: code-history-group
+      label: History
+    - id: code-git-group
+      label: Git
+    - id: code-run
+      label: Run
+    - id: code-new-notebook-group
+      label: New notebook
+    - id: code-new-file-group
+      label: New file
+  elements:
+    - id: code-new-notebook
+      type: button
+      label: New notebook
+      place: top
+    - id: code-new-file
+      type: button
+      label: New file
+      place: top
+
+    - id: code-tree
+      type: list
+      label: Files
+      group: code-files
+    - id: code-first-page
+      type: text
+      label: No files yet
+      group: code-no-files-yet
+    - id: code-first-new-notebook
+      type: button
+      label: New notebook
+      group: code-no-files-yet
+    - id: code-first-new-file
+      type: button
+      label: New file
+      group: code-no-files-yet
+    - id: code-nothing-open
+      type: text
+      label: No file is open
+      group: code-no-file-is-open
+    - id: code-none-new-notebook
+      type: button
+      label: New notebook
+      group: code-no-file-is-open
+    - id: code-none-new-file
+      type: button
+      label: New file
+      group: code-no-file-is-open
+    - id: code-tabs
+      type: list
+      label: Open files
+      group: code-open-files
+    - id: code-tab-close
+      type: button
+      label: ✕
+      group: code-open-files
+    - id: code-file
+      type: text
+      label: File name · kind
+      caption: false
+      group: code-file-group
+    - id: code-view-switch
+      type: button
+      label: As text / As cells
+      group: code-file-group
+    - id: code-run-all
+      type: button
+      label: Run all
+      group: code-file-group
+    - id: code-more
+      type: button
+      label: More
+      group: code-file-group
+    - id: code-run-file
+      type: button
+      label: Run the file
+      group: code-file-group
+    - id: code-test-file
+      type: button
+      label: Test the file
+      group: code-file-group
+    - id: code-check-file
+      type: button
+      label: Check the file
+      group: code-file-group
+    - id: code-schedule
+      type: list
+      label: Schedule
+      group: code-file-group
+    - id: code-history
+      type: button
+      label: History
+      group: code-file-group
+    - id: code-git
+      type: button
+      label: Git
+      group: code-file-group
+    - id: code-delete-file
+      type: button
+      label: Delete
+      group: code-file-group
+    - id: code-run-note
+      type: text
+      label: Last run of the cells
+      group: code-file-group
+    - id: code-cells
+      type: list
+      label: Cells
+      group: code-cells-group
+    - id: code-cell-status
+      type: text
+      label: Cell number · how it ended · time
+      caption: false
+      group: code-cells-group
+    - id: code-cell-editing
+      type: text
+      label: editing
+      group: code-cells-group
+    - id: code-cell-run
+      type: button
+      label: Run
+      group: code-cells-group
+    - id: code-cell-edit
+      type: button
+      label: Edit
+      group: code-cells-group
+    - id: code-cell-up
+      type: button
+      label: ↑
+      group: code-cells-group
+    - id: code-cell-down
+      type: button
+      label: ↓
+      group: code-cells-group
+    - id: code-cell-save
+      type: button
+      label: Save
+      group: code-cells-group
+    - id: code-cell-cancel
+      type: button
+      label: Cancel
+      group: code-cells-group
+    - id: code-cell-delete
+      type: button
+      label: Delete
+      group: code-cells-group
+    - id: code-cell-source
+      type: text
+      label: Source
+      group: code-cells-group
+    - id: code-cell-editor
+      type: textfield
+      label: Cell editor
+      group: code-cells-group
+    - id: code-cell-output
+      type: text
+      label: Output
+      group: code-cells-group
+    - id: code-add-cell
+      type: button
+      label: + cell
+      group: code-cells-group
+    - id: code-text-label
+      type: text
+      label: text / editing
+      caption: false
+      group: code-text-group
+    - id: code-text-edit
+      type: button
+      label: Edit
+      group: code-text-group
+    - id: code-text-save
+      type: button
+      label: Save
+      group: code-text-group
+    - id: code-text-cancel
+      type: button
+      label: Cancel
+      group: code-text-group
+    - id: code-text
+      type: text
+      label: File text
+      group: code-text-group
+    - id: code-text-editor
+      type: textfield
+      label: File editor
+      group: code-text-group
+    - id: code-console-for
+      type: text
+      label: What was run
+      caption: false
+      group: code-console-group
+    - id: code-console-clear
+      type: button
+      label: Clear
+      group: code-console-group
+    - id: code-console
+      type: text
+      label: Console output
+      group: code-console-group
+    - id: code-about-path
+      type: text
+      label: Path
+      group: code-this-file
+    - id: code-about-cells
+      type: text
+      label: Cells
+      group: code-this-file
+    - id: code-about-versions
+      type: text
+      label: Versions
+      group: code-this-file
+    - id: code-about-reads
+      type: text
+      label: Reads
+      group: code-this-file
+    - id: code-about-writes
+      type: text
+      label: Writes
+      group: code-this-file
+    - id: code-about-schedule
+      type: text
+      label: Schedule
+      group: code-this-file
+    - id: code-about-last-run
+      type: text
+      label: Last run
+      group: code-this-file
+    - id: code-variables
+      type: list
+      label: Variables
+      group: code-this-file
+    - id: code-history-close
+      type: button
+      label: Close
+      group: code-history-group
+    - id: code-runs
+      type: table
+      label: Runs
+      group: code-history-group
+    - id: code-versions
+      type: table
+      label: "Versions: the file's commits"
+      group: code-history-group
+    - id: code-git-close
+      type: button
+      label: Close
+      group: code-git-group
+    - id: code-git-none
+      type: text
+      label: The code is not a git repository
+      group: code-git-group
+    - id: code-git-init
+      type: button
+      label: Init
+      group: code-git-group
+    - id: code-git-branch
+      type: text
+      label: Branch
+      group: code-git-group
+    - id: code-git-changes
+      type: text
+      label: Changes
+      group: code-git-group
+    - id: code-git-message
+      type: textfield
+      label: Message
+      group: code-git-group
+    - id: code-git-commit
+      type: button
+      label: Commit
+      group: code-git-group
+      primary: true
+    - id: code-git-pull
+      type: button
+      label: Pull
+      group: code-git-group
+    - id: code-git-push
+      type: button
+      label: Push
+      group: code-git-group
+    - id: code-git-refresh
+      type: button
+      label: Refresh
+      group: code-git-group
+    - id: code-run-title
+      type: text
+      label: Run
+      group: code-run
+    - id: code-run-close
+      type: button
+      label: Close
+      group: code-run
+    - id: code-run-output
+      type: text
+      label: Run output
+      group: code-run
+    - id: code-notebook-name
+      type: textfield
+      label: Name
+      group: code-new-notebook-group
+      required: true
+    - id: code-notebook-create
+      type: button
+      label: Create
+      group: code-new-notebook-group
+      primary: true
+    - id: code-notebook-cancel
+      type: button
+      label: Cancel
+      group: code-new-notebook-group
+    - id: code-file-path
+      type: textfield
+      label: Path
+      group: code-new-file-group
+      required: true
+    - id: code-file-create
+      type: button
+      label: Create
+      group: code-new-file-group
+      primary: true
+    - id: code-file-cancel
+      type: button
+      label: Cancel
+      group: code-new-file-group

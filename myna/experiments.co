@@ -13,6 +13,7 @@ use myna.tracking
 use myna.search
 use myna.traces
 use myna.charts
+use myna.design
 
 current = ''
 --- the tab shown, by its name as the tabs show it (`Runs`; an address's
@@ -407,24 +408,8 @@ fn axis_to[name]
     x_axis = name
 
 --- ------------------------------------------------------------ drawing
-
---- (the vocabulary's tabs: the one shown is the tree's, so a headset's
---- drawn page shows it chosen as the HTML page does)
-view _tabs[]
-    return tabs[['Runs', 'Models', 'Traces', 'Charts'], tab]
-
-view _experiment_link[e]
-    if e.id eq shown
-        return button[e.name, click = pick_experiment[e.id], class = 'explink on']
-    return button[e.name, click = pick_experiment[e.id], class = 'explink']
-
-view _experiment_list[]
-    links = for e in experiments
-        _experiment_link[e]
-    return stack[
-        row[p['Experiments', weight = 'bold', size = 's'], button['New', click = ask_name], justify = 'between', align = 'center'],
-        links,
-        gap = 'xs', pad = 's', width = '220px', surface = 'card', border = true, class = 'explist']
+--- (drawn from spec/pages/experiments.yaml: one card per group, in the
+--- spec's order, each element carrying its id)
 
 fn _arrow[key, by, desc]
     if by ne key
@@ -433,195 +418,30 @@ fn _arrow[key, by, desc]
         return ' ↓'
     return ' ↑'
 
-view _head_cell[label, key]
-    return th[button['`label``_arrow[key, order_key, order_desc]`', click = sort_by[key], class = 'sorthead']]
-
 fn _value_in[pairs, key]
     for p in pairs
         if p.key eq key
             return p.value
     return ''
 
-view _status[status]
-    if status eq 'FINISHED' or status eq 'OK'
-        return p[status, size = 'xs', color = 'up']
-    if status eq 'FAILED' or status eq 'KILLED' or status eq 'ERROR'
-        return p[status, size = 'xs', color = 'down']
-    return p[status, size = 'xs', color = 'muted']
-
 fn _pick_mark[id, chosen]
     if id in chosen
         return '☑'
     return '☐'
 
-view _status_of_run[r]
-    if r.stage eq 'deleted'
-        return row[p['deleted', size = 'xs', color = 'down'], button['Restore', click = restore_run[r.id]], gap = 'xs', align = 'center']
-    return _status[r.status]
-
-view _run_line[r]
-    metric_cells = for k in metric_keys
-        td[p[_value_in[r.metrics, k], font = 'mono', size = 'xs']]
-    param_cells = for k in param_keys
-        td[p[_value_in[r.params, k], font = 'mono', size = 'xs']]
-    indent = ''
-    if r.depth gt 0
-        indent = '↳ '
-    label = r.name
-    if label eq ''
-        label = r.id
-    return tr[
-        td[button[_pick_mark[r.id, picked], click = toggle_pick[r.id], tip = 'Pick to compare', class = 'pick']],
-        td[a['`indent``label`', href = '/runs/`r.id`', class = 'runname']],
-        td[p[r.start, size = 'xs', color = 'muted']],
-        td[p[r.took, size = 'xs']],
-        td[_status_of_run[r]],
-        td[p[r.user, size = 'xs', color = 'muted']],
-        metric_cells,
-        param_cells]
-
-view _picked_bar[]
-    if len[picked] eq 0
-        return p['Pick runs (☐) to compare them or to chart them together', color = 'muted', size = 'xs']
-    joined = join[picked, ',']
-    return row[
-        p['`len[picked]` picked', size = 's', weight = 'bold'],
-        a['Compare', href = '/compare?runs=`joined`', class = 'button primary'],
-        button['Chart them', click = show_tab['charts']],
-        button['Delete', click = delete_picked, confirm = 'Delete the runs picked? They can be restored.'],
-        button['Clear', click = clear_picks],
-        gap = 's', align = 'center', wrap = true]
-
-view _runs_tab[]
-    heads = for k in metric_keys
-        _head_cell[k, 'metrics.`k`']
-    param_heads = for k in param_keys
-        _head_cell[k, 'params.`k`']
-    lines = for r in run_rows
-        _run_line[r]
-    said = p['', size = 'xs']
-    if problem ne ''
-        said = p[problem, color = 'down', size = 's']
-    body = p['No runs yet: a notebook cell logs one with tracking.start_run, or MLflow\'s client with mlflow.start_run().', color = 'muted', size = 's']
-    if len[run_rows] gt 0
-        body = scroll[table[
-            thead[tr[th[''], _head_cell['Run', 'name'], _head_cell['Created', 'start'], th['Duration'], _head_cell['Status', 'status'], th['User'], heads, param_heads]],
-            tbody[lines],
-            class = 'runs']]
-    return stack[
-        form[
-            row[field['Filter', query_text, type = 'text'], button['Search', class = 'primary'], button['Clear', click = clear_search], checkbox['Show deleted', shown_deleted], gap = 's', align = 'end', wrap = true],
-            submit = search_runs],
-        p['MLflow\'s grammar: metrics.rmse < 1 and params.lr = \'0.1\' and tags.team = \'lab\' and attributes.status = \'FINISHED\'', color = 'muted', size = 'xs'],
-        said,
-        _picked_bar[],
-        body,
-        gap = 's']
-
-view _logged_line[m]
-    return tr[
-        td[p[m.name, weight = 'bold', size = 's']],
-        td[p[m.id, font = 'mono', size = 'xs', color = 'muted']],
-        td[a[m.run, href = '/runs/`m.run`']],
-        td[p[m.status, size = 'xs']],
-        td[p[m.model_type, size = 'xs']],
-        td[p[when_ms[m.created], size = 'xs', color = 'muted']]]
-
-view _models_tab[]
-    if len[logged] eq 0
-        return p['No logged models: mlflow.<flavor>.log_model, or tracking.create_logged in a notebook, puts one here.', color = 'muted', size = 's']
-    lines = for m in logged
-        _logged_line[m]
-    return scroll[table[thead[tr[th['Name'], th['Model id'], th['Run'], th['Status'], th['Type'], th['Created']]], tbody[lines], class = 'runs']]
-
-view _trace_line[t]
-    return tr[
-        td[button[t.name, click = open_trace[t.id], class = 'linkish']],
-        td[p[t.id, font = 'mono', size = 'xs', color = 'muted']],
-        td[p[when_ms[t.began], size = 'xs']],
-        td[p[_trace_ms[t.took], size = 'xs']],
-        td[_status[t.state]],
-        td[p[t.request_preview, size = 'xs', font = 'mono']]]
-
-view _traces_tab[]
-    if len[trace_list] eq 0
-        return p['No traces: traces.begin in a notebook, or @mlflow.trace in Python, records one here.', color = 'muted', size = 's']
-    lines = for t in trace_list
-        _trace_line[t]
-    return scroll[table[thead[tr[th['Trace'], th['Id'], th['Started'], th['Took'], th['State'], th['Request']]], tbody[lines], class = 'runs']]
-
-view _axis_button[name, label]
-    if x_axis eq name
-        return button[label, click = axis_to[name], class = 'primary']
-    return button[label, click = axis_to[name]]
-
-view _charts_tab[]
-    if len[chart_keys] eq 0
-        return p['No metrics to chart in the runs shown.', color = 'muted', size = 's']
-    cards = for c in chart_series
-        charts.lines[c.key, c.series, x_axis]
-    return stack[
-        row[p['x axis', size = 's', color = 'muted'], _axis_button['step', 'Step'], _axis_button['time', 'Time (s)'], _axis_button['elapsed', 'Elapsed (s)'], p['`len[charted]` runs', size = 'xs', color = 'muted'], gap = 's', align = 'center', wrap = true],
-        grid[cards, columns = 2, gap = 'm'],
-        gap = 's']
-
-view _tab_body[]
-    shown_tab = lower[tab]
-    if shown_tab eq 'models'
-        return _models_tab[]
-    if shown_tab eq 'traces'
-        return _traces_tab[]
-    if shown_tab eq 'charts'
-        return _charts_tab[]
-    return _runs_tab[]
-
-view _first_page[]
-    return stack[
-        h2['No experiments yet'],
-        p['An experiment holds runs: each run\'s parameters, metrics over steps, tags, datasets and files. A notebook logs them with myna.tracking; MLflow\'s Python client logs them too, with MLFLOW_TRACKING_URI set to this workbench.', color = 'muted'],
-        row[button['New experiment', click = ask_name, class = 'primary'], gap = 's'],
-        gap = 's', pad = 'l', surface = 'card', border = true, max_width = '640px']
-
-view _naming[]
-    return modal[
-        stack[
-            h2['New experiment'],
-            form[field['Name', new_name, type = 'text'], button['Create', class = 'primary'], submit = create_one],
-            button['Cancel', click = close_naming, shortcut = 'escape'],
-            gap = 'm', pad = 'l', class = 'naming'],
-        open = naming]
-
-view _renaming[]
-    return modal[
-        stack[
-            h2['Rename the experiment'],
-            form[field['Name', renamed_to, type = 'text'], button['Rename', class = 'primary'], submit = rename_one],
-            button['Cancel', click = close_renaming, shortcut = 'escape'],
-            gap = 'm', pad = 'l', class = 'naming'],
-        open = renaming]
-
-view _body[]
-    if shown eq ''
-        return stack[row[h1['Experiments'], gap = 's'], _first_page[], gap = 'm']
-    return row[
-        _experiment_list[],
-        stack[
-            row[
-                stack[h1[shown_name], p['experiment `shown`', color = 'muted', size = 'xs'], gap = 'xs'],
-                row[button['Rename', click = ask_rename], button['Delete', click = delete_shown, confirm = 'Delete this experiment? Its runs are kept, and it can be restored.'], gap = 's'],
-                justify = 'between', align = 'center', wrap = true],
-            _tabs[],
-            _tab_body[],
-            gap = 'm', fill = 'true'],
-        gap = 'm', align = 'start', below = 'phone', becomes = 'stack']
+--- the first deleted run of the rows: its Restore carries the spec's id
+fn _first_deleted[rows]
+    for r in rows
+        if r.stage eq 'deleted'
+            return r.id
+    return ''
 
 fn _where[name]
     if name eq ''
         return 'Experiments'
     return 'Experiments / `name`'
 
---- the trace drawer: the span tree, each span a bar placed in the
---- trace's time; the picked span's inputs and outputs; the feedback
+--- the trace drawer's span bars, each placed in the trace's time
 fn _span_bar_style[s, lo, hi]
     width = hi - lo
     if width lte 0
@@ -644,6 +464,79 @@ fn _span_ms[s]
         return ''
     return '`float[round[float[s.ended - s.began] / 100000.0]] / 10.0` ms'
 
+view _status[status]
+    if status eq 'FINISHED' or status eq 'OK'
+        return p[status, size = 'xs', color = 'up']
+    if status eq 'FAILED' or status eq 'KILLED' or status eq 'ERROR'
+        return p[status, size = 'xs', color = 'down']
+    return p[status, size = 'xs', color = 'muted']
+
+--- ---- No experiments yet ----
+
+view _none_card[]
+    return stack[
+        h3['No experiments yet', id = 'exp-none'],
+        p['An experiment holds runs: each run\'s parameters, metrics over steps, tags, datasets and files. A notebook logs them with myna.tracking; MLflow\'s Python client logs them too, with MLFLOW_TRACKING_URI set to this workbench.', color = 'muted', size = 's'],
+        row[button['New experiment', click = ask_name, id = 'exp-first-new', class = 'primary'], gap = 's'],
+        id = 'exp-no-experiments-yet', gap = 's', pad = 'm', surface = 'card', border = true, class = 'exp-card exp-nonecard']
+
+--- ---- Experiments ----
+
+view _experiment_link[e]
+    if e.id eq shown
+        return button[e.name, click = pick_experiment[e.id], class = 'explink on']
+    return button[e.name, click = pick_experiment[e.id], class = 'explink']
+
+view _list_card[]
+    links = for e in experiments
+        _experiment_link[e]
+    return stack[
+        h3['Experiments'],
+        div[links, id = 'exp-list', class = 'exp-links'],
+        row[button['New', click = ask_name, id = 'exp-list-new'], gap = 's'],
+        id = 'exp-experiments', gap = 's', pad = 'm', surface = 'card', border = true, class = 'exp-card exp-listcard']
+
+--- ---- Experiment ----
+
+view _experiment_card[]
+    return stack[
+        h3['Experiment'],
+        p[shown_name, id = 'exp-name', weight = 'bold'],
+        p['Experiment id `shown`', id = 'exp-id', font = 'mono', size = 'xs', color = 'muted'],
+        row[
+            button['Rename', click = ask_rename, id = 'exp-rename'],
+            button['Delete', click = delete_shown, id = 'exp-delete', class = 'danger', confirm = 'Delete this experiment? Its runs are kept, and it can be restored.'],
+            gap = 's', wrap = true],
+        id = 'exp-experiment', gap = 's', pad = 'm', surface = 'card', border = true, class = 'exp-card']
+
+--- ---- New experiment, Rename the experiment (dialogs) ----
+
+view _naming[]
+    return modal[
+        stack[
+            h3['New experiment'],
+            form[
+                div[field['Name', new_name, type = 'text'], id = 'exp-new-name', class = 'ctl'],
+                button['Create', id = 'exp-create', class = 'primary'],
+                submit = create_one],
+            button['Cancel', click = close_naming, id = 'exp-new-cancel', shortcut = 'escape'],
+            id = 'exp-new-experiment', gap = 'm', pad = 'l', class = 'naming'],
+        open = naming]
+
+view _renaming[]
+    return modal[
+        stack[
+            h3['Rename the experiment'],
+            form[
+                div[field['Name', renamed_to, type = 'text'], id = 'exp-rename-name', class = 'ctl'],
+                button['Rename', id = 'exp-rename-save', class = 'primary'],
+                submit = rename_one],
+            button['Cancel', click = close_renaming, id = 'exp-rename-cancel', shortcut = 'escape'],
+            id = 'exp-rename-the-experiment', gap = 'm', pad = 'l', class = 'naming'],
+        open = renaming]
+
+--- ---- Trace (the drawer) and Feedback ----
+
 view _span_line[s, lo, hi]
     pad_by = '`s.depth * 16`px'
     mark = 'spanrow'
@@ -651,30 +544,12 @@ view _span_line[s, lo, hi]
         mark = 'spanrow on'
     return button[
         stack[
-            row[p[s.name, size = 's', weight = 'bold'], p[s.span_type, size = 'xs', color = 'muted'], p[_span_ms[s], size = 'xs', font = 'mono'], gap = 's', align = 'center', style = 'padding-left: `pad_by`'],
+            row[p[s.name, size = 's', weight = 'bold'], p[s.span_type, size = 'xs', color = 'muted'], p[_span_ms[s], size = 'xs', font = 'mono'], gap = 's', align = 'center', wrap = true, style = 'padding-left: `pad_by`'],
             stack[stack[class = 'spanbar', style = _span_bar_style[s, lo, hi]], class = 'spantrack'],
             gap = 'xs'],
         click = open_span[s.id], class = mark]
 
-view _span_detail[]
-    for s in opened_spans
-        if s.id eq span_open
-            return stack[
-                p[s.name, weight = 'bold'],
-                p['status `s.status` `s.message`', size = 'xs', color = 'muted'],
-                p['Inputs', size = 'xs', weight = 'bold'],
-                pre[s.inputs],
-                p['Outputs', size = 'xs', weight = 'bold'],
-                pre[s.outputs],
-                p['Attributes', size = 'xs', weight = 'bold'],
-                pre[s.attributes],
-                gap = 'xs', pad = 's', surface = 'card', border = true, class = 'spanbox']
-    return p['Pick a span for its inputs, outputs and attributes', color = 'muted', size = 's']
-
-view _assessment_line[x]
-    return row[p[x.name, size = 'xs', weight = 'bold'], p[x.value, size = 'xs', font = 'mono'], p[x.rationale, size = 'xs', color = 'muted'], p[x.source_id, size = 'xs', color = 'muted'], gap = 's', align = 'center', wrap = true]
-
-view _trace_drawer[]
+view _spans[]
     lo = 0
     hi = 0
     for s in opened_spans
@@ -684,27 +559,227 @@ view _trace_drawer[]
             hi = s.ended
     lines = for s in opened_spans
         _span_line[s, lo, hi]
+    if len[opened_spans] eq 0
+        return p['This trace has no spans kept', id = 'exp-spans-empty', color = 'muted', size = 's']
+    return stack[p['Spans', size = 'xs', weight = 'bold'], lines, id = 'exp-spans', gap = 'xs']
+
+view _span_detail[]
+    for s in opened_spans
+        if s.id eq span_open
+            return stack[
+                row[p['Span', size = 'xs', color = 'muted'], p[s.name, weight = 'bold'], id = 'exp-span-name', gap = 's', align = 'center'],
+                p['status `s.status` `s.message`', id = 'exp-span-status', size = 'xs', color = 'muted'],
+                stack[p['Inputs', size = 'xs', weight = 'bold'], pre[s.inputs], id = 'exp-span-inputs', gap = 'xs'],
+                stack[p['Outputs', size = 'xs', weight = 'bold'], pre[s.outputs], id = 'exp-span-outputs', gap = 'xs'],
+                stack[p['Attributes', size = 'xs', weight = 'bold'], pre[s.attributes], id = 'exp-span-attributes', gap = 'xs'],
+                gap = 'xs', pad = 's', surface = 'card', border = true, class = 'spanbox']
+    return p['Pick a span for its inputs, outputs and attributes', id = 'exp-span-hint', color = 'muted', size = 's']
+
+view _assessment_line[x]
+    return row[p[x.name, size = 'xs', weight = 'bold'], p[x.value, size = 'xs', font = 'mono'], p[x.rationale, size = 'xs', color = 'muted'], p[x.source_id, size = 'xs', color = 'muted'], gap = 's', align = 'center', wrap = true]
+
+view _feedback_card[]
     marks = for x in opened_assessments
         _assessment_line[x]
-    tree = p['This trace has no spans kept', color = 'muted', size = 's']
-    if len[opened_spans] gt 0
-        tree = stack[lines, gap = 'xs']
+    return stack[
+        h3['Feedback'],
+        stack[marks, id = 'exp-assessments', gap = 'xs'],
+        div[field['Why (optional)', feedback, type = 'text'], id = 'exp-feedback-why', class = 'ctl'],
+        row[
+            button['Good', click = give_feedback['true'], id = 'exp-good'],
+            button['Bad', click = give_feedback['false'], id = 'exp-bad'],
+            gap = 's'],
+        id = 'exp-feedback', gap = 's', pad = 'm', surface = 'card', border = true, class = 'exp-card']
+
+view _trace_drawer[]
     return drawer[
         stack[
-            row[h2['Trace'], button['Close', click = close_trace, shortcut = 'escape'], justify = 'between', align = 'center'],
-            p[trace_open, font = 'mono', size = 'xs', color = 'muted'],
-            tree,
+            row[h3['Trace'], button['Close', click = close_trace, id = 'exp-trace-close', shortcut = 'escape'], justify = 'between', align = 'center'],
+            row[p['Trace id', size = 'xs', color = 'muted'], p[trace_open, font = 'mono', size = 'xs', color = 'muted'], id = 'exp-trace-id', gap = 's', align = 'center', wrap = true],
+            _spans[],
             _span_detail[],
-            p['Feedback', weight = 'bold', size = 's'],
-            marks,
-            field['Why (optional)', feedback, type = 'text'],
-            row[button['👍 Good', click = give_feedback['true']], button['👎 Bad', click = give_feedback['false']], gap = 's'],
-            gap = 's', pad = 'm', width = '520px'],
+            _feedback_card[],
+            id = 'exp-trace', gap = 's', pad = 'm', class = 'exp-drawer'],
         open = trace_shown]
 
+--- ---- the tabs ----
+
+--- (the vocabulary's tabs: the one shown is the tree's, so a headset's
+--- drawn page shows it chosen as the HTML page does; each tab's panel
+--- carries the tab's id)
+view _tabs[]
+    return tabs[['Runs', 'Models', 'Traces', 'Charts'], tab]
+
+--- ---- Runs ----
+
+view _head_cell[label, key]
+    return th[button['`label``_arrow[key, order_key, order_desc]`', click = sort_by[key], class = 'sorthead']]
+
+view _status_of_run[r, first]
+    if r.stage eq 'deleted' and r.id eq first
+        return row[p['deleted', size = 'xs', color = 'down'], button['Restore', click = restore_run[r.id], id = 'exp-restore'], gap = 'xs', align = 'center']
+    if r.stage eq 'deleted'
+        return row[p['deleted', size = 'xs', color = 'down'], button['Restore', click = restore_run[r.id]], gap = 'xs', align = 'center']
+    return _status[r.status]
+
+view _run_line[r, first]
+    metric_cells = for k in metric_keys
+        td[p[_value_in[r.metrics, k], font = 'mono', size = 'xs']]
+    param_cells = for k in param_keys
+        td[p[_value_in[r.params, k], font = 'mono', size = 'xs']]
+    indent = ''
+    if r.depth gt 0
+        indent = '↳ '
+    label = r.name
+    if label eq ''
+        label = r.id
+    return tr[
+        td[button[_pick_mark[r.id, picked], click = toggle_pick[r.id], tip = 'Pick to compare', class = 'pick']],
+        td[a['`indent``label`', href = '/runs/`r.id`', class = 'runname']],
+        td[p[r.start, size = 'xs', color = 'muted']],
+        td[p[r.took, size = 'xs']],
+        td[_status_of_run[r, first]],
+        td[p[r.user, size = 'xs', color = 'muted']],
+        metric_cells,
+        param_cells]
+
+view _picked_bar[]
+    if len[picked] eq 0
+        return p['Pick runs to compare them or to chart them together', id = 'exp-pick-hint', color = 'muted', size = 'xs']
+    joined = join[picked, ',']
+    return row[
+        p['`len[picked]` picked', id = 'exp-picked', size = 's', weight = 'bold'],
+        a['Compare', href = '/compare?runs=`joined`', id = 'exp-compare', class = 'button primary'],
+        button['Chart them', click = show_tab['charts'], id = 'exp-chart-them'],
+        button['Delete', click = delete_picked, id = 'exp-delete-picked', class = 'danger', confirm = 'Delete the runs picked? They can be restored.'],
+        button['Clear', click = clear_picks, id = 'exp-clear-picks'],
+        gap = 's', align = 'center', wrap = true]
+
+view _runs_table[]
+    if len[run_rows] eq 0
+        return p['No runs yet: a notebook cell logs one with tracking.start_run, or MLflow\'s client with mlflow.start_run().', id = 'exp-runs-empty', color = 'muted', size = 's']
+    first = _first_deleted[run_rows]
+    heads = for k in metric_keys
+        _head_cell[k, 'metrics.`k`']
+    param_heads = for k in param_keys
+        _head_cell[k, 'params.`k`']
+    lines = for r in run_rows
+        _run_line[r, first]
+    return div[scroll[table[
+        thead[tr[th[''], _head_cell['Run', 'name'], _head_cell['Created', 'start'], th['Duration'], _head_cell['Status', 'status'], th['User'], heads, param_heads]],
+        tbody[lines],
+        class = 'runs']], id = 'exp-runs', class = 'exp-table']
+
+view _runs_tab[]
+    return stack[_runs_card[], id = 'exp-runs-tab', class = 'exp-tabpanel']
+
+view _runs_card[]
+    return stack[
+        h3['Runs'],
+        form[
+            row[
+                div[field['Filter', query_text, type = 'text'], id = 'exp-filter', class = 'ctl'],
+                button['Search', id = 'exp-search', class = 'primary'],
+                button['Clear', click = clear_search, id = 'exp-clear'],
+                div[checkbox['Show deleted', shown_deleted], id = 'exp-show-deleted', class = 'ctl'],
+                gap = 's', align = 'end', wrap = true],
+            submit = search_runs],
+        p['MLflow\'s grammar: metrics.rmse < 1 and params.lr = \'0.1\' and tags.team = \'lab\' and attributes.status = \'FINISHED\'', id = 'exp-grammar', color = 'muted', size = 'xs', class = 'exp-grammar'],
+        p[problem, id = 'exp-problem', color = 'down', size = 's'],
+        _picked_bar[],
+        _runs_table[],
+        id = 'exp-runs-group', gap = 's', pad = 'm', surface = 'card', border = true, class = 'exp-card']
+
+--- ---- Models ----
+
+view _logged_line[m]
+    return tr[
+        td[p[m.name, weight = 'bold', size = 's']],
+        td[p[m.id, font = 'mono', size = 'xs', color = 'muted']],
+        td[a[m.run, href = '/runs/`m.run`']],
+        td[p[m.status, size = 'xs']],
+        td[p[m.model_type, size = 'xs']],
+        td[p[when_ms[m.created], size = 'xs', color = 'muted']]]
+
+view _models_table[]
+    if len[logged] eq 0
+        return p['No logged models: mlflow.<flavor>.log_model, or tracking.create_logged in a notebook, puts one here.', id = 'exp-models-empty', color = 'muted', size = 's']
+    lines = for m in logged
+        _logged_line[m]
+    return div[scroll[table[thead[tr[th['Name'], th['Model id'], th['Run'], th['Status'], th['Type'], th['Created']]], tbody[lines], class = 'runs']], id = 'exp-models', class = 'exp-table']
+
+view _models_tab[]
+    return stack[stack[h3['Models'], _models_table[], id = 'exp-models-group', gap = 's', pad = 'm', surface = 'card', border = true, class = 'exp-card'], id = 'exp-models-tab', class = 'exp-tabpanel']
+
+--- ---- Traces ----
+
+view _trace_line[t]
+    return tr[
+        td[button[t.name, click = open_trace[t.id], class = 'linkish']],
+        td[p[t.id, font = 'mono', size = 'xs', color = 'muted']],
+        td[p[when_ms[t.began], size = 'xs']],
+        td[p[_trace_ms[t.took], size = 'xs']],
+        td[_status[t.state]],
+        td[p[t.request_preview, size = 'xs', font = 'mono']]]
+
+view _traces_table[]
+    if len[trace_list] eq 0
+        return p['No traces: traces.begin in a notebook, or @mlflow.trace in Python, records one here.', id = 'exp-traces-empty', color = 'muted', size = 's']
+    lines = for t in trace_list
+        _trace_line[t]
+    return div[scroll[table[thead[tr[th['Trace'], th['Id'], th['Started'], th['Took'], th['State'], th['Request']]], tbody[lines], class = 'runs']], id = 'exp-traces', class = 'exp-table']
+
+view _traces_tab[]
+    return stack[stack[h3['Traces'], _traces_table[], id = 'exp-traces-group', gap = 's', pad = 'm', surface = 'card', border = true, class = 'exp-card'], id = 'exp-traces-tab', class = 'exp-tabpanel']
+
+--- ---- Charts ----
+
+view _axis_button[name, label]
+    if x_axis eq name
+        return button[label, click = axis_to[name], class = 'primary']
+    return button[label, click = axis_to[name]]
+
+view _charts_body[]
+    if len[chart_keys] eq 0
+        return p['No metrics to chart in the runs shown.', id = 'exp-charts-empty', color = 'muted', size = 's']
+    cards = for c in chart_series
+        charts.lines[c.key, c.series, x_axis]
+    return stack[
+        row[
+            row[p['x axis', size = 's', color = 'muted'], _axis_button['step', 'Step'], _axis_button['time', 'Time (s)'], _axis_button['elapsed', 'Elapsed (s)'], id = 'exp-axis', gap = 's', align = 'center', wrap = true],
+            p['`len[charted]` runs', id = 'exp-charted', size = 'xs', color = 'muted'],
+            gap = 's', align = 'center', wrap = true],
+        stack[p['Metric charts', size = 'xs', weight = 'bold'], grid[cards, columns = 2, gap = 'm', class = 'exp-chartgrid'], id = 'exp-charts', gap = 'xs'],
+        gap = 's']
+
+view _charts_tab[]
+    return stack[stack[h3['Charts'], _charts_body[], id = 'exp-charts-group', gap = 's', pad = 'm', surface = 'card', border = true, class = 'exp-card'], id = 'exp-charts-tab', class = 'exp-tabpanel']
+
+view _tab_body[]
+    shown_tab = lower[tab]
+    if shown_tab eq 'models'
+        return _models_tab[]
+    if shown_tab eq 'traces'
+        return _traces_tab[]
+    if shown_tab eq 'charts'
+        return _charts_tab[]
+    return _runs_tab[]
+
+--- ---- the page ----
+
+view _body[]
+    if shown eq ''
+        return stack[_none_card[], gap = 'm', class = 'exp-page']
+    return row[
+        _list_card[],
+        stack[_experiment_card[], _tabs[], _tab_body[], gap = 'm', fill = 'true', class = 'exp-main'],
+        gap = 'm', align = 'start', below = 'phone', becomes = 'stack', class = 'exp-page']
+
+--- (the dialogs and the trace drawer are layers: drawn beside the frame,
+--- as before)
 view render[]
     return stack[
-        workbench.screen['Experiments', _where[shown_name], button['New experiment', click = ask_name], _body[]],
+        workbench.screen['Experiments', _where[shown_name], button['New experiment', click = ask_name, id = 'exp-new'], _body[]],
         _naming[],
         _renaming[],
         _trace_drawer[]]
@@ -727,7 +802,7 @@ test experiments_show_runs_filter_and_chart_them[]
     one = tracking.start_run['prices', 'small']
     p1 = tracking.log_params[one, map[lr = '0.1']]
     for step in range[3]
-        m = tracking.log_metric[one, 'loss', 1.0 / float[step + 1], step]
+        lg = tracking.log_metric[one, 'loss', 1.0 / float[step + 1], step]
     e1 = tracking.end_run[one, 'FINISHED']
     two = tracking.start_run['prices', 'large']
     p2 = tracking.log_params[two, map[lr = '0.01']]
@@ -808,3 +883,177 @@ test a_viewer_changes_no_experiment[]
     assert[tracking.experiment_named['prices'].id ne '', 'an editor makes one']
     done = projects.close_project[]
     gone = rm[workspace.base[]]
+
+--- where the page is not its design (spec/pages/experiments.yaml) in the
+--- state it stands in: `desk` the wide render (web, vr, ar), `phone` the
+--- 390-wide one (mobile); `tab` the tab chosen. Two kinds of fault are
+--- the design's to settle, not the page's, and are let by: the trace
+--- drawer (always in the page, shut or open) is drawn after the tabs as an
+--- overlay while the design lists its elements, exp-bad last, before the
+--- tabs'; and exp-problem's label “Why the filter failed” names what the
+--- line holds (the filter's refusal), not words to show
+fn _faults_of[desk, phone, tab]
+    spec = 'spec/pages/experiments.yaml'
+    every = concat[design.faults[spec, desk, 'web', tab], design.faults[spec, phone, 'mobile', tab], design.faults[spec, desk, 'vr', tab], design.faults[spec, desk, 'ar', tab]]
+    --- (none let by now: the design marks the drawer's elements `order:
+    --- free` and exp-problem `caption: false`)
+    return every
+
+--- the design's ids the state does not show, the same on the desk and
+--- the phone
+fn _missing_of[desk, phone, tab]
+    spec = 'spec/pages/experiments.yaml'
+    web = design.missing[spec, desk, 'web', tab]
+    assert[design.missing[spec, phone, 'mobile', tab] eq web and design.missing[spec, desk, 'vr', tab] eq web and design.missing[spec, desk, 'ar', tab] eq web, join[web, ', ']]
+    return web
+
+fn _said[found]
+    return join[found, '\n']
+
+--- the page walked through its states — empty, a dialog open, each tab,
+--- runs picked, a deleted run shown, the trace drawer without and with a
+--- span picked — held to its design in each, on every display, with the
+--- ids each state does not show
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    --- (no span picked: the drawer shows the hint, not a span's detail)
+    nospan = ['exp-span-name', 'exp-span-status', 'exp-span-inputs', 'exp-span-outputs', 'exp-span-attributes']
+    --- (an experiment shown, no trace opened: not the empty page's card,
+    --- and the drawer, shut, holds no spans)
+    shut = concat[['exp-none', 'exp-first-new', 'exp-spans'], nospan]
+    --- (before tracking is made ready there is no experiment: the empty
+    --- page, with no list or experiment card; the tabs are not drawn)
+    assert[a.shown eq '', 'no experiment yet']
+    found = _faults_of[html[a], html[m], '']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], '']
+    assert[gone_ids eq concat[['exp-list', 'exp-list-new', 'exp-name', 'exp-id', 'exp-rename', 'exp-delete', 'exp-spans'], nospan], join[gone_ids, ', ']]
+    tracking.ready[]
+    --- (the New experiment dialog open over MLflow's Default)
+    click[a, ask_name]
+    click[m, ask_name]
+    found = _faults_of[html[a], html[m], '']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], '']
+    assert[gone_ids eq shut, join[gone_ids, ', ']]
+    change[a, 'new_name', 'prices']
+    click[a, create_one]
+    --- (the phone's render opens the one the desk made)
+    click[m, close_naming]
+    click[m, pick_experiment[a.shown]]
+    --- (Runs, no runs yet: no picks, no table, nothing deleted)
+    found = _faults_of[html[a], html[m], 'exp-runs-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-runs-tab']
+    assert[gone_ids eq concat[shut, ['exp-picked', 'exp-compare', 'exp-chart-them', 'exp-delete-picked', 'exp-clear-picks', 'exp-runs', 'exp-restore']], join[gone_ids, ', ']]
+    --- (Models, Traces, Charts with nothing logged: each its empty line)
+    click[a, show_tab['models']]
+    click[m, show_tab['models']]
+    found = _faults_of[html[a], html[m], 'exp-models-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-models-tab']
+    assert[gone_ids eq push[shut, 'exp-models'], join[gone_ids, ', ']]
+    click[a, show_tab['traces']]
+    click[m, show_tab['traces']]
+    found = _faults_of[html[a], html[m], 'exp-traces-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-traces-tab']
+    assert[gone_ids eq push[shut, 'exp-traces'], join[gone_ids, ', ']]
+    click[a, show_tab['charts']]
+    click[m, show_tab['charts']]
+    found = _faults_of[html[a], html[m], 'exp-charts-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-charts-tab']
+    assert[gone_ids eq concat[shut, ['exp-axis', 'exp-charted', 'exp-charts']], join[gone_ids, ', ']]
+    --- (the Rename dialog open)
+    click[a, ask_rename]
+    click[m, ask_rename]
+    found = _faults_of[html[a], html[m], 'exp-charts-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-charts-tab']
+    assert[gone_ids eq concat[shut, ['exp-axis', 'exp-charted', 'exp-charts']], join[gone_ids, ', ']]
+    click[a, close_renaming]
+    click[m, close_renaming]
+    one = tracking.start_run['prices', 'small']
+    for step in range[3]
+        lg = tracking.log_metric[one, 'loss', 1.0 / float[step + 1], step]
+    e1 = tracking.end_run[one, 'FINISHED']
+    two = tracking.start_run['prices', 'large']
+    m2 = tracking.log_metric[two, 'loss', 0.5, 0]
+    e2 = tracking.end_run[two, 'FINISHED']
+    lm = tracking.create_logged[a.shown, 'model', one, 'sklearn']
+    --- (Runs with one picked: the picked bar, not the hint; none deleted)
+    click[a, show_tab['runs']]
+    click[m, show_tab['runs']]
+    click[a, search_runs]
+    click[m, search_runs]
+    click[a, toggle_pick[one]]
+    click[m, toggle_pick[one]]
+    found = _faults_of[html[a], html[m], 'exp-runs-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-runs-tab']
+    assert[gone_ids eq concat[shut, ['exp-pick-hint', 'exp-runs-empty', 'exp-restore']], join[gone_ids, ', ']]
+    --- (one run deleted, deleted runs shown: Restore, no picks)
+    click[a, delete_picked]
+    click[m, clear_picks]
+    change[a, 'shown_deleted', true]
+    change[m, 'shown_deleted', true]
+    click[a, search_runs]
+    click[m, search_runs]
+    found = _faults_of[html[a], html[m], 'exp-runs-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-runs-tab']
+    assert[gone_ids eq concat[shut, ['exp-picked', 'exp-compare', 'exp-chart-them', 'exp-delete-picked', 'exp-clear-picks', 'exp-runs-empty']], join[gone_ids, ', ']]
+    click[a, restore_run[one]]
+    click[m, search_runs]
+    --- (a logged model, the runs' charts, a trace: each tab's table)
+    click[a, show_tab['models']]
+    click[m, show_tab['models']]
+    found = _faults_of[html[a], html[m], 'exp-models-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-models-tab']
+    assert[gone_ids eq push[shut, 'exp-models-empty'], join[gone_ids, ', ']]
+    click[a, show_tab['charts']]
+    click[m, show_tab['charts']]
+    found = _faults_of[html[a], html[m], 'exp-charts-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-charts-tab']
+    assert[gone_ids eq push[shut, 'exp-charts-empty'], join[gone_ids, ', ']]
+    tr = traces.begin['prices', 'predict', '{"x": 1}']
+    sp = traces.span[tr, traces.root_of[tr], 'score', 'LLM', '{"x": 1}', '2', tracking.clock[]]
+    done = traces.finish[sp, '2', 'OK']
+    click[a, show_tab['traces']]
+    click[m, show_tab['traces']]
+    found = _faults_of[html[a], html[m], 'exp-traces-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-traces-tab']
+    assert[gone_ids eq push[shut, 'exp-traces-empty'], join[gone_ids, ', ']]
+    --- (the trace open in the drawer, no span picked, then one)
+    click[a, open_trace[a.trace_list[0].id]]
+    click[m, open_trace[a.trace_list[0].id]]
+    found = _faults_of[html[a], html[m], 'exp-traces-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-traces-tab']
+    assert[gone_ids eq push[concat[['exp-none', 'exp-first-new', 'exp-spans-empty'], nospan], 'exp-traces-empty'], join[gone_ids, ', ']]
+    click[a, open_span[a.opened_spans[1].id]]
+    click[m, open_span[a.opened_spans[1].id]]
+    found = _faults_of[html[a], html[m], 'exp-traces-tab']
+    assert[len[found] eq 0, _said[found]]
+    gone_ids = _missing_of[html[a], html[m], 'exp-traces-tab']
+    assert[gone_ids eq ['exp-none', 'exp-first-new', 'exp-spans-empty', 'exp-span-hint', 'exp-traces-empty'], join[gone_ids, ', ']]
+    gone = rm[workspace.code[]]
+
+--- a trace with no span kept says so in the drawer
+test experiments_trace_without_spans[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    a = app[render, wide = true]
+    click[a, open_trace['none-such']]
+    assert['id="exp-spans-empty"' in html[a]]
+    gone = rm[workspace.code[]]

@@ -1,0 +1,278 @@
+# Drafted from the current page (myna/experiments.co, 2026-11-18); not yet reviewed.
+page:
+  id: experiments
+  groups:
+    - id: exp-no-experiments-yet
+      label: No experiments yet
+    - id: exp-experiments
+      label: Experiments
+    - id: exp-experiment
+      label: Experiment
+    - id: exp-new-experiment
+      label: New experiment
+    - id: exp-rename-the-experiment
+      label: Rename the experiment
+    - id: exp-trace
+      label: Trace
+    - id: exp-feedback
+      label: Feedback
+    - id: exp-runs-group
+      label: Runs
+    - id: exp-models-group
+      label: Models
+    - id: exp-traces-group
+      label: Traces
+    - id: exp-charts-group
+      label: Charts
+  elements:
+    - id: exp-new
+      type: button
+      label: New experiment
+      place: top
+
+    - id: exp-none
+      type: text
+      label: No experiments yet
+      group: exp-no-experiments-yet
+    - id: exp-first-new
+      type: button
+      label: New experiment
+      group: exp-no-experiments-yet
+      primary: true
+
+    - id: exp-list
+      type: list
+      label: Experiments
+      group: exp-experiments
+    - id: exp-list-new
+      type: button
+      label: New
+      group: exp-experiments
+    - id: exp-name
+      type: text
+      label: Experiment
+      group: exp-experiment
+    - id: exp-id
+      type: text
+      label: Experiment id
+      group: exp-experiment
+    - id: exp-rename
+      type: button
+      label: Rename
+      group: exp-experiment
+    - id: exp-delete
+      type: button
+      label: Delete
+      group: exp-experiment
+    - id: exp-new-name
+      type: textfield
+      label: Name
+      group: exp-new-experiment
+      order: free
+      required: true
+    - id: exp-create
+      type: button
+      label: Create
+      group: exp-new-experiment
+      order: free
+      primary: true
+    - id: exp-new-cancel
+      type: button
+      label: Cancel
+      group: exp-new-experiment
+      order: free
+    - id: exp-rename-name
+      type: textfield
+      label: Name
+      group: exp-rename-the-experiment
+      order: free
+      required: true
+    - id: exp-rename-save
+      type: button
+      label: Rename
+      group: exp-rename-the-experiment
+      order: free
+      primary: true
+    - id: exp-rename-cancel
+      type: button
+      label: Cancel
+      group: exp-rename-the-experiment
+      order: free
+    - id: exp-trace-close
+      type: button
+      label: Close
+      group: exp-trace
+      order: free
+    - id: exp-trace-id
+      type: text
+      label: Trace id
+      group: exp-trace
+      order: free
+    - id: exp-spans-empty
+      type: text
+      label: This trace has no spans kept
+      group: exp-trace
+      order: free
+    - id: exp-spans
+      type: list
+      label: Spans
+      group: exp-trace
+      order: free
+    - id: exp-span-hint
+      type: text
+      label: Pick a span for its inputs, outputs and attributes
+      group: exp-trace
+      order: free
+    - id: exp-span-name
+      type: text
+      label: Span
+      group: exp-trace
+      order: free
+    - id: exp-span-status
+      type: text
+      label: status
+      group: exp-trace
+      order: free
+    - id: exp-span-inputs
+      type: text
+      label: Inputs
+      group: exp-trace
+      order: free
+    - id: exp-span-outputs
+      type: text
+      label: Outputs
+      group: exp-trace
+      order: free
+    - id: exp-span-attributes
+      type: text
+      label: Attributes
+      group: exp-trace
+      order: free
+    - id: exp-assessments
+      type: list
+      label: Feedback
+      group: exp-feedback
+      order: free
+    - id: exp-feedback-why
+      type: textfield
+      label: Why (optional)
+      group: exp-feedback
+      order: free
+    - id: exp-good
+      type: button
+      label: Good
+      group: exp-feedback
+      order: free
+    - id: exp-bad
+      type: button
+      label: Bad
+      group: exp-feedback
+      order: free
+  tabs:
+    - id: exp-runs-tab
+      label: Runs
+      elements:
+        - id: exp-filter
+          type: textfield
+          label: Filter
+          group: exp-runs-group
+        - id: exp-search
+          type: button
+          label: Search
+          group: exp-runs-group
+          primary: true
+        - id: exp-clear
+          type: button
+          label: Clear
+          group: exp-runs-group
+        - id: exp-show-deleted
+          type: checkbox
+          label: Show deleted
+          group: exp-runs-group
+        - id: exp-grammar
+          type: text
+          label: MLflow's grammar
+          group: exp-runs-group
+        - id: exp-problem
+          type: text
+          label: Why the filter failed
+          caption: false
+          group: exp-runs-group
+        - id: exp-pick-hint
+          type: text
+          label: Pick runs to compare them or to chart them together
+          group: exp-runs-group
+        - id: exp-picked
+          type: text
+          label: picked
+          group: exp-runs-group
+        - id: exp-compare
+          type: button
+          label: Compare
+          group: exp-runs-group
+          primary: true
+        - id: exp-chart-them
+          type: button
+          label: Chart them
+          group: exp-runs-group
+        - id: exp-delete-picked
+          type: button
+          label: Delete
+          group: exp-runs-group
+        - id: exp-clear-picks
+          type: button
+          label: Clear
+          group: exp-runs-group
+        - id: exp-runs-empty
+          type: text
+          label: No runs yet
+          group: exp-runs-group
+        - id: exp-runs
+          type: table
+          label: Runs
+          group: exp-runs-group
+        - id: exp-restore
+          type: button
+          label: Restore
+          group: exp-runs-group
+    - id: exp-models-tab
+      label: Models
+      elements:
+        - id: exp-models-empty
+          type: text
+          label: No logged models
+          group: exp-models-group
+        - id: exp-models
+          type: table
+          label: Models
+          group: exp-models-group
+    - id: exp-traces-tab
+      label: Traces
+      elements:
+        - id: exp-traces-empty
+          type: text
+          label: No traces
+          group: exp-traces-group
+        - id: exp-traces
+          type: table
+          label: Traces
+          group: exp-traces-group
+    - id: exp-charts-tab
+      label: Charts
+      elements:
+        - id: exp-charts-empty
+          type: text
+          label: No metrics to chart in the runs shown.
+          group: exp-charts-group
+        - id: exp-axis
+          type: list
+          label: x axis
+          group: exp-charts-group
+        - id: exp-charted
+          type: text
+          label: runs
+          group: exp-charts-group
+        - id: exp-charts
+          type: chart
+          label: Metric charts
+          group: exp-charts-group

@@ -9,6 +9,7 @@ use myna.workspace
 use myna.engine
 use myna.workbench
 use myna.access
+use myna.design
 
 asked = 0
 run_open = -1
@@ -125,30 +126,47 @@ fn show_run[run]
 fn close_run[]
     run_open = -1
 
-view _scheduler[]
-    age = beat_age
-    if age lt 0.0
-        return row[
-            stack[p['Scheduler', weight = 'bold'], p['not running: scheduled notebooks wait until it runs', color = 'muted', size = 's'], gap = 'xs'],
-            button['Start the scheduler', click = start_scheduler],
-            justify = 'between', align = 'center', pad = 'm', surface = 'card', border = true]
-    if age gt 60.0
-        return row[
-            stack[p['Scheduler', weight = 'bold'], p['silent for `round[age]` s: it stopped without saying so', color = 'down', size = 's'], gap = 'xs'],
-            button['Start the scheduler', click = start_scheduler],
-            justify = 'between', align = 'center', pad = 'm', surface = 'card', border = true]
-    return row[
-        stack[p['Scheduler', weight = 'bold'], p['running · last round `round[age]` s ago · every 15 s', color = 'up', size = 's'], gap = 'xs'],
-        button['Stop the scheduler', click = stop_scheduler],
-        justify = 'between', align = 'center', pad = 'm', surface = 'card', border = true]
+--- ---- the page as its design draws it (spec/pages/jobs.yaml) ----
 
-view _schedules[]
+--- the top bar's action: a link to the notebook page with its New
+--- notebook dialog open (workbench.new_notebook's, with the design's id)
+view _new_notebook[]
+    return a['New notebook', href = '/?naming=true', class = 'button', id = 'job-new-notebook']
+
+--- the scheduler's state (`job-scheduler-state`)
+view _scheduler_state[age]
+    if age lt 0.0
+        return stack[p['Scheduler', color = 'muted', size = 'xs', weight = 'bold'], p['not running: scheduled notebooks wait until it runs', color = 'muted', size = 's'], id = 'job-scheduler-state', gap = 'xs']
+    if age gt 60.0
+        return stack[p['Scheduler', color = 'muted', size = 'xs', weight = 'bold'], p['silent for `round[age]` s: it stopped without saying so', color = 'down', size = 's'], id = 'job-scheduler-state', gap = 'xs']
+    return stack[p['Scheduler', color = 'muted', size = 'xs', weight = 'bold'], p['running · last round `round[age]` s ago · every 15 s', color = 'up', size = 's'], id = 'job-scheduler-state', gap = 'xs']
+
+--- Start where it is not running (or went silent), Stop where it runs
+view _scheduler_button[age]
+    if age lt 0.0 or age gt 60.0
+        return button['Start the scheduler', click = start_scheduler, id = 'job-scheduler-start', class = 'primary']
+    return button['Stop the scheduler', click = stop_scheduler, id = 'job-scheduler-stop']
+
+view _scheduler_card[]
+    age = beat_age
+    return stack[
+        h3['Scheduler'],
+        row[_scheduler_state[age], _scheduler_button[age], justify = 'between', align = 'center', gap = 'm', wrap = true],
+        id = 'job-scheduler', gap = 's', pad = 'm', surface = 'card', border = true]
+
+view _schedules_table[]
     s = schedules
     if len[s] eq 0
         return p['No notebook runs on a schedule: a notebook\'s Schedule sets one', color = 'muted', size = 's']
     return table[s]
 
-view _runs[]
+view _schedules_card[]
+    return stack[
+        h3['Schedules'],
+        div[_schedules_table[], id = 'job-schedules', class = 'job-table'],
+        id = 'job-schedules-group', gap = 's', pad = 'm', surface = 'card', border = true]
+
+view _runs_table[]
     r = runs
     if len[r] eq 0
         return p['No runs yet', color = 'muted', size = 's']
@@ -156,27 +174,27 @@ view _runs[]
         return table[r, key = 'run', actions = map[Output = show_run], page = 20, sort = true]
     return table[r, key = 'run', actions = map[Output = show_run], sort = true]
 
-view _run_output[]
+view _runs_card[]
+    return stack[
+        h3['Runs'],
+        div[_runs_table[], id = 'job-runs', class = 'job-table'],
+        id = 'job-runs-group', gap = 's', pad = 'm', surface = 'card', border = true]
+
+--- the run opened from Runs (its Output), in a dialog while one is open
+view _run_card[]
     return modal[
         stack[
-            row[h2['Run `run_open`'], button['Close', click = close_run, shortcut = 'escape'], justify = 'between', align = 'center'],
-            scroll[pre[run_text, font = 'mono', size = 's'], height = '420px'],
-            gap = 'm', pad = 'l'],
+            h3['Run'],
+            stack[p['Output', color = 'muted', size = 'xs', weight = 'bold'], scroll[pre[run_text, font = 'mono', size = 's'], height = '420px'], id = 'job-run-output', gap = 'xs'],
+            row[button['Close', click = close_run, shortcut = 'escape', id = 'job-run-close']],
+            id = 'job-run', gap = 'm', pad = 'l'],
         open = run_open gte 0]
 
 view _body[]
-    return stack[
-        row[h1['Jobs'], p['the scheduler, the notebooks it runs, and every run', color = 'muted', size = 's'], gap = 's', align = 'center'],
-        _scheduler[],
-        h2['Schedules'],
-        _schedules[],
-        h2['Runs'],
-        _runs[],
-        _run_output[],
-        gap = 'm']
+    return stack[_scheduler_card[], _schedules_card[], _runs_card[], _run_card[], gap = 'm']
 
 view render[]
-    return workbench.screen['Jobs', 'Jobs', workbench.new_notebook[], _body[]]
+    return workbench.screen['Jobs', 'Jobs', _new_notebook[], _body[]]
 
 --- the runs and the schedules of the workspace are listed, and a run's
 --- output opens
@@ -194,4 +212,54 @@ test the_runs_and_schedules_are_listed[]
     assert['not running' in html[a]]
     click[a, show_run[r]]
     assert['── cell [1] ──' in run_text]
+    --- (Start while the scheduler is not running, Stop while it runs)
+    assert['id="job-scheduler-stop"' not in html[a]]
+    w2 = write['`workspace.home[]`/_scheduler.beat', fmt[now[], style = 'iso']]
+    asked = asked + 1
+    assert['id="job-scheduler-stop"' in html[a]]
+    click[a, close_run]
+    assert[run_open eq -1]
+    gone = rm[workspace.code[]]
+
+--- where a state of the page is not its design (spec/pages/jobs.yaml) on
+--- any display: the wide render for web and the headsets, the 390-wide one
+--- for a phone, each fault said with the state's name
+fn _off[state, desk, phone]
+    spec = 'spec/pages/jobs.yaml'
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    out = for f in found
+        '`state`: `f`'
+    return out
+
+--- the ids the design puts on the web page that a state does not show
+fn _gone[desk]
+    return design.missing['spec/pages/jobs.yaml', desk, 'web', '']
+
+--- the page is its design on every display, in each state it shows: an
+--- empty workspace, a run and a schedule with the run's output open, and
+--- the scheduler running
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    found = _off['empty', html[a], html[m]]
+    --- (the scheduler not running: Stop is not drawn)
+    assert[_gone[html[a]] eq ['job-scheduler-stop'], 'empty']
+    w = workspace.put_cell['daily', 0, 'log[1]', true, '2026-11-04T10:00:00Z']
+    s = workspace.put_schedule['daily', 86400, '2026-11-04T10:00:00Z']
+    r = workspace.put_run['daily', '2026-11-04T10:01:00Z', 'you', 1, 'ok', 12, '@@cell 0 1.0\n1\n@@end 1.1']
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    click[a, show_run[r]]
+    click[m, show_run[r]]
+    found = concat[found, _off['run', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['job-scheduler-stop'], 'run']
+    w2 = write['`workspace.home[]`/_scheduler.beat', fmt[now[], style = 'iso']]
+    asked = asked + 1
+    found = concat[found, _off['running', html[a], html[m]]]
+    --- (the scheduler running: Start is not drawn)
+    assert[_gone[html[a]] eq ['job-scheduler-start'], 'running']
+    assert[len[found] eq 0, join[found, '\n']]
     gone = rm[workspace.code[]]

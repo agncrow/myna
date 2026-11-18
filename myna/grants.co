@@ -12,6 +12,7 @@ use myna.workspace
 use myna.workbench
 use myna.projects
 use myna.access
+use myna.design
 
 project = ''
 changed = 0
@@ -172,110 +173,138 @@ fn stop_share[key]
     changed = changed + 1
     notice['`cut[0]` of `picked` is shared no more']
 
-view _grant_row[g]
-    return row[
-        row[p[g.user, weight = 'bold', font = 'mono'], p[g.role, color = 'up', size = 's'], gap = 's', align = 'center'],
-        button['Remove', click = take[g.user], confirm = 'Take `g.user`\'s grant on this project away?'],
-        justify = 'between', align = 'center', gap = 'm']
+--- ---- the page, as spec/pages/access.yaml designs it ----
 
-view _grants[]
-    if len[listing] eq 0
-        return p['Nobody has a grant on this project: admins see it, nobody else does', color = 'muted', size = 's']
-    rows = for g in listing
-        _grant_row[g]
-    return stack[rows, gap = 's']
-
-view _form[]
-    if not may_here
-        return p['An admin, or the project\'s owner, grants on it', color = 'muted', size = 's']
-    if len[user_names] eq 0
-        return p['Add users first (Users)', color = 'muted', size = 's']
-    return form[
-        row[
-            select[user_names, grant_user],
-            select[['viewer', 'editor', 'owner'], grant_role],
-            button['Grant', class = 'primary'],
-            gap = 's', align = 'end', wrap = true],
-        submit = give]
+--- Every element of the design is drawn once, in its order, under a
+--- heading for its group (one card a group), and carries the design's id
+--- (a bound control, which takes no id, inside a `ctl` wrapper that takes
+--- no room). A row's Remove carries its element's id on every row. The
+--- forms are an admin's or the project's owner's, as before.
 
 fn _with_words[target]
     if target eq '*'
         return 'with every project'
     return 'with `target`'
 
+--- a value under its name, read only
+view _named[name, label, value, mono]
+    if mono
+        return stack[p[label, color = 'muted', size = 'xs'], p[value, size = 's', font = 'mono', class = 'acc-value'], id = name, gap = 'xs']
+    return stack[p[label, color = 'muted', size = 'xs'], p[value, weight = 'bold', class = 'acc-value'], id = name, gap = 'xs']
+
+view _access_card[]
+    return stack[
+        h3['Access'],
+        p['who may read, write and grant in each project of the workspace, and the tables each shares; an admin needs no grant', id = 'acc-about', color = 'muted', size = 's'],
+        id = 'acc-access', gap = 's', pad = 'm', surface = 'card', border = true]
+
+--- ---- Project ----
+
+view _project_card[]
+    if len[known] eq 0
+        return stack[
+            h3['Project'],
+            p['The workspace holds no project yet: open one on the Projects page', id = 'acc-no-project', color = 'muted', size = 's'],
+            id = 'acc-project-group', gap = 's', pad = 'm', surface = 'card', border = true]
+    return stack[
+        h3['Project'],
+        row[
+            div[label['Project', select[known, project]], id = 'acc-project', class = 'ctl'],
+            _named['acc-project-name', 'Project name', picked, false],
+            _named['acc-project-folder', 'Folder', picked_folder, true],
+            gap = 'm', align = 'end', wrap = true],
+        id = 'acc-project-group', gap = 's', pad = 'm', surface = 'card', border = true]
+
+--- ---- People ----
+
+view _grant_row[g]
+    return row[
+        row[p[g.user, weight = 'bold', font = 'mono'], p[g.role, color = 'up', size = 's'], gap = 's', align = 'center'],
+        button['Remove', click = take[g.user], id = 'acc-grant-remove', confirm = 'Take `g.user`\'s grant on this project away?'],
+        justify = 'between', align = 'center', gap = 'm', wrap = true]
+
+view _grants[]
+    if len[listing] eq 0
+        return p['Nobody has a grant on this project: admins see it, nobody else does', id = 'acc-grants-empty', color = 'muted', size = 's']
+    rows = for g in listing
+        _grant_row[g]
+    return stack[rows, id = 'acc-grants', gap = 's']
+
+view _grant_form[]
+    if not may_here
+        return p['An admin, or the project\'s owner, grants on it', id = 'acc-may-not-grant', color = 'muted', size = 's']
+    if len[user_names] eq 0
+        return p['Add users first (Users)', id = 'acc-add-users-first', color = 'muted', size = 's']
+    return form[
+        row[
+            div[label['User', select[user_names, grant_user]], id = 'acc-grant-user', class = 'ctl'],
+            div[label['Role', select[['viewer', 'editor', 'owner'], grant_role]], id = 'acc-grant-role', class = 'ctl'],
+            button['Grant', id = 'acc-grant', class = 'primary'],
+            gap = 's', align = 'end', wrap = true],
+        submit = give]
+
+view _people_card[]
+    if len[known] eq 0
+        return stack[]
+    return stack[h3['People'], _grants[], _grant_form[], id = 'acc-people', gap = 'm', pad = 'm', surface = 'card', border = true]
+
+--- ---- Shared tables ----
+
 view _share_row[s]
     key = '`s.tbl`|`s.target`'
     return row[
-        row[p[s.tbl, weight = 'bold', font = 'mono'], p[_with_words[s.target], color = 'muted', size = 's'], gap = 's', align = 'center'],
-        button['Remove', click = stop_share[key], confirm = 'Stop sharing this table?'],
-        justify = 'between', align = 'center', gap = 'm']
+        row[p[s.tbl, weight = 'bold', font = 'mono'], p[_with_words[s.target], color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
+        button['Remove', click = stop_share[key], id = 'acc-share-remove', confirm = 'Stop sharing this table?'],
+        justify = 'between', align = 'center', gap = 'm', wrap = true]
 
-view _shared_out[]
+view _shares[]
     if len[shared_out] eq 0
-        return p['This project shares no table', color = 'muted', size = 's']
+        return p['This project shares no table', id = 'acc-shares-empty', color = 'muted', size = 's']
     rows = for s in shared_out
         _share_row[s]
-    return stack[rows, gap = 's']
+    return stack[rows, id = 'acc-shares', gap = 's']
 
 view _share_form[]
     if not may_here
         return stack[]
     if len[own_tables] eq 0
-        return p['This project holds no table to share yet', color = 'muted', size = 's']
+        return p['This project holds no table to share yet', id = 'acc-no-table', color = 'muted', size = 's']
     return form[
         row[
-            select[own_tables, share_tbl],
-            p['with', color = 'muted', size = 's'],
-            select[share_targets, share_with],
-            button['Share', class = 'primary'],
+            div[label['Table', select[own_tables, share_tbl]], id = 'acc-share-table', class = 'ctl'],
+            div[label['with', select[share_targets, share_with]], id = 'acc-share-with', class = 'ctl'],
+            button['Share', id = 'acc-share', class = 'primary'],
             gap = 's', align = 'end', wrap = true],
         submit = share_it]
 
 view _in_row[s]
-    return row[p['`s.source`:`s.tbl`', font = 'mono', size = 's'], p['a table of `s.source`', color = 'muted', size = 's'], gap = 's', align = 'center']
+    return row[p['`s.source`:`s.tbl`', font = 'mono', size = 's'], p['a table of `s.source`', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true]
 
 view _shared_in[]
     if len[shared_in] eq 0
         return stack[]
     rows = for s in shared_in
         _in_row[s]
-    return stack[p['Shared with this project', color = 'muted', size = 'xs', weight = 'bold'], stack[rows, gap = 'xs'], gap = 's']
+    return stack[p['Shared with this project', color = 'muted', size = 'xs', weight = 'bold'], stack[rows, gap = 'xs'], id = 'acc-shared-in', gap = 's']
 
-view _project[]
-    if len[known] eq 0
-        return p['The workspace holds no project yet: open one on the Projects page', color = 'muted', size = 's']
-    return stack[
-        row[p['Project', color = 'muted', size = 'xs', weight = 'bold'], select[known, project], gap = 's', align = 'center', wrap = true],
-        h2[picked],
-        p[picked_folder, color = 'muted', size = 'xs', font = 'mono'],
-        gap = 's']
-
-view _people[]
-    if len[known] eq 0
-        return stack[]
-    return stack[h2['People'], _grants[], _form[], gap = 'm', pad = 'm', surface = 'card', border = true]
-
-view _tables[]
+view _tables_card[]
     if len[known] eq 0
         return stack[]
     return stack[
-        h2['Shared tables'],
-        p['A table shared is read by the other project\'s readers under project:table — in its Catalog, on its Query page, on its dashboards — and written by nobody there.', color = 'muted', size = 's'],
-        _shared_out[],
+        h3['Shared tables'],
+        p['A table shared is read by the other project\'s readers under project:table — in its Catalog, on its Query page, on its dashboards — and written by nobody there.', id = 'acc-shared-about', color = 'muted', size = 's'],
+        _shares[],
         _share_form[],
         _shared_in[],
-        gap = 'm', pad = 'm', surface = 'card', border = true]
+        id = 'acc-shared-tables', gap = 'm', pad = 'm', surface = 'card', border = true]
+
+--- ---- the page ----
 
 view _body[]
-    return stack[
-        row[h1['Access'], p['who may read, write and grant in each project of the workspace, and the tables each shares; an admin needs no grant', color = 'muted', size = 's'], gap = 's', align = 'center', wrap = true],
-        stack[_project[], gap = 'm', pad = 'm', surface = 'card', border = true],
-        _people[],
-        _tables[],
-        gap = 'm']
+    return stack[_access_card[], _project_card[], _people_card[], _tables_card[], gap = 'm']
 
 view render[]
-    return workbench.screen['Access', 'Access', workbench.new_notebook[], _body[]]
+    return workbench.screen['Access', 'Access', stack[], _body[]]
 
 --- an admin grants a member a role on a project and takes it away; the
 --- member, no owner, grants nothing; the project's owner grants. A grant
@@ -354,4 +383,64 @@ test tables_are_shared_and_taken_back[]
     assert[len[workspace.table_shares[]] eq 1, 'a member who is no owner takes no share back']
     click[a, stop_share['orders|*']]
     assert[len[workspace.table_shares[]] eq 0]
+    gone = rm[workspace.base[]]
+
+--- where the page is not its design (spec/pages/access.yaml), on the four
+--- displays: the desk's render for web, vr and ar, the 390-wide for mobile
+fn _faults[desk, phone]
+    spec = 'spec/pages/access.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+fn _missing[desk]
+    return design.missing['spec/pages/access.yaml', desk, 'web', '']
+
+--- the page is its design on every display, in each state: no project; an
+--- admin with no users to grant to and no table to share; an admin with a
+--- grant given, a table shared and one shared with the project; a member
+--- who is no owner
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    change[m, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (no project: the Project card says so, and People and Shared tables are not drawn)
+    assert[_missing[html[a]] eq ['acc-project', 'acc-project-name', 'acc-project-folder', 'acc-grants-empty', 'acc-grants', 'acc-grant-remove', 'acc-may-not-grant', 'acc-add-users-first', 'acc-grant-user', 'acc-grant-role', 'acc-grant', 'acc-shared-about', 'acc-shares-empty', 'acc-shares', 'acc-share-remove', 'acc-no-table', 'acc-share-table', 'acc-share-with', 'acc-share', 'acc-shared-in'], join[_missing[html[a]], ', ']]
+    folder = projects.test_project['designed']
+    assert[folder.ok]
+    r = projects._register[projects.project_of[folder], true]
+    assert[r.ok]
+    change[a, 'changed', a.changed + 1]
+    change[m, 'changed', m.changed + 1]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (an admin, no users and no table: the empty lines stand for the lists
+    --- and the forms; nothing is shared with the project)
+    assert[_missing[html[a]] eq ['acc-no-project', 'acc-grants', 'acc-grant-remove', 'acc-may-not-grant', 'acc-grant-user', 'acc-grant-role', 'acc-grant', 'acc-shares', 'acc-share-remove', 'acc-share-table', 'acc-share-with', 'acc-share', 'acc-shared-in'], join[_missing[html[a]], ', ']]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    w = magpie.batch['`folder`/data/orders', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+    assert[w.ok]
+    assert[workspace.put_share['Other', 'stock', '*', 'ann', true].ok]
+    change[a, 'changed', a.changed + 1]
+    change[a, 'grant_user', 'bo']
+    change[a, 'grant_role', 'viewer']
+    click[a, give]
+    click[a, share_it]
+    change[m, 'changed', m.changed + 1]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (an admin with a grant and a share: the empty lines are not shown)
+    assert[_missing[html[a]] eq ['acc-no-project', 'acc-grants-empty', 'acc-may-not-grant', 'acc-add-users-first', 'acc-shares-empty', 'acc-no-table'], join[_missing[html[a]], ', ']]
+    b = app[render, wide = true]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    c = app[render, width = 390, wide = true]
+    change[c, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    found = _faults[html[b], html[c]]
+    assert[len[found] eq 0, join[found, '\n']]
+    assert['id="acc-may-not-grant"' in html[b], 'no acc-may-not-grant to a member who is no owner']
     gone = rm[workspace.base[]]
