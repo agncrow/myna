@@ -73,3 +73,34 @@ shell:
       type: button
       label: Close sidebar
       place: side
+    # the headset's own bar, under the page (Lory's drawn page draws it)
+    - id: bar-move
+      type: button
+      label: Move
+      place: bar
+      on: [vr, ar]
+    - id: bar-back
+      type: button
+      label: Back
+      place: bar
+      on: [vr, ar]
+    - id: bar-nearer
+      type: button
+      label: Nearer
+      place: bar
+      on: [vr, ar]
+    - id: bar-farther
+      type: button
+      label: Farther
+      place: bar
+      on: [vr, ar]
+    - id: bar-again
+      type: button
+      label: Again
+      place: bar
+      on: [vr, ar]
+    - id: bar-centre
+      type: button
+      label: Centre
+      place: bar
+      on: [vr, ar]
