@@ -635,11 +635,17 @@ fn _kind_word[draw]
         return 'Table'
     return 'Bars'
 
+--- a number tile is a figure: the design's `stat`, drawn as one
+fn _stat_class[draw]
+    if draw eq 'number'
+        return 'stat'
+    return ''
+
 --- the tile's drawing: the first tile of each kind carries the design's id
 --- for it (dashboard-tile-bars, -number, -table), the rest its class
 view _kind_box[t, first]
     if first
-        return stack[p[_kind_word[t.draw], color = 'muted', size = 'xs', class = 'dashboard-caption'], _drawn[t], id = 'dashboard-tile-`t.draw`', gap = 'xs', class = 'dashboard-tile-`t.draw`']
+        return stack[p[_kind_word[t.draw], color = 'muted', size = 'xs', class = 'dashboard-caption'], _drawn[t], id = 'dashboard-tile-`t.draw`', gap = 'xs', class = 'dashboard-tile-`t.draw` `_stat_class[t.draw]`']
     return stack[p[_kind_word[t.draw], color = 'muted', size = 'xs', class = 'dashboard-caption'], _drawn[t], gap = 'xs', class = 'dashboard-tile-`t.draw`']
 
 view _tile_card[t, first]

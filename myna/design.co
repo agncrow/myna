@@ -315,6 +315,20 @@ fn read_page[spec]
     ts = _kept_tab[ts, t]
     return Page[page_id, gs, ts, els]
 
+--- whether a tag carries the class `stat`
+fn _is_stat[head]
+    cls = _attr[head, 'class']
+    return ' stat ' in ' `cls` '
+
+--- whether a tag within the one at `at` carries the class `stat`
+fn _stat_within[heads, closes, at]
+    i = at + 1
+    while i lt closes[at]
+        if _is_stat[heads[i]]
+            return true
+        i = i + 1
+    return false
+
 --- `page_of[path]`: the design of the page in the YAML file at `path`
 fn page_of[path]
     s = read[path]
@@ -728,6 +742,10 @@ fn faults_of[page, html, surface, tab, widgets = 'widgets']
             if not empty
                 what = _found[f, tags[k]]
                 found = push[found, '`surface`: `e.id` (kind): the design says `want`; here it is `what`']
+        --- (a figure is drawn by the one component: the class `stat`, on it
+        --- or in it, which the stylesheet draws as the design's tile)
+        if want eq 'stat' and not _is_stat[heads[k]] and not _stat_within[heads, closes, k]
+            found = push[found, '`surface`: `e.id` (look): the design says stat; it does not carry the class “stat”, which draws a figure']
         ingroup = _group_around[ids, ups, gids, k]
         need = tokens[e.label]
         glabel = ''

@@ -348,7 +348,7 @@ view _card[name, heading, body]
 
 --- a stat: its label over its value
 view _stat[name, label, value]
-    return stack[p[label, size = 'xs', color = 'muted'], p[value, size = 's'], id = name, gap = 'none']
+    return stack[p[label, size = 'xs', color = 'muted'], p[value, size = 's'], id = name, gap = 'none', class = 'stat']
 
 view _status_words[status]
     if status eq 'FINISHED' or status eq 'OK'
@@ -396,14 +396,14 @@ view _run_card[r]
             a['Compare with…', href = '/experiments?current=`r.experiment`', id = 'run-compare-with', class = 'button'],
             justify = 'between', align = 'start', wrap = true],
         row[
-            stack[p['Status', size = 'xs', color = 'muted'], _status_words[r.status], id = 'run-status', gap = 'none'],
+            stack[p['Status', size = 'xs', color = 'muted'], _status_words[r.status], id = 'run-status', gap = 'none', class = 'stat'],
             _stat['run-started', 'Started', experiments.when_ms[r.start]],
             _stat['run-duration', 'Duration', experiments.took_words[r.start, r.finish]],
             _stat['run-user', 'User', r.user],
             _stat['run-source', 'Source', source],
             _parent_button[],
             _stat['run-lifecycle', 'Lifecycle', r.stage],
-            stack[p['Files', size = 'xs', color = 'muted'], p[_in_workspace[r.artifacts], size = 'xs', font = 'mono', title = r.artifacts], id = 'run-files', gap = 'none', class = 'run-files'],
+            stack[p['Files', size = 'xs', color = 'muted'], p[_in_workspace[r.artifacts], size = 'xs', font = 'mono', title = r.artifacts], id = 'run-files', gap = 'none', class = 'stat run-files'],
             gap = 'm', align = 'start', wrap = true, class = 'run-facts'],
         gap = 's']]
 

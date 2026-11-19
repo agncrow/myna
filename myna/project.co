@@ -270,7 +270,7 @@ view _card[group_id, name, body, cls]
 
 --- a text or a stat of the design: its label over its value
 view _fact[name, label, value]
-    return stack[p[label, size = 'xs', color = 'muted'], p[value, font = 'mono', size = 's'], id = name, gap = 'xs']
+    return stack[p[label, size = 'xs', color = 'muted'], p[value, font = 'mono', size = 's'], id = name, gap = 'xs', class = 'stat']
 
 --- a table of the design: its label over it, scrolling inside itself
 view _table_of[name, label, rows]

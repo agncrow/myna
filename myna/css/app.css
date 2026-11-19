@@ -338,3 +338,17 @@ a.button:hover { border-color: var(--crow-accent); }
 .proj-table { min-width: 0; max-width: 100%; }
 .proj-name p { overflow-wrap: anywhere; }
 .proj-workspace-card .crow-field input, .card.qform .crow-field input { max-width: 100%; }
+
+/* ---- a page as its design's wireframe draws it (Lory Studio, studio/web/design.css) ----
+   a card's heading in the case it is written, a field's label over its box,
+   a figure (class `stat`) a boxed tile with its label small and its value large */
+/* v2 */
+.mainbody .card h3 { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--crow-text); margin: 0; }
+.mainbody .crow-field { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.mainbody .crow-field > label, .mainbody .ctl > label:has(select) { font-size: 11px; line-height: 14px; color: var(--crow-muted); margin: 0; }
+.mainbody .ctl > label:has(select) { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+/* (a dashboard's number tile is a figure too) */
+.mainbody .stat, .mainbody .dashboard-tile-number { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; border: 1px solid var(--crow-border); border-radius: 9px; background: var(--crow-bg); padding: 8px 12px; min-width: 120px; box-sizing: border-box; gap: 2px; }
+.mainbody .stat > :first-child, .mainbody .dashboard-tile-number > :first-child { font-size: 11px; color: var(--crow-muted); text-transform: none; letter-spacing: 0; }
+/* (its value is its second part: a note may follow it) */
+.mainbody .stat > :nth-child(2), .mainbody .stat > :nth-child(2) *, .mainbody .dashboard-tile-number > :nth-child(2), .mainbody .dashboard-tile-number > :nth-child(2) * { font-size: 18px !important; font-weight: 600; }
