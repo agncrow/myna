@@ -1,0 +1,2231 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page code, "Code".
+--- Its flows: keep-the-code.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use custom.code as custom_code
+
+--- ---- what the flows take: each input, bound to its control ----
+
+code_cell_editor = ''
+code_text_editor = ''
+code_git_message = ''
+code_notebook_name = ''
+code_file_path = ''
+
+--- ---- the words of the entry last pressed in each list ----
+
+code_tree_entry = ''
+code_tabs_entry = ''
+code_schedule_entry = ''
+
+--- ---- what the page's address names (its route's path) ----
+
+current = ''
+tabbed = ''
+closed = ''
+naming = ''
+
+--- ---- each code editor's words, and its keys pressing the page's buttons ----
+
+--- code-cell-editor: its words as typed
+fn code_cell_editor_change[words]
+    code_cell_editor = words
+
+--- code-cell-editor's key save: its words kept, then code-cell-save pressed
+fn code_cell_editor_save[words]
+    code_cell_editor = words
+    code_cell_save_pressed[]
+
+--- code-cell-editor's key run: its words kept, then code-cell-run pressed
+fn code_cell_editor_run[words]
+    code_cell_editor = words
+    code_cell_run_pressed[]
+
+--- code-cell-editor's key whole: its words kept, then code-run-all pressed
+fn code_cell_editor_whole[words]
+    code_cell_editor = words
+    code_run_all_pressed[]
+
+--- code-text-editor: its words as typed
+fn code_text_editor_change[words]
+    code_text_editor = words
+
+--- code-text-editor's key save: its words kept, then code-text-save pressed
+fn code_text_editor_save[words]
+    code_text_editor = words
+    code_text_save_pressed[]
+
+--- code-text-editor's key run: its words kept, then code-run-file pressed
+fn code_text_editor_run[words]
+    code_text_editor = words
+    code_run_file_pressed[]
+
+--- code-text-editor's key whole: its words kept, then code-run-file pressed
+fn code_text_editor_whole[words]
+    code_text_editor = words
+    code_run_file_pressed[]
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+code_cells_picked = ''
+code_runs_picked = ''
+code_versions_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+tree_rounds = 0
+cells_v_rounds = 0
+about_rounds = 0
+no_files_rounds = 0
+runs_rounds = 0
+file_text_rounds = 0
+
+--- ---- what the flows give ----
+
+--- opened: one row, to its flow (flow keep-the-code)
+opened = frame.new[]
+
+--- editing: one row, to its flow (flow keep-the-code)
+editing = frame.new[]
+
+--- creating: one row, to its flow (flow keep-the-code)
+creating = frame.new[]
+
+--- as-text: one row, to its flow (flow keep-the-code)
+as_text = frame.new[]
+
+--- more: one row, to its flow (flow keep-the-code)
+more = frame.new[]
+
+--- ran: rows, to its flow (flow keep-the-code)
+ran = frame.new[]
+
+--- console: one row, to its flow (flow keep-the-code)
+console = frame.new[]
+
+--- moved: one row, to its flow (flow keep-the-code)
+moved = frame.new[]
+
+--- text-editing: one row, to its flow (flow keep-the-code)
+text_editing = frame.new[]
+
+--- history: rows, to its flow (flow keep-the-code)
+history = frame.new[]
+
+--- git: one row, to its flow (flow keep-the-code)
+git = frame.new[]
+
+--- ---- flow keep-the-code: The project's files are opened, written as cells or text, run, kept in git and restored ----
+
+--- asks tree: custom code code.tree, handed nothing
+derive tree
+    rounds = tree_rounds
+    return custom_code.tree[]
+
+--- asks no-files: custom code code.no_files, handed nothing
+derive no_files
+    rounds = no_files_rounds
+    return custom_code.no_files[]
+
+--- asks none-open: custom code code.none_open, handed current, closed
+derive none_open
+    return custom_code.none_open[current, closed]
+
+--- asks shown: custom code code.shown, handed current, closed
+derive shown
+    return custom_code.shown[current, closed]
+
+--- asks tabs: custom code code.tabs, handed tabbed, current, closed
+derive tabs_v
+    return custom_code.tabs[split[tabbed, '|'], current, closed]
+
+--- asks is-code: custom code code.is_code, handed current, closed
+derive is_code
+    return custom_code.is_code[current, closed]
+
+--- asks switch: custom code code.switch_words, handed current, closed, as-text
+derive switch
+    return custom_code.switch_words[current, closed, as_text]
+
+--- asks as-cells: custom code code.as_cells, handed current, closed, as-text
+derive as_cells
+    return custom_code.as_cells[current, closed, as_text]
+
+--- asks as-text-shown: custom code code.as_text_shown, handed current, closed, as-text
+derive as_text_shown
+    return custom_code.as_text_shown[current, closed, as_text]
+
+--- asks text-reading: custom code code.text_reading, handed current, closed, as-text, text-editing
+derive text_reading
+    return custom_code.text_reading[current, closed, as_text, text_editing]
+
+--- asks text-state: custom code code.text_state, handed current, closed, as-text, text-editing
+derive text_state
+    return custom_code.text_state[current, closed, as_text, text_editing]
+
+--- asks file-text: custom code code.file_text, handed current, closed, as-text, text-editing
+derive file_text
+    rounds = file_text_rounds
+    return custom_code.file_text[current, closed, as_text, text_editing]
+
+--- asks cells: custom code code.cell_rows, handed current, closed, as-text, ran, editing
+derive cells_v
+    rounds = cells_v_rounds
+    return custom_code.cell_rows[current, closed, as_text, ran, editing]
+
+--- asks run-note: custom code code.run_note, handed ran
+derive run_note
+    return custom_code.run_note[ran]
+
+--- asks variables: custom code code.variables, handed ran
+derive variables
+    return custom_code.variables[ran]
+
+--- asks about: custom code code.about, handed current, closed, history, ran
+derive about
+    rounds = about_rounds
+    return custom_code.about[current, closed, history, ran]
+
+--- asks schedule-choices: custom code code.schedule_choices, handed nothing
+derive schedule_choices
+    return custom_code.schedule_choices[]
+
+--- asks runs: custom code code.runs, handed current, closed, ran
+derive runs
+    rounds = runs_rounds
+    return custom_code.runs[current, closed, ran]
+
+--- asks run-shown: custom code code.run_shown, handed code-runs
+derive run_shown
+    return custom_code.run_shown[code_runs_picked]
+
+--- asks versions: custom code code.versions, handed history
+derive versions
+    return custom_code.versions[history]
+
+--- asks git-in: custom code code.git_in, handed git
+derive git_in
+    return custom_code.git_in[git]
+
+--- asks git-out: custom code code.git_out, handed git
+derive git_out
+    return custom_code.git_out[git]
+
+--- does open: custom code code.opened, when code-tree is pressed
+fn code_tree_pressed[one]
+    code_tree_entry = one
+    done_words = ''
+    got = custom_code.opened[code_tree_entry, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Files: `got.reason`']
+        return
+    opened = got
+    if len[got] gt 0
+        current = '`got.current[0]`'
+        tabbed = '`got.tabbed[0]`'
+        closed = '`got.closed[0]`'
+    editing = frame.new[]
+    as_text = frame.new[]
+    text_editing = frame.new[]
+    ran = frame.new[]
+    more = frame.new[]
+    tree_rounds = tree_rounds + 1
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does open-tab: custom code code.opened, when code-tabs is pressed
+fn code_tabs_pressed[one]
+    code_tabs_entry = one
+    done_words = ''
+    got = custom_code.opened[code_tabs_entry, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Open files: `got.reason`']
+        return
+    opened = got
+    if len[got] gt 0
+        current = '`got.current[0]`'
+        tabbed = '`got.tabbed[0]`'
+        closed = '`got.closed[0]`'
+    editing = frame.new[]
+    as_text = frame.new[]
+    text_editing = frame.new[]
+    ran = frame.new[]
+    more = frame.new[]
+    tree_rounds = tree_rounds + 1
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does close: custom code code.closed_shown, when code-tab-close is pressed
+fn code_tab_close_pressed[]
+    done_words = ''
+    got = custom_code.closed_shown[split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['✕: `got.reason`']
+        return
+    opened = got
+    if len[got] gt 0
+        current = '`got.current[0]`'
+        tabbed = '`got.tabbed[0]`'
+        closed = '`got.closed[0]`'
+    editing = frame.new[]
+    as_text = frame.new[]
+    text_editing = frame.new[]
+    ran = frame.new[]
+    more = frame.new[]
+    tree_rounds = tree_rounds + 1
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does new-notebook: sets naming, when code-new-notebook is pressed
+fn code_new_notebook_pressed[]
+    done_words = ''
+    naming = 'true'
+
+--- does first-new-notebook: sets naming, when code-first-new-notebook is pressed
+fn code_first_new_notebook_pressed[]
+    done_words = ''
+    naming = 'true'
+
+--- does none-new-notebook: sets naming, when code-none-new-notebook is pressed
+fn code_none_new_notebook_pressed[]
+    done_words = ''
+    naming = 'true'
+
+--- does notebook-cancel: sets naming, when code-notebook-cancel is pressed
+fn code_notebook_cancel_pressed[]
+    done_words = ''
+    naming = ''
+
+--- does create: custom code code.create, when code-notebook-create is pressed
+fn code_notebook_create_pressed[]
+    done_words = ''
+    got = custom_code.create[code_notebook_name, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Create: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        current = '`got.current[0]`'
+        tabbed = '`got.tabbed[0]`'
+        closed = '`got.closed[0]`'
+        naming = '`got.naming[0]`'
+        code_cell_editor = '`got.source[0]`'
+        code_cells_picked = '`got.at[0]`'
+    code_notebook_name = ''
+    as_text = frame.new[]
+    text_editing = frame.new[]
+    ran = frame.new[]
+    more = frame.new[]
+    tree_rounds = tree_rounds + 1
+    no_files_rounds = no_files_rounds + 1
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does new-file: custom code code.creating, when code-new-file is pressed
+fn code_new_file_pressed[]
+    done_words = ''
+    got = custom_code.creating[]
+    if not got.ok
+        notice['New file: `got.reason`']
+        return
+    creating = got
+
+--- does first-new-file: custom code code.creating, when code-first-new-file is pressed
+fn code_first_new_file_pressed[]
+    done_words = ''
+    got = custom_code.creating[]
+    if not got.ok
+        notice['New file: `got.reason`']
+        return
+    creating = got
+
+--- does none-new-file: custom code code.creating, when code-none-new-file is pressed
+fn code_none_new_file_pressed[]
+    done_words = ''
+    got = custom_code.creating[]
+    if not got.ok
+        notice['New file: `got.reason`']
+        return
+    creating = got
+
+--- does file-cancel: custom code code.put_away, when code-file-cancel is pressed
+fn code_file_cancel_pressed[]
+    done_words = ''
+    got = custom_code.put_away[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    creating = frame.new[]
+    code_file_path = ''
+
+--- does create-file: custom code code.create_file, when code-file-create is pressed
+fn code_file_create_pressed[]
+    done_words = ''
+    got = custom_code.create_file[code_file_path, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Create: `got.reason`']
+        return
+    opened = got
+    if len[got] gt 0
+        current = '`got.current[0]`'
+        tabbed = '`got.tabbed[0]`'
+        closed = '`got.closed[0]`'
+    creating = frame.new[]
+    code_file_path = ''
+    editing = frame.new[]
+    as_text = frame.new[]
+    text_editing = frame.new[]
+    ran = frame.new[]
+    more = frame.new[]
+    tree_rounds = tree_rounds + 1
+    no_files_rounds = no_files_rounds + 1
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does delete: custom code code.delete_shown, when code-delete-file is pressed
+fn code_delete_file_pressed[]
+    done_words = ''
+    got = custom_code.delete_shown[split[tabbed, '|'], current, closed, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Delete: `got.reason`']
+        return
+    opened = got
+    if len[got] gt 0
+        current = '`got.current[0]`'
+        tabbed = '`got.tabbed[0]`'
+        closed = '`got.closed[0]`'
+    editing = frame.new[]
+    as_text = frame.new[]
+    text_editing = frame.new[]
+    ran = frame.new[]
+    more = frame.new[]
+    tree_rounds = tree_rounds + 1
+    no_files_rounds = no_files_rounds + 1
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+    done_words = 'Deleted: its runs stay in the log, and its versions in git'
+    done_for = done_reader
+
+--- does switch: custom code code.switched, when code-view-switch is pressed
+fn code_view_switch_pressed[]
+    done_words = ''
+    got = custom_code.switched[as_text, text_editing, editing, code_cell_editor, current, closed, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['As text / As cells: `got.reason`']
+        return
+    as_text = got
+    editing = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does more: custom code code.toggled, when code-more is pressed
+fn code_more_pressed[]
+    done_words = ''
+    got = custom_code.toggled[more]
+    if not got.ok
+        notice['More: `got.reason`']
+        return
+    more = got
+
+--- does run-all: custom code code.run_all, when code-run-all is pressed
+fn code_run_all_pressed[]
+    done_words = ''
+    got = custom_code.run_all[current, closed, ran, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Run all: `got.reason`']
+        return
+    ran = got
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+    runs_rounds = runs_rounds + 1
+
+--- does run-to: custom code code.run_to, when code-cell-run is pressed
+fn code_cell_run_pressed[]
+    done_words = ''
+    if code_cells_picked eq ''
+        notice['Run: pick a row of Cells first']
+        return
+    got = custom_code.run_to[code_cells_picked, current, closed, ran, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Run: `got.reason`']
+        return
+    ran = got
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+    runs_rounds = runs_rounds + 1
+
+--- does run-file: custom code code.run_file, when code-run-file is pressed
+fn code_run_file_pressed[]
+    done_words = ''
+    got = custom_code.run_file[current, closed, editing, code_cell_editor, text_editing, code_text_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Run the file: `got.reason`']
+        return
+    console = got
+    text_editing = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does test-file: custom code code.test_file, when code-test-file is pressed
+fn code_test_file_pressed[]
+    done_words = ''
+    got = custom_code.test_file[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Test the file: `got.reason`']
+        return
+    console = got
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does check-file: custom code code.check_file, when code-check-file is pressed
+fn code_check_file_pressed[]
+    done_words = ''
+    got = custom_code.check_file[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Check the file: `got.reason`']
+        return
+    console = got
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does console-clear: custom code code.put_away, when code-console-clear is pressed
+fn code_console_clear_pressed[]
+    done_words = ''
+    got = custom_code.put_away[]
+    if not got.ok
+        notice['Clear: `got.reason`']
+        return
+    console = frame.new[]
+
+--- does schedule: custom code code.schedule, when code-schedule is pressed
+fn code_schedule_pressed[one]
+    code_schedule_entry = one
+    done_words = ''
+    got = custom_code.schedule[code_schedule_entry, current, closed, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Schedule: `got.reason`']
+        return
+    about_rounds = about_rounds + 1
+    done_words = 'The schedule is kept: the scheduler runs it while it runs (Jobs)'
+    done_for = done_reader
+
+--- does edit: custom code code.edit, when code-cell-edit is pressed
+fn code_cell_edit_pressed[]
+    done_words = ''
+    if code_cells_picked eq ''
+        notice['Edit: pick a row of Cells first']
+        return
+    got = custom_code.edit[code_cells_picked, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Edit: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        code_cell_editor = '`got.source[0]`'
+    cells_v_rounds = cells_v_rounds + 1
+
+--- does up: custom code code.moved_up, when code-cell-up is pressed
+fn code_cell_up_pressed[]
+    done_words = ''
+    if code_cells_picked eq ''
+        notice['↑: pick a row of Cells first']
+        return
+    got = custom_code.moved_up[code_cells_picked, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['↑: `got.reason`']
+        return
+    moved = got
+    if len[got] gt 0
+        code_cells_picked = '`got.at[0]`'
+    editing = frame.new[]
+    ran = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+
+--- does down: custom code code.moved_down, when code-cell-down is pressed
+fn code_cell_down_pressed[]
+    done_words = ''
+    if code_cells_picked eq ''
+        notice['↓: pick a row of Cells first']
+        return
+    got = custom_code.moved_down[code_cells_picked, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['↓: `got.reason`']
+        return
+    moved = got
+    if len[got] gt 0
+        code_cells_picked = '`got.at[0]`'
+    editing = frame.new[]
+    ran = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+
+--- does save: custom code code.save_cell, when code-cell-save is pressed
+fn code_cell_save_pressed[]
+    done_words = ''
+    got = custom_code.save_cell[editing, code_cell_editor, current, closed, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Save: `got.reason`']
+        return
+    editing = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does cancel: custom code code.put_away, when code-cell-cancel is pressed
+fn code_cell_cancel_pressed[]
+    done_words = ''
+    got = custom_code.put_away[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    editing = frame.new[]
+
+--- does delete-cell: custom code code.delete_cell, when code-cell-delete is pressed
+fn code_cell_delete_pressed[]
+    done_words = ''
+    if code_cells_picked eq ''
+        notice['Delete: pick a row of Cells first']
+        return
+    got = custom_code.delete_cell[code_cells_picked, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Delete: `got.reason`']
+        return
+    moved = got
+    if len[got] gt 0
+        code_cells_picked = '`got.at[0]`'
+    editing = frame.new[]
+    ran = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does add: custom code code.add_cell, when code-add-cell is pressed
+fn code_add_cell_pressed[]
+    done_words = ''
+    got = custom_code.add_cell[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['+ cell: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        code_cell_editor = '`got.source[0]`'
+        code_cells_picked = '`got.at[0]`'
+    ran = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does text-edit: custom code code.text_edit, when code-text-edit is pressed
+fn code_text_edit_pressed[]
+    done_words = ''
+    got = custom_code.text_edit[current, closed]
+    if not got.ok
+        notice['Edit: `got.reason`']
+        return
+    text_editing = got
+    if len[got] gt 0
+        code_text_editor = '`got.text[0]`'
+
+--- does text-save: custom code code.save_text, when code-text-save is pressed
+fn code_text_save_pressed[]
+    done_words = ''
+    got = custom_code.save_text[code_text_editor, current, closed, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Save: `got.reason`']
+        return
+    text_editing = frame.new[]
+    ran = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+    file_text_rounds = file_text_rounds + 1
+    about_rounds = about_rounds + 1
+
+--- does text-cancel: custom code code.put_away, when code-text-cancel is pressed
+fn code_text_cancel_pressed[]
+    done_words = ''
+    got = custom_code.put_away[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    text_editing = frame.new[]
+
+--- does history: custom code code.history, when code-history is pressed
+fn code_history_pressed[]
+    done_words = ''
+    got = custom_code.history[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['History: `got.reason`']
+        return
+    history = got
+    runs_rounds = runs_rounds + 1
+
+--- does history-close: custom code code.put_away, when code-history-close is pressed
+fn code_history_close_pressed[]
+    done_words = ''
+    got = custom_code.put_away[]
+    if not got.ok
+        notice['Close: `got.reason`']
+        return
+    history = frame.new[]
+
+--- does run-close: sets code-runs, when code-run-close is pressed
+fn code_run_close_pressed[]
+    done_words = ''
+    code_runs_picked = ''
+
+--- does restore: custom code code.restore, when code-restore is pressed
+fn code_restore_pressed[]
+    done_words = ''
+    if code_versions_picked eq ''
+        notice['Restore: pick a row of Versions: the file\'s commits first']
+        return
+    got = custom_code.restore[code_versions_picked, current, closed, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Restore: `got.reason`']
+        return
+    history = got
+    editing = frame.new[]
+    text_editing = frame.new[]
+    ran = frame.new[]
+    cells_v_rounds = cells_v_rounds + 1
+    file_text_rounds = file_text_rounds + 1
+    about_rounds = about_rounds + 1
+    done_words = 'Restored: the file holds the commit again (uncommitted)'
+    done_for = done_reader
+
+--- does git: custom code code.git_read, when code-git is pressed
+fn code_git_pressed[]
+    done_words = ''
+    got = custom_code.git_read[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Git: `got.reason`']
+        return
+    git = got
+    cells_v_rounds = cells_v_rounds + 1
+
+--- does git-close: custom code code.put_away, when code-git-close is pressed
+fn code_git_close_pressed[]
+    done_words = ''
+    got = custom_code.put_away[]
+    if not got.ok
+        notice['Close: `got.reason`']
+        return
+    git = frame.new[]
+
+--- does git-refresh: custom code code.git_read, when code-git-refresh is pressed
+fn code_git_refresh_pressed[]
+    done_words = ''
+    got = custom_code.git_read[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Refresh: `got.reason`']
+        return
+    git = got
+    cells_v_rounds = cells_v_rounds + 1
+
+--- does git-init: custom code code.git_init, when code-git-init is pressed
+fn code_git_init_pressed[]
+    done_words = ''
+    got = custom_code.git_init[access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Init: `got.reason`']
+        return
+    git = got
+    done_words = 'The code is a git repository now'
+    done_for = done_reader
+
+--- does git-commit: custom code code.git_commit, when code-git-commit is pressed
+fn code_git_commit_pressed[]
+    done_words = ''
+    got = custom_code.git_commit[code_git_message, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Commit: `got.reason`']
+        return
+    git = got
+    code_git_message = ''
+    cells_v_rounds = cells_v_rounds + 1
+    about_rounds = about_rounds + 1
+    done_words = 'Committed'
+    done_for = done_reader
+
+--- does git-pull: custom code code.git_pull, when code-git-pull is pressed
+fn code_git_pull_pressed[]
+    done_words = ''
+    got = custom_code.git_pull[access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Pull: `got.reason`']
+        return
+    git = got
+    tree_rounds = tree_rounds + 1
+    no_files_rounds = no_files_rounds + 1
+    cells_v_rounds = cells_v_rounds + 1
+    file_text_rounds = file_text_rounds + 1
+    about_rounds = about_rounds + 1
+    done_words = 'Pulled'
+    done_for = done_reader
+
+--- does git-push: custom code code.git_push, when code-git-push is pressed
+fn code_git_push_pressed[]
+    done_words = ''
+    got = custom_code.git_push[access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Push: `got.reason`']
+        return
+    git = got
+    done_words = 'Pushed'
+    done_for = done_reader
+
+--- the entries of code-tree: the path of tree, an entry a row
+fn code_tree_entries[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.path[i]`']
+        i = i + 1
+    return found
+
+--- an entry of code-tree, pressed: its words handed to the action it starts
+view _code_tree_entry[one, place]
+    return button[one, click = code_tree_pressed[one], id = 'code-tree-`place`', class = 'kit-entry']
+
+--- shows code-tree: the entries of tree
+view _code_tree[]
+    asked = tree
+    if not asked.ok
+        return stack[p['Files', color = 'muted', size = 'xs'], views.refused['tree could not be asked', '`asked.reason`'], id = 'code-tree', gap = 'xs', class = 'kit-list']
+    said = code_tree_entries[asked]
+    if len[said] eq 0
+        return views.entries['code-tree', 'Files', said, 'No files yet']
+    made = for i in range[len[said]]
+        _code_tree_entry[said[i], i + 1]
+    return views.pressed_entries['code-tree', 'Files', made]
+
+--- the entries of code-tabs: the path of tabs, an entry a row
+fn code_tabs_entries[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.path[i]`']
+        i = i + 1
+    return found
+
+--- an entry of code-tabs, pressed: its words handed to the action it starts
+view _code_tabs_entry[one, place]
+    return button[one, click = code_tabs_pressed[one], id = 'code-tabs-`place`', class = 'kit-entry']
+
+--- shows code-tabs: the entries of tabs
+view _code_tabs[]
+    asked = tabs_v
+    if not asked.ok
+        return stack[p['Open files', color = 'muted', size = 'xs'], views.refused['tabs could not be asked', '`asked.reason`'], id = 'code-tabs', gap = 'xs', class = 'kit-list']
+    said = code_tabs_entries[asked]
+    if len[said] eq 0
+        return views.entries['code-tabs', 'Open files', said, 'Nothing to show yet']
+    made = for i in range[len[said]]
+        _code_tabs_entry[said[i], i + 1]
+    return views.pressed_entries['code-tabs', 'Open files', made]
+
+--- shows code-file: the title of shown
+view _code_file[r]
+    if len[r] eq 0
+        return views.words['code-file', 'File name · kind']
+    return views.words['code-file', '`r.title[0]`']
+
+--- the words of code-view-switch: the words of switch, its label where it has none
+derive code_view_switch_words
+    asked = switch
+    if not asked.ok
+        return 'As text / As cells'
+    if len[asked] eq 0
+        return 'As text / As cells'
+    return '`asked.words[0]`'
+
+--- the entries of code-schedule: the words of schedule-choices, an entry a row
+fn code_schedule_entries[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.words[i]`']
+        i = i + 1
+    return found
+
+--- an entry of code-schedule, pressed: its words handed to the action it starts
+view _code_schedule_entry[one, place]
+    return button[one, click = code_schedule_pressed[one], id = 'code-schedule-`place`', class = 'kit-entry']
+
+--- shows code-schedule: the entries of schedule-choices
+view _code_schedule[]
+    asked = schedule_choices
+    if not asked.ok
+        return stack[p['Schedule', color = 'muted', size = 'xs'], views.refused['schedule-choices could not be asked', '`asked.reason`'], id = 'code-schedule', gap = 'xs', class = 'kit-list']
+    said = code_schedule_entries[asked]
+    if len[said] eq 0
+        return views.entries['code-schedule', 'Schedule', said, 'Nothing to show yet']
+    made = for i in range[len[said]]
+        _code_schedule_entry[said[i], i + 1]
+    return views.pressed_entries['code-schedule', 'Schedule', made]
+
+--- shows code-run-note: the line of run-note
+view _code_run_note[r]
+    if len[r] eq 0
+        return views.words['code-run-note', 'Last run of the cells']
+    return views.words['code-run-note', '`r.line[0]`']
+
+--- shows code-cells: cells as code cells, a card a row
+view _code_cells_head[words, k, did]
+    if did eq ''
+        return row[p[words, weight = 'bold', size = 's'], click = code_cells_chose[k], gap = 's', align = 'center', class = 'kit-code-cell-head']
+    return row[p[words, weight = 'bold', size = 's'], click = code_cells_chose[k], id = did, gap = 's', align = 'center', class = 'kit-code-cell-head']
+
+view _code_cells_card[f, i, first]
+    k = '`f.at[i]`'
+    mine = k eq code_cells_picked
+    words = views.code_cell_words['`f.number[i]`', '`f.status[i]`', '`f.took[i]`', mine]
+    said = '`f.output[i]`'
+    if '`f.editing[i]`' eq 'true'
+        return views.code_cell[_code_cells_head[words, k, 'code-cell-editing'], div[p['Cell editor', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], stack[widget['editor', props = map[text = code_cell_editor, mode = 'cell'], on = map[change = code_cell_editor_change, save = code_cell_editor_save, run = code_cell_editor_run, whole = code_cell_editor_whole]], class = 'code'], id = 'code-cell-editor', class = 'kit-code-editor'], views.code_output['', said], mine]
+    if first
+        return views.code_cell[_code_cells_head[words, k, 'code-cell-status'], views.code_source['code-cell-source', '`f.source[i]`'], views.code_output['code-cell-output', said], mine]
+    return views.code_cell[_code_cells_head[words, k, ''], views.code_source['', '`f.source[i]`'], views.code_output['', said], mine]
+
+view _code_cells[]
+    asked = cells_v
+    if not asked.ok
+        return views.refused['cells could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return p['No cells yet: + cell adds one', color = 'muted', size = 's', id = 'code-cells']
+    at = views.code_first_read[views.tile_texts[asked, 'editing']]
+    cards = for i in range[len[asked]]
+        _code_cells_card[asked, i, i eq at]
+    return views.code_cells['code-cells', cards]
+
+--- a cell of code-cells pressed: it is the cell picked
+fn code_cells_chose[k]
+    code_cells_picked = '`k`'
+
+--- the cell picked in code-cells, none where none is
+derive code_cells_row
+    f = cells_v
+    if not f.ok
+        return f
+    return f[f.at eq code_cells_picked]
+
+--- shows code-text-label: the line of text-state
+view _code_text_label[r]
+    if len[r] eq 0
+        return views.words['code-text-label', 'text / editing']
+    return views.words['code-text-label', '`r.line[0]`']
+
+--- shows code-text: the text of file-text
+view _code_text[r]
+    if len[r] eq 0
+        return views.listing['code-text', 'File text', '', false]
+    return views.listing['code-text', 'File text', '`r.text[0]`', '`r.crow[0]`' eq 'true']
+
+--- shows code-console-for: the what of console
+view _code_console_for[r]
+    if len[r] eq 0
+        return views.wrapped_words['code-console-for', 'What was run']
+    return views.wrapped_words['code-console-for', '`r.what[0]`']
+
+--- shows code-console: the said of console
+view _code_console[r]
+    if len[r] eq 0
+        return views.wrapped_block['code-console', 'Console output', '']
+    return views.wrapped_block['code-console', 'Console output', '`r.said[0]`']
+
+--- shows code-about-path: the path of about
+view _code_about_path[r]
+    if len[r] eq 0
+        return views.labelled['code-about-path', 'Path', '—']
+    return views.labelled['code-about-path', 'Path', '`r.path[0]`']
+
+--- shows code-about-cells: the cells of about
+view _code_about_cells[r]
+    if len[r] eq 0
+        return views.labelled['code-about-cells', 'Cells', '—']
+    return views.labelled['code-about-cells', 'Cells', '`r.cells[0]`']
+
+--- shows code-about-versions: the versions of about
+view _code_about_versions[r]
+    if len[r] eq 0
+        return views.labelled['code-about-versions', 'Versions', '—']
+    return views.labelled['code-about-versions', 'Versions', '`r.versions[0]`']
+
+--- shows code-about-reads: the reads of about
+view _code_about_reads[r]
+    if len[r] eq 0
+        return views.labelled['code-about-reads', 'Reads', '—']
+    return views.labelled['code-about-reads', 'Reads', '`r.reads[0]`']
+
+--- shows code-about-writes: the writes of about
+view _code_about_writes[r]
+    if len[r] eq 0
+        return views.labelled['code-about-writes', 'Writes', '—']
+    return views.labelled['code-about-writes', 'Writes', '`r.writes[0]`']
+
+--- shows code-about-schedule: the schedule of about
+view _code_about_schedule[r]
+    if len[r] eq 0
+        return views.labelled['code-about-schedule', 'Schedule', '—']
+    return views.labelled['code-about-schedule', 'Schedule', '`r.schedule[0]`']
+
+--- shows code-about-last-run: the last_run of about
+view _code_about_last_run[r]
+    if len[r] eq 0
+        return views.labelled['code-about-last-run', 'Last run', '—']
+    return views.labelled['code-about-last-run', 'Last run', '`r.last_run[0]`']
+
+--- the entries of code-variables: the pair of variables, an entry a row
+fn code_variables_entries[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.pair[i]`']
+        i = i + 1
+    return found
+
+--- shows code-variables: the entries of variables
+view _code_variables[]
+    asked = variables
+    if not asked.ok
+        return stack[p['Variables', color = 'muted', size = 'xs'], views.refused['variables could not be asked', '`asked.reason`'], id = 'code-variables', gap = 'xs', class = 'kit-list']
+    said = code_variables_entries[asked]
+    return views.entries['code-variables', 'Variables', said, 'Run the cells to see the names they leave']
+
+--- shows code-runs: runs as the design names and formats its columns
+--- (and marks the row picked: its run is code_runs_picked)
+fn code_runs_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.run[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _code_runs[]
+    asked = runs
+    if not asked.ok
+        return views.refused['runs could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No runs yet']
+    return table[code_runs_shown[asked, code_runs_picked], click = code_runs_chose, key = 'run', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of code-runs pressed: it is the row picked
+fn code_runs_chose[k]
+    code_runs_picked = '`k`'
+
+--- the row picked in code-runs, none where none is
+fn code_runs_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.run[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive code_runs_row
+    f = runs
+    if not f.ok
+        return f
+    return code_runs_row_of[f, code_runs_picked]
+
+--- shows code-versions: versions as the design names and formats its columns
+--- (and marks the row picked: its version is code_versions_picked)
+fn code_versions_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.version[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _code_versions[]
+    asked = versions
+    if not asked.ok
+        return views.refused['versions could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No commits yet: the Git drawer commits']
+    return table[code_versions_shown[asked, code_versions_picked], click = code_versions_chose, key = 'version', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of code-versions pressed: it is the row picked
+fn code_versions_chose[k]
+    code_versions_picked = '`k`'
+
+--- the row picked in code-versions, none where none is
+fn code_versions_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.version[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive code_versions_row
+    f = versions
+    if not f.ok
+        return f
+    return code_versions_row_of[f, code_versions_picked]
+
+--- shows code-run-title: the title of run-shown
+view _code_run_title[r]
+    if len[r] eq 0
+        return views.words['code-run-title', 'Run']
+    return views.words['code-run-title', '`r.title[0]`']
+
+--- shows code-run-output: the said of run-shown
+view _code_run_output[r]
+    if len[r] eq 0
+        return views.wrapped_block['code-run-output', 'Run output', '']
+    return views.wrapped_block['code-run-output', 'Run output', '`r.said[0]`']
+
+--- shows code-git-branch: the branch of git-in
+view _code_git_branch[r]
+    if len[r] eq 0
+        return views.labelled['code-git-branch', 'Branch', '—']
+    return views.labelled['code-git-branch', 'Branch', '`r.branch[0]`']
+
+--- shows code-git-changes: the changes of git-in
+view _code_git_changes[r]
+    if len[r] eq 0
+        return views.block['code-git-changes', 'Changes', '']
+    return views.block['code-git-changes', 'Changes', '`r.changes[0]`']
+
+--- ---- the page's groups ----
+
+view _code_files[]
+    return views.card['code-files', 'Files', _code_tree[]]
+
+view _code_no_files_yet[]
+    if not (code_first_page_showing or code_first_new_notebook_showing or code_first_new_file_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['code-no-files-yet', 'No files yet', stack[
+        _code_first_page_while[],
+        row[
+            _code_first_new_notebook_while[],
+            _code_first_new_file_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- code-first-page: shown while no-files has rows
+derive code_first_page_showing
+    asked = no_files
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_first_page_while[]
+    if not code_first_page_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['code-first-page', 'No files yet']
+
+--- code-first-new-notebook: shown while no-files has rows
+derive code_first_new_notebook_showing
+    asked = no_files
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_first_new_notebook_while[]
+    if not code_first_new_notebook_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New notebook', click = code_first_new_notebook_pressed, id = 'code-first-new-notebook']
+
+--- code-first-new-file: shown while no-files has rows
+derive code_first_new_file_showing
+    asked = no_files
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_first_new_file_while[]
+    if not code_first_new_file_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New file', click = code_first_new_file_pressed, id = 'code-first-new-file']
+
+view _code_no_file_is_open[]
+    if not (code_nothing_open_showing or code_none_new_notebook_showing or code_none_new_file_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['code-no-file-is-open', 'No file is open', stack[
+        _code_nothing_open_while[],
+        row[
+            _code_none_new_notebook_while[],
+            _code_none_new_file_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- code-nothing-open: shown while none-open has rows
+derive code_nothing_open_showing
+    asked = none_open
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_nothing_open_while[]
+    if not code_nothing_open_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['code-nothing-open', 'No file is open']
+
+--- code-none-new-notebook: shown while none-open has rows
+derive code_none_new_notebook_showing
+    asked = none_open
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_none_new_notebook_while[]
+    if not code_none_new_notebook_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New notebook', click = code_none_new_notebook_pressed, id = 'code-none-new-notebook']
+
+--- code-none-new-file: shown while none-open has rows
+derive code_none_new_file_showing
+    asked = none_open
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_none_new_file_while[]
+    if not code_none_new_file_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New file', click = code_none_new_file_pressed, id = 'code-none-new-file']
+
+view _code_open_files[]
+    if not (code_tabs_showing or code_tab_close_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['code-open-files', 'Open files', stack[
+        _code_tabs_while[],
+        row[
+            _code_tab_close_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- code-tabs: shown while shown has rows
+derive code_tabs_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_tabs_while[]
+    if not code_tabs_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_tabs[]
+
+--- code-tab-close: shown while shown has rows
+derive code_tab_close_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_tab_close_while[]
+    if not code_tab_close_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['✕', click = code_tab_close_pressed, id = 'code-tab-close', tip = 'Close the file shown']
+
+view _code_file_group[]
+    if not (code_file_showing or code_view_switch_showing or code_run_all_showing or code_more_showing or code_run_file_showing or code_test_file_showing or code_check_file_showing or code_schedule_showing or code_history_showing or code_git_showing or code_delete_file_showing or code_run_note_showing or code_done_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_shown = shown
+    r_run_note = run_note
+    return views.card['code-file-group', 'File', stack[
+        _code_file_while[r_shown],
+        row[
+            _code_view_switch_while[],
+            _code_run_all_while[],
+            _code_more_while[],
+            _code_run_file_while[],
+            _code_test_file_while[],
+            _code_check_file_while[],
+            gap = 's', align = 'end', wrap = true],
+        _code_schedule_while[],
+        row[
+            _code_history_while[],
+            _code_git_while[],
+            _code_delete_file_while[],
+            gap = 's', align = 'end', wrap = true],
+        _code_run_note_while[r_run_note],
+        row[
+            _code_done_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- code-file: shown while shown has rows
+derive code_file_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_file_while[r_shown]
+    if not code_file_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_file[r_shown]
+
+--- code-view-switch: shown while switch has rows
+derive code_view_switch_showing
+    asked = switch
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_view_switch_while[]
+    if not code_view_switch_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button[code_view_switch_words, click = code_view_switch_pressed, id = 'code-view-switch']
+
+--- code-run-all: shown while is-code has rows
+derive code_run_all_showing
+    asked = is_code
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_run_all_while[]
+    if not code_run_all_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Run all', click = code_run_all_pressed, id = 'code-run-all', tip = 'Run every cell (Ctrl+Shift+Enter)']
+
+--- code-more: shown while is-code has rows
+derive code_more_showing
+    asked = is_code
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_more_while[]
+    if not code_more_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['More', click = code_more_pressed, id = 'code-more']
+
+--- code-run-file: shown while more has rows
+derive code_run_file_showing
+    asked = more
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_run_file_while[]
+    if not code_run_file_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Run the file', click = code_run_file_pressed, id = 'code-run-file', tip = 'crow run -i, or its binary where it is compiled']
+
+--- code-test-file: shown while more has rows
+derive code_test_file_showing
+    asked = more
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_test_file_while[]
+    if not code_test_file_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Test the file', click = code_test_file_pressed, id = 'code-test-file', tip = 'crow test']
+
+--- code-check-file: shown while more has rows
+derive code_check_file_showing
+    asked = more
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_check_file_while[]
+    if not code_check_file_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Check the file', click = code_check_file_pressed, id = 'code-check-file', tip = 'crow build --ir: the type check']
+
+--- code-schedule: shown while more has rows
+derive code_schedule_showing
+    asked = more
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_schedule_while[]
+    if not code_schedule_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_schedule[]
+
+--- code-history: shown while shown has rows
+derive code_history_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_history_while[]
+    if not code_history_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['History', click = code_history_pressed, id = 'code-history']
+
+--- code-git: shown while shown has rows
+derive code_git_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_while[]
+    if not code_git_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Git', click = code_git_pressed, id = 'code-git']
+
+--- code-delete-file: shown while shown has rows
+derive code_delete_file_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_delete_file_while[]
+    if not code_delete_file_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Delete', click = code_delete_file_pressed, confirm = 'Delete the file shown? Its file goes; its runs stay in the log.', id = 'code-delete-file']
+
+--- code-run-note: shown while run-note has rows
+derive code_run_note_showing
+    asked = run_note
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_run_note_while[r_run_note]
+    if not code_run_note_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_run_note[r_run_note]
+
+--- code-done: shown while the page tells what was done
+derive code_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _code_done_while[]
+    if not code_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['code-done', done_words, 'success']
+
+view _code_cells_group[]
+    if not (code_cells_showing or code_cell_run_showing or code_cell_edit_showing or code_cell_up_showing or code_cell_down_showing or code_cell_save_showing or code_cell_cancel_showing or code_cell_delete_showing or code_add_cell_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['code-cells-group', 'Cells', stack[
+        _code_cells_while[],
+        row[
+            _code_cell_run_while[],
+            _code_cell_edit_while[],
+            _code_cell_up_while[],
+            _code_cell_down_while[],
+            _code_cell_save_while[],
+            _code_cell_cancel_while[],
+            _code_cell_delete_while[],
+            _code_add_cell_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- code-cells: shown while as-cells has rows
+derive code_cells_showing
+    asked = as_cells
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_cells_while[]
+    if not code_cells_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_cells[]
+
+--- code-cell-run: shown while as-cells has rows
+derive code_cell_run_showing
+    asked = as_cells
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_cell_run_while[]
+    if not code_cell_run_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Run', click = code_cell_run_pressed, disabled = code_cells_picked eq '', id = 'code-cell-run', tip = 'Save, then run the cells down to the one picked (Ctrl+Enter)']
+
+--- code-cell-edit: shown while as-cells has rows
+derive code_cell_edit_showing
+    asked = as_cells
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_cell_edit_while[]
+    if not code_cell_edit_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Edit', click = code_cell_edit_pressed, disabled = code_cells_picked eq '', id = 'code-cell-edit']
+
+--- code-cell-up: shown while as-cells has rows
+derive code_cell_up_showing
+    asked = as_cells
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_cell_up_while[]
+    if not code_cell_up_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['↑', click = code_cell_up_pressed, disabled = code_cells_picked eq '', id = 'code-cell-up', tip = 'Move the cell up']
+
+--- code-cell-down: shown while as-cells has rows
+derive code_cell_down_showing
+    asked = as_cells
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_cell_down_while[]
+    if not code_cell_down_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['↓', click = code_cell_down_pressed, disabled = code_cells_picked eq '', id = 'code-cell-down', tip = 'Move the cell down']
+
+--- code-cell-save: shown while editing has rows
+derive code_cell_save_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_cell_save_while[]
+    if not code_cell_save_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Save', click = code_cell_save_pressed, id = 'code-cell-save', tip = 'Save the cell (Ctrl+S)']
+
+--- code-cell-cancel: shown while editing has rows
+derive code_cell_cancel_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_cell_cancel_while[]
+    if not code_cell_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = code_cell_cancel_pressed, id = 'code-cell-cancel', tip = 'Forget the changes']
+
+--- code-cell-delete: shown while as-cells has rows
+derive code_cell_delete_showing
+    asked = as_cells
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_cell_delete_while[]
+    if not code_cell_delete_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Delete', click = code_cell_delete_pressed, disabled = code_cells_picked eq '', confirm = 'Delete the cell picked?', id = 'code-cell-delete']
+
+--- code-add-cell: shown while as-cells has rows
+derive code_add_cell_showing
+    asked = as_cells
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_add_cell_while[]
+    if not code_add_cell_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['+ cell', click = code_add_cell_pressed, id = 'code-add-cell', tip = 'Add a cell at the end']
+
+view _code_text_group[]
+    if not (code_text_label_showing or code_text_edit_showing or code_text_save_showing or code_text_cancel_showing or code_text_showing or code_text_editor_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_text_state = text_state
+    r_file_text = file_text
+    return views.card['code-text-group', 'Text', stack[
+        _code_text_label_while[r_text_state],
+        row[
+            _code_text_edit_while[],
+            _code_text_save_while[],
+            _code_text_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        _code_text_while[r_file_text],
+        row[
+            _code_text_editor_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- code-text-label: shown while as-text-shown has rows
+derive code_text_label_showing
+    asked = as_text_shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_text_label_while[r_text_state]
+    if not code_text_label_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_text_label[r_text_state]
+
+--- code-text-edit: shown while text-reading has rows
+derive code_text_edit_showing
+    asked = text_reading
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_text_edit_while[]
+    if not code_text_edit_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Edit', click = code_text_edit_pressed, id = 'code-text-edit']
+
+--- code-text-save: shown while text-editing has rows
+derive code_text_save_showing
+    asked = text_editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_text_save_while[]
+    if not code_text_save_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Save', click = code_text_save_pressed, id = 'code-text-save', tip = 'Save the file (Ctrl+S)']
+
+--- code-text-cancel: shown while text-editing has rows
+derive code_text_cancel_showing
+    asked = text_editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_text_cancel_while[]
+    if not code_text_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = code_text_cancel_pressed, id = 'code-text-cancel']
+
+--- code-text: shown while text-reading has rows
+derive code_text_showing
+    asked = text_reading
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_text_while[r_file_text]
+    if not code_text_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_text[r_file_text]
+
+--- code-text-editor: shown while text-editing has rows
+derive code_text_editor_showing
+    asked = text_editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_text_editor_while[]
+    if not code_text_editor_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[p['File editor', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], stack[widget['editor', props = map[text = code_text_editor, mode = 'file'], on = map[change = code_text_editor_change, save = code_text_editor_save, run = code_text_editor_run, whole = code_text_editor_whole]], class = 'code'], id = 'code-text-editor', class = 'kit-code-editor']
+
+view _code_console_group[]
+    if not (code_console_for_showing or code_console_clear_showing or code_console_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_console = console
+    return views.card['code-console-group', 'Console', stack[
+        _code_console_for_while[r_console],
+        row[
+            _code_console_clear_while[],
+            gap = 's', align = 'end', wrap = true],
+        _code_console_while[r_console],
+        gap = 's']]
+
+--- code-console-for: shown while console has rows
+derive code_console_for_showing
+    asked = console
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_console_for_while[r_console]
+    if not code_console_for_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_console_for[r_console]
+
+--- code-console-clear: shown while console has rows
+derive code_console_clear_showing
+    asked = console
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_console_clear_while[]
+    if not code_console_clear_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Clear', click = code_console_clear_pressed, id = 'code-console-clear']
+
+--- code-console: shown while console has rows
+derive code_console_showing
+    asked = console
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_console_while[r_console]
+    if not code_console_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_console[r_console]
+
+view _code_this_file[]
+    if not (code_about_path_showing or code_about_cells_showing or code_about_versions_showing or code_about_reads_showing or code_about_writes_showing or code_about_schedule_showing or code_about_last_run_showing or code_variables_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_about = about
+    return views.card['code-this-file', 'This file', stack[
+        _code_about_path_while[r_about],
+        _code_about_cells_while[r_about],
+        _code_about_versions_while[r_about],
+        _code_about_reads_while[r_about],
+        _code_about_writes_while[r_about],
+        _code_about_schedule_while[r_about],
+        _code_about_last_run_while[r_about],
+        _code_variables_while[],
+        gap = 's']]
+
+--- code-about-path: shown while about has rows
+derive code_about_path_showing
+    asked = about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_about_path_while[r_about]
+    if not code_about_path_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_about_path[r_about]
+
+--- code-about-cells: shown while about has rows
+derive code_about_cells_showing
+    asked = about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_about_cells_while[r_about]
+    if not code_about_cells_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_about_cells[r_about]
+
+--- code-about-versions: shown while about has rows
+derive code_about_versions_showing
+    asked = about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_about_versions_while[r_about]
+    if not code_about_versions_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_about_versions[r_about]
+
+--- code-about-reads: shown while about has rows
+derive code_about_reads_showing
+    asked = about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_about_reads_while[r_about]
+    if not code_about_reads_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_about_reads[r_about]
+
+--- code-about-writes: shown while about has rows
+derive code_about_writes_showing
+    asked = about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_about_writes_while[r_about]
+    if not code_about_writes_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_about_writes[r_about]
+
+--- code-about-schedule: shown while about has rows
+derive code_about_schedule_showing
+    asked = about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_about_schedule_while[r_about]
+    if not code_about_schedule_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_about_schedule[r_about]
+
+--- code-about-last-run: shown while about has rows
+derive code_about_last_run_showing
+    asked = about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_about_last_run_while[r_about]
+    if not code_about_last_run_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_about_last_run[r_about]
+
+--- code-variables: shown while about has rows
+derive code_variables_showing
+    asked = about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_variables_while[]
+    if not code_variables_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_variables[]
+
+view _code_history_group[]
+    if not (code_history_close_showing or code_runs_showing or code_versions_showing or code_restore_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['code-history-group', 'History', stack[
+        row[
+            _code_history_close_while[],
+            gap = 's', align = 'end', wrap = true],
+        _code_runs_while[],
+        _code_versions_while[],
+        row[
+            _code_restore_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- code-history-close: shown while history has rows
+derive code_history_close_showing
+    asked = history
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_history_close_while[]
+    if not code_history_close_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Close', click = code_history_close_pressed, id = 'code-history-close']
+
+--- code-runs: shown while history has rows
+derive code_runs_showing
+    asked = history
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_runs_while[]
+    if not code_runs_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['code-runs', 'Runs', _code_runs[]]
+
+--- code-versions: shown while history has rows
+derive code_versions_showing
+    asked = history
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_versions_while[]
+    if not code_versions_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['code-versions', 'Versions: the file\'s commits', _code_versions[]]
+
+--- code-restore: shown while history has rows
+derive code_restore_showing
+    asked = history
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_restore_while[]
+    if not code_restore_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Restore', click = code_restore_pressed, disabled = code_versions_picked eq '', confirm = 'Make the file hold this commit\'s text again?', id = 'code-restore', tip = 'Make the file hold the commit picked again']
+
+--- code-history-group drawn as a drawer: open while any of its parts is shown
+derive code_history_group_open
+    return code_history_close_showing or code_runs_showing or code_versions_showing or code_restore_showing
+
+view _code_history_group_layer[]
+    return drawer[stack[
+        _code_history_group[],
+        gap = 's', class = 'kit-layer'], open = code_history_group_open, side = 'right']
+
+view _code_git_group[]
+    if not (code_git_close_showing or code_git_none_showing or code_git_init_showing or code_git_branch_showing or code_git_changes_showing or code_git_message_showing or code_git_commit_showing or code_git_pull_showing or code_git_push_showing or code_git_refresh_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_git_in = git_in
+    return views.card['code-git-group', 'Git', stack[
+        row[
+            _code_git_close_while[],
+            gap = 's', align = 'end', wrap = true],
+        _code_git_none_while[],
+        row[
+            _code_git_init_while[],
+            gap = 's', align = 'end', wrap = true],
+        _code_git_branch_while[r_git_in],
+        _code_git_changes_while[r_git_in],
+        row[
+            _code_git_message_while[],
+            _code_git_commit_while[],
+            _code_git_pull_while[],
+            _code_git_push_while[],
+            _code_git_refresh_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- code-git-close: shown while git has rows
+derive code_git_close_showing
+    asked = git
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_close_while[]
+    if not code_git_close_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Close', click = code_git_close_pressed, id = 'code-git-close']
+
+--- code-git-none: shown while git-out has rows
+derive code_git_none_showing
+    asked = git_out
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_none_while[]
+    if not code_git_none_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['code-git-none', 'The code is not a git repository']
+
+--- code-git-init: shown while git-out has rows
+derive code_git_init_showing
+    asked = git_out
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_init_while[]
+    if not code_git_init_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Init', click = code_git_init_pressed, id = 'code-git-init', tip = 'git init']
+
+--- code-git-branch: shown while git-in has rows
+derive code_git_branch_showing
+    asked = git_in
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_branch_while[r_git_in]
+    if not code_git_branch_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_git_branch[r_git_in]
+
+--- code-git-changes: shown while git-in has rows
+derive code_git_changes_showing
+    asked = git_in
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_changes_while[r_git_in]
+    if not code_git_changes_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_git_changes[r_git_in]
+
+--- code-git-message: shown while git-in has rows
+derive code_git_message_showing
+    asked = git_in
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_message_while[]
+    if not code_git_message_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Message', code_git_message, type = 'text', id = 'code-git-message', class = 'ctl']
+
+--- code-git-commit: shown while git-in has rows
+derive code_git_commit_showing
+    asked = git_in
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_commit_while[]
+    if not code_git_commit_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Commit', click = code_git_commit_pressed, id = 'code-git-commit', class = 'primary']
+
+--- code-git-pull: shown while git-in has rows
+derive code_git_pull_showing
+    asked = git_in
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_pull_while[]
+    if not code_git_pull_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Pull', click = code_git_pull_pressed, id = 'code-git-pull']
+
+--- code-git-push: shown while git-in has rows
+derive code_git_push_showing
+    asked = git_in
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_push_while[]
+    if not code_git_push_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Push', click = code_git_push_pressed, id = 'code-git-push']
+
+--- code-git-refresh: shown while git-in has rows
+derive code_git_refresh_showing
+    asked = git_in
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_git_refresh_while[]
+    if not code_git_refresh_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Refresh', click = code_git_refresh_pressed, id = 'code-git-refresh']
+
+--- code-git-group drawn as a drawer: open while any of its parts is shown
+derive code_git_group_open
+    return code_git_close_showing or code_git_none_showing or code_git_init_showing or code_git_branch_showing or code_git_changes_showing or code_git_message_showing or code_git_commit_showing or code_git_pull_showing or code_git_push_showing or code_git_refresh_showing
+
+view _code_git_group_layer[]
+    return drawer[stack[
+        _code_git_group[],
+        gap = 's', class = 'kit-layer'], open = code_git_group_open, side = 'right']
+
+view _code_run[]
+    if not (code_run_title_showing or code_run_close_showing or code_run_output_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_run_shown = run_shown
+    return views.card['code-run', 'Run', stack[
+        _code_run_title_while[r_run_shown],
+        row[
+            _code_run_close_while[],
+            gap = 's', align = 'end', wrap = true],
+        _code_run_output_while[r_run_shown],
+        gap = 's']]
+
+--- code-run-title: shown while a row of code-runs is picked
+derive code_run_title_showing
+    return code_runs_picked ne ''
+
+view _code_run_title_while[r_run_shown]
+    if not code_run_title_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_run_title[r_run_shown]
+
+--- code-run-close: shown while a row of code-runs is picked
+derive code_run_close_showing
+    return code_runs_picked ne ''
+
+view _code_run_close_while[]
+    if not code_run_close_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Close', click = code_run_close_pressed, disabled = code_runs_picked eq '', id = 'code-run-close']
+
+--- code-run-output: shown while a row of code-runs is picked
+derive code_run_output_showing
+    return code_runs_picked ne ''
+
+view _code_run_output_while[r_run_shown]
+    if not code_run_output_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _code_run_output[r_run_shown]
+
+--- code-run drawn as a dialog: open while any of its parts is shown
+derive code_run_open
+    return code_run_title_showing or code_run_close_showing or code_run_output_showing
+
+view _code_run_layer[]
+    return modal[stack[
+        _code_run[],
+        gap = 's', class = 'kit-layer'], open = code_run_open]
+
+view _code_new_notebook_group[]
+    if not (code_notebook_name_showing or code_notebook_create_showing or code_notebook_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['code-new-notebook-group', 'New notebook', form[
+        row[
+            _code_notebook_name_while[],
+            _code_notebook_create_while[],
+            _code_notebook_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = code_notebook_create_pressed]]
+
+--- code-notebook-name: shown while naming holds true
+derive code_notebook_name_showing
+    return naming eq 'true'
+
+view _code_notebook_name_while[]
+    if not code_notebook_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Name', code_notebook_name, type = 'text', id = 'code-notebook-name', class = 'ctl']
+
+--- code-notebook-create: shown while naming holds true
+derive code_notebook_create_showing
+    return naming eq 'true'
+
+view _code_notebook_create_while[]
+    if not code_notebook_create_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Create', click = code_notebook_create_pressed, id = 'code-notebook-create', class = 'primary']
+
+--- code-notebook-cancel: shown while naming holds true
+derive code_notebook_cancel_showing
+    return naming eq 'true'
+
+view _code_notebook_cancel_while[]
+    if not code_notebook_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = code_notebook_cancel_pressed, id = 'code-notebook-cancel']
+
+--- code-new-notebook-group drawn as a dialog: open while any of its parts is shown
+derive code_new_notebook_group_open
+    return code_notebook_name_showing or code_notebook_create_showing or code_notebook_cancel_showing
+
+view _code_new_notebook_group_layer[]
+    return modal[stack[
+        _code_new_notebook_group[],
+        gap = 's', class = 'kit-layer'], open = code_new_notebook_group_open]
+
+view _code_new_file_group[]
+    if not (code_file_path_showing or code_file_create_showing or code_file_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['code-new-file-group', 'New file', form[
+        row[
+            _code_file_path_while[],
+            _code_file_create_while[],
+            _code_file_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = code_file_create_pressed]]
+
+--- code-file-path: shown while creating has rows
+derive code_file_path_showing
+    asked = creating
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_file_path_while[]
+    if not code_file_path_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Path', code_file_path, type = 'text', id = 'code-file-path', tip = 'A path inside the project, as app/orders.co or docs/notes.md', class = 'ctl']
+
+--- code-file-create: shown while creating has rows
+derive code_file_create_showing
+    asked = creating
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_file_create_while[]
+    if not code_file_create_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Create', click = code_file_create_pressed, id = 'code-file-create', class = 'primary']
+
+--- code-file-cancel: shown while creating has rows
+derive code_file_cancel_showing
+    asked = creating
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _code_file_cancel_while[]
+    if not code_file_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = code_file_cancel_pressed, id = 'code-file-cancel']
+
+--- code-new-file-group drawn as a dialog: open while any of its parts is shown
+derive code_new_file_group_open
+    return code_file_path_showing or code_file_create_showing or code_file_cancel_showing
+
+view _code_new_file_group_layer[]
+    return modal[stack[
+        _code_new_file_group[],
+        gap = 's', class = 'kit-layer'], open = code_new_file_group_open]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _code_files[],
+        _code_no_files_yet[],
+        _code_no_file_is_open[],
+        _code_open_files[],
+        _code_file_group[],
+        _code_cells_group[],
+        _code_text_group[],
+        _code_console_group[],
+        _code_this_file[],
+        _code_history_group_layer[],
+        _code_git_group_layer[],
+        _code_run_layer[],
+        _code_new_notebook_group_layer[],
+        _code_new_file_group_layer[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        button['New notebook', click = code_new_notebook_pressed, id = 'code-new-notebook'],
+        button['New file', click = code_new_file_pressed, id = 'code-new-file'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Code', 'Code', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/code.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_keep_the_code_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="code-tree"' in html[a], 'code-tree is shown']
+    click[a, code_new_notebook_pressed]
+    assert['id="code-notebook-name"' in html[a], 'code-notebook-name is shown']
+    click[a, code_notebook_cancel_pressed]
+    assert['id="code-tree"' in html[a], 'code-tree is shown']

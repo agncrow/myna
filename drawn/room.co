@@ -130,7 +130,7 @@ fn cell_of[j, at]
             band_from = push[band_from, 0.0 + m.from]
             band_to = push[band_to, 0.0 + m.to]
             band_tone = push[band_tone, '`m.tone`']
-    wall.Cell[window.text_of[j, 'id', 'c`at`'], window.text_of[j, 'kind', 'candles'], window.text_of[j, 'title', ''], window.text_of[j, 'note', ''], window.texts_of[j, 'labels'], _numbers_of[j, 'values'], window.texts_of[j, 'tips'], window.text_of[j, 'color', 'blue'], window.text_of[j, 'unit', 'count'], window.flag_of[j, 'area'], window.flag_of[j, 'dots'], window.flag_of[j, 'pick'], ranged, y0, y1, '`j`', window.text_of[j, 'day', ''], window.text_of[j, 'symbol', ''], span, base, from, to, head, window.flag_of[j, 'playing'], last, visible, window.flag_of[j, 'vwap'], window.flag_of[j, 'volume'], window.text_of[j, 'edge', ''], mark_s, mark_p, mark_w, mark_up, level_p, level_w, level_c, band_from, band_to, band_tone]
+    wall.Cell[window.text_of[j, 'id', 'c`at`'], window.text_of[j, 'kind', 'candles'], window.text_of[j, 'title', ''], window.text_of[j, 'note', ''], window.texts_of[j, 'labels'], _numbers_of[j, 'values'], window.texts_of[j, 'tips'], window.text_of[j, 'color', 'blue'], window.text_of[j, 'unit', 'count'], window.flag_of[j, 'area'], window.flag_of[j, 'dots'], window.flag_of[j, 'pick'], ranged, y0, y1, '`j`', window.text_of[j, 'day', ''], window.text_of[j, 'symbol', ''], span, base, from, to, head, window.flag_of[j, 'playing'], last, visible, window.flag_of[j, 'vwap'], window.flag_of[j, 'volume'], window.text_of[j, 'edge', ''], mark_s, mark_p, mark_w, mark_up, level_p, level_w, level_c, band_from, band_to, band_tone, _numbers_of[j, 'xs'], window.texts_of[j, 'names'], _numbers_of[j, 'counts']]
 
 --- a widget as the host told it, read as a grid of Kite's wall: which
 --- widget it is (`n`), its box, and the charts its words (its props'
@@ -330,6 +330,20 @@ test a_widgets_charts_are_read_and_laid_as_the_page_lays_them[]
     told.grids[0].bars eq '/app/bars'
     told.grids[0].candles eq '/app/candles'
     len[told.lines] eq 0
+
+--- several lines on one chart and points of one value against another
+--- are read with their numbers across, each line's name and how many of
+--- the values are its
+test several_lines_and_points_are_read_with_their_numbers_across[]
+    spec = encode['{"min_w": 300, "max_cols": 2, "h": 200, "charts": [{"id": "loss", "kind": "lines", "title": "Loss", "names": ["a", "b"], "counts": [3, 2], "xs": [0, 1, 2, 0, 2], "values": [3, 2, 1, 4, 2]}, {"id": "vs", "kind": "points", "title": "lr vs loss", "xs": [0.1, 0.2], "values": [2, 1], "tips": ["one", "two"]}]}']
+    s = widgets_heard[fresh_charts[], _room[_given['{"t": "widgets", "list": [{"n": 0, "kind": "chart", "x": 0, "y": 0, "w": 900, "h": 200, "props": {"spec": `spec`}, "room": {}}]}']]]
+    k = s.grids[0]
+    k.cells[0].form eq 'lines'
+    len[k.cells[0].xs] eq 5
+    k.cells[0].names[1] eq 'b'
+    k.cells[0].counts[0] eq 3.0
+    k.cells[1].form eq 'points'
+    k.cells[1].xs[1] eq 0.2
 
 fn _candle_charts[]
     spec = encode['{"min_w": 380, "max_cols": 3, "h": 390, "charts": [{"id": "one", "kind": "candles", "title": "AA · 1 m", "day": "2026-11-06", "symbol": "AA", "span": 60, "from": 14400, "to": 34200, "head": 14461, "playing": false, "last": 0, "visible": 120, "vwap": true, "volume": true, "marks": [{"s": 14401, "p": 10.2, "w": "B 100", "side": "buy"}], "lines": [{"p": 10.5, "w": "stop", "color": "#ef4444"}], "bands": [{"from": 14400, "to": 14460, "tone": "won"}]}, {"id": "m-AA", "kind": "mini", "title": "AA", "day": "2026-11-06", "symbol": "AA", "span": 60, "base": 60, "edge": "#22c55e", "pick": true}]}']

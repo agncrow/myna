@@ -1,0 +1,149 @@
+--- The Catalog's behaviour, the hand page's tests carried over to the
+--- page Build writes (generated/catalog.co): a table a cell wrote is
+--- listed and opened, a project's tables are its own and Myna's are
+--- Myna's, a shared table is listed apart and opened, and the page is its
+--- design in each state. Run from Myna's folder with MYNA_DATA set.
+use web, ui, frame, magpie
+use myna.workspace
+use myna.projects
+use myna.design
+use generated.catalog
+
+--- a table a cell wrote is listed with its size and opened to its rows
+test a_table_is_listed_and_opened[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch['`workspace.home[]`/orders', frame.new[item = ['apples', 'pears'], qty = [3, 5]], by = ['item']]
+    a = app[catalog.render, wide = true]
+    l = a.own_tables
+    assert[len[l] eq 1]
+    assert[str[l.origin[0]] eq 'notebooks']
+    assert['orders' in html[a]]
+    assert['id="cat-pick-hint"' in html[a]]
+    click[a, catalog.cat_tables_chose['orders']]
+    assert['`a.chosen.table[0]`' eq 'orders']
+    shown = html[a]
+    assert['pears' in shown]
+    assert['orders · 2 rows · newest version of each key' in shown]
+    assert['href="/query?qry_table=orders"' in shown]
+    assert['id="cat-pick-hint"' not in shown]
+    click[a, catalog.cat_close_pressed]
+    assert[len[a.chosen] eq 0]
+    assert['id="cat-pick-hint"' in html[a]]
+    gone = rm[workspace.code[]]
+
+--- in an open project's workspace a table is the project's, and Myna's
+--- own logs are Myna's
+test a_projects_tables_are_its_own[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    made = projects.test_project['catproj']
+    assert[made.ok]
+    p = projects.open_folder[made]
+    assert[p.ok]
+    w = magpie.batch['`workspace.home[]`/orders', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+    r = workspace.put_run['x', '2026-11-07T10:00:00Z', 'you', 1, 'ok', 1, '']
+    a = app[catalog.render, wide = true]
+    l = a.own_tables
+    of_orders = ''
+    of_boards = ''
+    n = 0
+    while n lt len[l]
+        if str[l.table[n]] eq 'orders'
+            of_orders = str[l.origin[n]]
+        if str[l.table[n]] eq '_runs'
+            of_boards = str[l.origin[n]]
+        n = n + 1
+    assert[of_orders eq 'Proj']
+    assert[of_boards eq 'Myna']
+    done = projects.close_project[]
+    assert[workspace.scratch[]]
+    gone = rm[workspace.code[]]
+
+--- a table another project of the workspace shares is listed apart from
+--- the project's own, and opened to its rows; one row is picked between
+--- the two lists
+test a_shared_table_is_listed_and_opened[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    one = projects.test_project['one']
+    two = projects.test_project['two']
+    assert[one.ok]
+    assert[two.ok]
+    w = write['`one`/myna.json', projects.hello_manifest['One']]
+    w = write['`two`/myna.json', projects.hello_manifest['Two']]
+    assert[projects.open_folder[one].ok]
+    b = magpie.batch['`one`/data/orders', frame.new[item = ['apples', 'pears'], qty = [3, 5]], by = ['item']]
+    assert[b.ok]
+    assert[projects.open_folder[two].ok]
+    m = magpie.batch['`two`/data/notes', frame.new[id = [1], body = ['hi']], by = ['id']]
+    a = app[catalog.render, wide = true]
+    assert[not ('Shared with this project' in html[a])]
+    assert[workspace.put_share['One', 'orders', 'Two', 'you', true].ok]
+    s = app[catalog.render, wide = true]
+    drawn = html[s]
+    assert['Shared with this project' in drawn]
+    assert['One:orders' in drawn]
+    assert['the tables of Two' in drawn]
+    click[s, catalog.cat_tables_chose['notes']]
+    assert['`s.chosen.table[0]`' eq 'notes']
+    click[s, catalog.cat_shared_chose['One:orders']]
+    assert['`s.chosen.table[0]`' eq 'One:orders']
+    assert[s.cat_tables_picked eq '']
+    assert['pears' in html[s]]
+    click[s, catalog.cat_close_pressed]
+    assert[len[s.chosen] eq 0]
+    done = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+--- the page as one display draws it in a state: its faults against
+--- design/pages/catalog.yaml on the desk's and the headsets'
+fn _faults_in[desk, phone]
+    spec = 'design/pages/catalog.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+--- the page is its design on every display: with no tables, then with a
+--- table of its own, one shared and one picked
+test the_page_is_its_design_in_each_state[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    spec = 'design/pages/catalog.yaml'
+    e = app[catalog.render, wide = true]
+    em = app[catalog.render, width = 390, wide = true]
+    bare = html[e]
+    found = _faults_in[bare, html[em]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (no tables: none listed, none shared, none picked)
+    for sf in design.surfaces[]
+        assert[design.missing[spec, bare, sf, ''] eq ['cat-tables', 'cat-shared', 'cat-picked', 'cat-query', 'cat-close', 'cat-rows'], '`sf`: `design.missing[spec, bare, sf, \'\']`']
+    one = projects.test_project['one']
+    two = projects.test_project['two']
+    w = write['`one`/myna.json', projects.hello_manifest['One']]
+    w = write['`two`/myna.json', projects.hello_manifest['Two']]
+    assert[projects.open_folder[one].ok]
+    b = magpie.batch['`one`/data/orders', frame.new[item = ['apples', 'pears'], qty = [3, 5]], by = ['item']]
+    assert[projects.open_folder[two].ok]
+    m = magpie.batch['`two`/data/notes', frame.new[id = [1], body = ['hi']], by = ['id']]
+    assert[workspace.put_share['One', 'orders', 'Two', 'you', true].ok]
+    s = app[catalog.render, wide = true]
+    sm = app[catalog.render, width = 390, wide = true]
+    click[s, catalog.cat_shared_chose['One:orders']]
+    click[sm, catalog.cat_shared_chose['One:orders']]
+    drawn = html[s]
+    found2 = _faults_in[drawn, html[sm]]
+    assert[len[found2] eq 0, join[found2, '\n']]
+    --- (tables there and one picked: no empty line, no hint to pick)
+    for sf in design.surfaces[]
+        assert[design.missing[spec, drawn, sf, ''] eq ['cat-empty', 'cat-pick-hint'], '`sf`: `design.missing[spec, drawn, sf, \'\']`']
+    done = projects.close_project[]
+    gone = rm[workspace.base[]]

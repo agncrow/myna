@@ -1,0 +1,317 @@
+--- Myna's schedules: the flows an app's definition says run on a schedule
+--- (lory/packages/design, a flow's `starts: { schedule: … }`). Build
+--- writes each as a program of its own, scheduled/<flow>.co, and lists
+--- them in schedules.json beside the app's manifest; Myna's scheduler
+--- (scheduler.co) asks `round` at each of its rounds. A schedule that is
+--- due runs in the app's folder, handed the app's data folder, with no
+--- page open, and each run is kept in the table _schedule_runs there: its
+--- flow, when it ran (`at`), how long it took (`took_ms`), what it said
+--- (`said`, its `said: …` line) and its fault (`fault`, '' where it ran
+--- well). The designer reads that table ("Its last runs"), and a page's
+--- question over the table a schedule writes reads its last run, so it is
+--- asked again when a run ends.
+---
+--- When: on `days`, each (every day), weekdays (Monday to Friday) or market
+--- (the days the NYSE trades: finch's market package, its calendar), at
+--- `at` (HH:MM) on the clock of the time zone `zone`. A schedule is next
+--- due at its first time after its last run, or after the scheduler began
+--- where it never ran. A run that fails is kept with its fault, and the
+--- next is due as if it had not failed. A time missed while no scheduler
+--- ran is made up once at most (one run, not one a time missed).
+use frame, magpie
+use market.sessions
+
+struct Schedule [flow, label, program, days, at, zone, writes]
+
+--- the folder of the runs kept, in an app's data folder
+fn runs_dir[data]
+    return '`data`/_schedule_runs'
+
+--- ---- an app's schedules, as Build lists them ----
+
+fn _no_schedules[]
+    return slice[[Schedule['', '', '', '', '', '', '']], 0, 0]
+
+fn _tx[j, key]
+    v = j[key]
+    if not v.ok
+        return ''
+    return '`v`'
+
+fn _listed[j, key]
+    v = j[key]
+    if not v.ok
+        return j
+    return v
+
+fn _item[xs, i]
+    v = xs[i]
+    if not v.ok
+        return xs
+    return v
+
+fn _count[j, key]
+    v = j[key]
+    if not v.ok
+        return 0
+    return len[v]
+
+fn _parsed[path]
+    t = read[path]
+    if not t.ok
+        return json['{}']
+    return json[t]
+
+--- the schedules an app's folder lists (schedules.json), none where it
+--- lists none
+fn listed[folder]
+    found = _no_schedules[]
+    path = '`folder`/schedules.json'
+    if not exists[path]
+        return found
+    j = _parsed[path]
+    if not j.ok
+        return found
+    xs = _listed[j, 'schedules']
+    i = 0
+    while i lt _count[j, 'schedules']
+        s = _item[xs, i]
+        found = push[found, Schedule[_tx[s, 'flow'], _tx[s, 'label'], _tx[s, 'program'], _tx[s, 'days'], _tx[s, 'at'], _tx[s, 'zone'], _tx[s, 'writes']]]
+        i = i + 1
+    return found
+
+--- ---- when a schedule is due ----
+
+--- a whole number from text, -1 where it is none
+fn _whole[t]
+    n = int[t]
+    if not n.ok
+        return -1
+    return n
+
+--- whether a schedule runs on a day of its zone's calendar
+fn runs_on[days, year, month, day]
+    if days eq 'each'
+        return true
+    noon = moment[year, month, day, hour = 12, tz = 'America/New_York']
+    if not noon.ok
+        return false
+    if days eq 'weekdays'
+        return noon.weekday lte 5
+    if days eq 'market'
+        return sessions.trading[sessions.Day[year, month, day]]
+    return false
+
+--- the first moment after `t` that a schedule is due, as seconds since
+--- 1970 (-1.0 where it says no time it can be due at: its days, time or
+--- zone not ones it can run on, or no such day in the next three weeks)
+fn next_after[s, t]
+    if len[s.at] ne 5
+        return -1.0
+    hour = _whole[slice[s.at, 0, 2]]
+    minute = _whole[slice[s.at, 3, 5]]
+    if hour lt 0 or hour gt 23 or minute lt 0 or minute gt 59
+        return -1.0
+    here = moment[moment[t], tz = s.zone]
+    if not here.ok
+        return -1.0
+    noon = moment[here.year, here.month, here.day, hour = 12, tz = s.zone]
+    if not noon.ok
+        return -1.0
+    k = 0
+    while k lt 21
+        d = moment[noon + k * 86400, tz = s.zone]
+        k = k + 1
+        if not d.ok
+            continue
+        if runs_on[s.days, d.year, d.month, d.day]
+            at = moment[d.year, d.month, d.day, hour = hour, minute = minute, tz = s.zone]
+            if at.ok
+                if float[at] gt float[t]
+                    return float[at]
+    return -1.0
+
+--- ---- the runs kept ----
+
+--- the moment of a flow's last run, as text ('' where it never ran)
+fn last_run[data, flow]
+    dir = runs_dir[data]
+    if not exists[dir]
+        return ''
+    f = magpie.scan[dir]
+    if not f.ok
+        return ''
+    g = f[f.flow eq flow]
+    if len[g] eq 0
+        return ''
+    ats = g.at
+    return '`ats[len[g] - 1]`'
+
+--- a run kept: its flow, when it ran, how long it took, what it said and
+--- its fault ('' where it ran well)
+fn keep_run[data, flow, at, took_ms, said, fault]
+    w = magpie.batch[runs_dir[data], frame.new[flow = [flow], at = [at], took_ms = [took_ms], said = [said], fault = [fault]], by = ['flow', 'at']]
+    if not w.ok
+        return error['the run of `flow` was not kept: `w.reason`']
+    return 1
+
+--- the runs kept, newest first, at most `n` (none where none is)
+fn last_runs[data, n]
+    dir = runs_dir[data]
+    if not exists[dir]
+        return frame.new[]
+    f = magpie.scan[dir]
+    if not f.ok
+        return frame.new[]
+    g = sort[f, 'at', desc = true]
+    return head[g, n]
+
+--- a word of a shell line, quoted
+fn _q[t]
+    safe = replace[t, '\'', '\'\\\'\'']
+    return '\'`safe`\''
+
+--- the last line of a program's words that starts `lead`, without it
+fn _line_of[words, lead]
+    found = ''
+    for line in split[words, '\n']
+        if starts[line, lead]
+            found = trim[slice[line, len[lead], len[line]]]
+    return found
+
+--- the last line of a program's words, at most 200 characters
+fn _last_line[words]
+    lines = split[trim[words], '\n']
+    if len[lines] eq 0
+        return ''
+    last = lines[len[lines] - 1]
+    if len[last] gt 200
+        return slice[last, 0, 200]
+    return last
+
+--- a schedule run once: its program run in the app's folder by the crow
+--- CROW names (`crow` where none is), handed the data folder, and the run
+--- kept, its fault where the program failed; answers a line saying how it
+--- went
+fn run_one[folder, data, s, at]
+    crow = env['CROW', 'crow']
+    began = float[now[]]
+    r = shell['cd `_q[folder]` && `_q[crow]` run -i `_q[s.program]` `_q[data]` 2>&1']
+    took = int[(float[now[]] - began) * 1000.0]
+    said = ''
+    fault = ''
+    if not r.ok
+        fault = 'did not start: `r.reason`'
+    else
+        said = _line_of[r.stdout, 'said:']
+        if r.status ne 0
+            fault = _line_of[r.stdout, 'fault:']
+            if fault eq ''
+                fault = _last_line[r.stdout]
+            if fault eq ''
+                fault = 'it ended with `r.status`'
+    kept = keep_run[data, s.flow, at, took, said, fault]
+    how = said
+    if fault ne ''
+        how = 'failed: `fault`'
+    if not kept.ok
+        return '`s.flow`: `how` (`kept.reason`)'
+    return '`s.flow`: `how` (`took` ms)'
+
+--- a path as a whole one: one that does not start at / taken from the
+--- folder the program runs in (a schedule's program runs in another)
+fn whole_path[path]
+    if starts[path, '/']
+        return path
+    r = shell['pwd -P']
+    if not r.ok
+        return path
+    here = trim[r.stdout]
+    return '`here`/`path`'
+
+--- one round: each schedule of the app at `folder` whose time has come by
+--- `at` (seconds since 1970) run, its run kept in `data`; `since` is when
+--- the scheduler began (seconds), from which a schedule that never ran is
+--- due. Answers a line for each run, and for each schedule that can never
+--- be due
+fn round[folder_given, data_given, since, at]
+    said = slice[[''], 0, 0]
+    folder = whole_path[folder_given]
+    data = whole_path[data_given]
+    for s in listed[folder]
+        last = last_run[data, s.flow]
+        after = since
+        if last ne ''
+            t = moment[last]
+            if t.ok
+                after = float[t]
+        due = next_after[s, after]
+        if due lt 0.0
+            said = push[said, '`s.flow`: never due (days `s.days`, at `s.at`, zone `s.zone`)']
+        else if due lte at
+            said = push[said, run_one[folder, data, s, str[moment[at]]]]
+    return said
+
+--- ---- tests ----
+
+fn _test_dir[name]
+    d = '.crow/schedules_test/`name`'
+    gone = rm[d]
+    made = mkdir['.crow/schedules_test']
+    return d
+
+fn _at[text]
+    t = moment[text]
+    if not t.ok
+        return -1.0
+    return float[t]
+
+test a_schedule_is_due_at_its_time_in_its_zone_on_its_days[]
+    sum_up = Schedule['sum-up', '', 'p.co', 'market', '16:05', 'America/New_York', 't']
+    --- Wednesday 2026-11-25, 12:00 UTC: due that day at 16:05 New York, 21:05 UTC
+    first = next_after[sum_up, _at['2026-11-25T12:00:00Z']]
+    assert[first eq _at['2026-11-25T21:05:00Z'], 'the same day at 16:05 New York (`str[moment[first]]`)']
+    --- after it: Thursday is Thanksgiving, the NYSE is shut; Friday trades
+    second = next_after[sum_up, first]
+    assert[second eq _at['2026-11-27T21:05:00Z'], 'Thanksgiving passed over (`str[moment[second]]`)']
+    each = Schedule['e', '', 'p.co', 'each', '16:05', 'America/New_York', 't']
+    assert[next_after[each, first] eq _at['2026-11-26T21:05:00Z'], 'each day runs on a holiday']
+    week = Schedule['w', '', 'p.co', 'weekdays', '09:00', 'Europe/London', 't']
+    --- Friday 2026-11-27 10:00 UTC: Monday 09:00 London (UTC in November)
+    assert[next_after[week, _at['2026-11-27T10:00:00Z']] eq _at['2026-11-30T09:00:00Z'], 'weekdays pass over the weekend']
+    --- (summer: New York is four hours behind UTC)
+    assert[next_after[each, _at['2026-07-01T00:00:00Z']] eq _at['2026-07-01T20:05:00Z'], 'the zone\'s own clock, summer time']
+    bad = Schedule['b', '', 'p.co', 'market', '25:00', 'America/New_York', 't']
+    assert[next_after[bad, first] lt 0.0, 'no such time']
+    nowhere = Schedule['n', '', 'p.co', 'each', '16:05', 'Mars/Olympus', 't']
+    assert[next_after[nowhere, first] lt 0.0, 'no such zone']
+
+test a_round_runs_what_is_due_and_keeps_each_run_with_its_fault[]
+    app_dir = _test_dir['app']
+    made = mkdir[app_dir]
+    made2 = mkdir['`app_dir`/scheduled']
+    w1 = write['`app_dir`/scheduled/good.co', 'log[\'said: 3 rows of t written\']\n']
+    w2 = write['`app_dir`/scheduled/bad.co', 'log[\'fault: no things yet\']\nexit[1]\n']
+    w3 = write['`app_dir`/schedules.json', '{"schedules": [{"flow": "good", "program": "scheduled/good.co", "days": "each", "at": "16:05", "zone": "America/New_York", "writes": "t"}, {"flow": "bad", "program": "scheduled/bad.co", "days": "each", "at": "16:05", "zone": "America/New_York", "writes": "t"}]}\n']
+    assert[len[listed[app_dir]] eq 2, 'two schedules listed']
+    r = shell['cd `_q[app_dir]` && pwd -P']
+    folder = trim[r.stdout]
+    data = '`folder`/data'
+    since = _at['2026-11-25T12:00:00Z']
+    early = round[folder, data, since, _at['2026-11-25T21:00:00Z']]
+    assert[len[early] eq 0, 'nothing due before 16:05 New York']
+    ran = round[folder, data, since, _at['2026-11-25T21:06:00Z']]
+    assert[len[ran] eq 2, join[ran, ' | ']]
+    runs = last_runs[data, 10]
+    assert[len[runs] eq 2, 'both runs kept']
+    good = runs[runs.flow eq 'good']
+    bad = runs[runs.flow eq 'bad']
+    assert['`good.said[0]`' eq '3 rows of t written' and '`good.fault[0]`' eq '', 'the good run said what it did']
+    assert['`bad.fault[0]`' eq 'no things yet', 'the failing run kept with its fault']
+    assert[last_run[data, 'bad'] eq '2026-11-25T21:06:00Z', 'when it ran']
+    again = round[folder, data, since, _at['2026-11-25T21:30:00Z']]
+    assert[len[again] eq 0, 'a run is not made twice for one time']
+    next_day = round[folder, data, since, _at['2026-11-26T21:06:00Z']]
+    assert[len[next_day] eq 2, 'the failing one runs the next day too']
+    assert[len[last_runs[data, 10]] eq 4, 'four runs kept']
+    gone = rm['.crow/schedules_test']

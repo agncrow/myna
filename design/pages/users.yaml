@@ -1,0 +1,161 @@
+# Drafted from the current page (myna/users.co, 2026-11-18); not yet reviewed.
+page:
+  id: users
+  groups:
+    - id: usr-admins-only-group
+      label: Admins only
+    - id: usr-users
+      label: Users
+    - id: usr-tokens-group
+      label: Tokens
+    - id: usr-add-a-user
+      label: Add a user
+    - id: usr-a-new-password-for
+      label: A new password for
+  elements:
+    - id: usr-add
+      type: button
+      label: Add user
+      place: top
+
+    - id: usr-admins-only
+      type: text
+      label: "Admins only: the users are an admin's to see and change."
+      group: usr-admins-only-group
+    - id: usr-about
+      type: text
+      label: 'who may sign in to this workspace, and their role: an admin does everything, a member what their grants allow'
+      group: usr-users
+    - id: usr-none
+      type: text
+      label: 'No users yet. This workspace is yours alone: you are its admin, and no page asks for a sign-in. Add the first user, an admin, and Myna signs you in as them and asks everyone to sign in from then on.'
+      group: usr-users
+    - id: usr-list
+      type: table
+      label: Users
+      group: usr-users
+    - id: usr-reset
+      type: button
+      label: New password
+      group: usr-users
+    - id: usr-make-member
+      type: button
+      label: Make member
+      group: usr-users
+    - id: usr-make-admin
+      type: button
+      label: Make admin
+      order: free
+      group: usr-users
+    - id: usr-deactivate
+      type: button
+      label: Deactivate
+      order: free
+      group: usr-users
+    - id: usr-activate
+      type: button
+      label: Activate
+      group: usr-users
+    - id: usr-tokens-about
+      type: text
+      label: "who calls the HTTP routes (MLflow's API, a served model): a call carries a user's token and does what that user may in the open project"
+      group: usr-tokens-group
+    - id: usr-token-user
+      type: select
+      label: User
+      group: usr-tokens-group
+    - id: usr-token-for
+      type: textfield
+      label: What it is for
+      group: usr-tokens-group
+    - id: usr-make-token
+      type: button
+      label: Make a token
+      group: usr-tokens-group
+    - id: usr-token-made
+      type: text
+      label: The token — copy it now
+      group: usr-tokens-group
+      look: { lays: labelled }
+    - id: usr-token-how
+      type: text
+      label: "How a caller sends it: copy the token now, as nothing shows it again. MLflow's client sends it where MLFLOW_TRACKING_TOKEN holds it; any other caller sends the header Authorization: Bearer, then the token."
+      group: usr-tokens-group
+    - id: usr-token-done
+      type: button
+      label: Done
+      group: usr-tokens-group
+    - id: usr-tokens-empty
+      type: text
+      label: 'No tokens yet: the HTTP routes refuse every call until one is made'
+      group: usr-tokens-group
+    - id: usr-tokens
+      type: table
+      label: Tokens
+      group: usr-tokens-group
+    - id: usr-take-back
+      type: button
+      label: Take back
+      group: usr-tokens-group
+    - id: usr-done
+      type: notice
+      label: Done
+      caption: false
+      group: usr-users
+      look: { tone: success }
+    - id: usr-one-sign-in
+      type: text
+      label: "The users are the workspace's: every server of it (its own, and each app that joined it) asks for the same sign-in. Servers on one machine share a reader's sign-in where they are started with the same CROW_SECRET; otherwise each asks for its own."
+      order: free
+      group: usr-users
+    - id: usr-new-user
+      type: textfield
+      label: User
+      group: usr-add-a-user
+      required: true
+    - id: usr-new-name
+      type: textfield
+      label: Name
+      group: usr-add-a-user
+    - id: usr-new-email
+      type: textfield
+      label: Email
+      group: usr-add-a-user
+    - id: usr-new-password
+      type: textfield
+      label: Password
+      group: usr-add-a-user
+      required: true
+      look: { typed: hidden }
+    - id: usr-new-role
+      type: select
+      label: Role
+      group: usr-add-a-user
+    - id: usr-new-add
+      type: button
+      label: Add
+      group: usr-add-a-user
+      primary: true
+    - id: usr-new-rules
+      type: text
+      label: a user name is lowercase letters, digits, _, . or -; a password is at least eight characters
+      group: usr-add-a-user
+    - id: usr-new-cancel
+      type: button
+      label: Cancel
+      group: usr-add-a-user
+    - id: usr-reset-password
+      type: textfield
+      label: Password
+      group: usr-a-new-password-for
+      required: true
+      look: { typed: hidden }
+    - id: usr-reset-save
+      type: button
+      label: Save
+      group: usr-a-new-password-for
+      primary: true
+    - id: usr-reset-cancel
+      type: button
+      label: Cancel
+      group: usr-a-new-password-for

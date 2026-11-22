@@ -1,4 +1,4 @@
---- The frame around every page, as the design draws it (spec/app.yaml):
+--- The frame around every page, as the design draws it (design/app.yaml):
 --- the sidebar with Myna's own pages (the group `nav-group-myna`, each
 --- link `nav-<page id>`), an app's pages under its own group where one is
 --- shown in Myna (`nav-group-<app>`, read from its manifest, myna.json),
@@ -11,8 +11,11 @@
 --- none (myna/access.co). The theme and the sidebar closed are the
 --- reader's preferences, kept in the workspace (myna/workspace.co). A
 --- phone keeps the sidebar's links behind its Menu; a headset draws this
---- same view.
+--- same view. The frame's layout is the kit's (kit/framing.co, styled by
+--- kit/css/kit.css): this module keeps its facts, its bound controls and
+--- its handlers, and hands the kit what they draw.
 use web, ui
+use kit.framing
 use myna.workspace
 use myna.projects
 use myna.access
@@ -163,12 +166,15 @@ fn shell_flip[]
         return
     shell_seen = shell_seen + 1
 
+--- (the theme as a key, `dark`, or as a select shows it, `Dark`: the
+--- Settings page hands its select's choice)
 fn shell_set_theme[chosen]
-    w = workspace.put_pref[shell_who, 'theme', chosen]
+    t = lower[chosen]
+    w = workspace.put_pref[shell_who, 'theme', t]
     if not w.ok
         notice['The theme was not kept: `w.reason`']
         return
-    theme_pick = _theme_label[chosen]
+    theme_pick = _theme_label[t]
     shell_seen = shell_seen + 1
 
 --- the theme after this one: the system's, then light, then dark
@@ -185,7 +191,7 @@ fn flip_account[]
 
 --- ---- the navigation: the design's pages, and the app's ----
 
---- Myna's own pages in the design's order (spec/app.yaml), each its id,
+--- Myna's own pages in the design's order (design/app.yaml), each its id,
 --- its label (the section a page names) and its address. The design's
 --- `runs` is out of the navigation (`nav: false`): a run's page is
 --- /runs/:run_id, reached from Experiments. Users and Access are
@@ -222,6 +228,14 @@ fn nav_id_of[name]
 derive app_pages
     tick = now[]
     return workspace.paged[]
+
+--- the app's pages the reader may see (the manifest's `see`, against
+--- their role in the app: myna/access.co's `app_role`): the sidebar's
+--- links. A page left out still answers its address, saying who may
+--- see it (the page Build writes)
+derive app_pages_seen
+    tick = now[]
+    return workspace.paged_for[access.app_role]
 
 --- where the open project's own pages answer: '' on its app's own
 --- server, whose pages they are; the address its server noted where
@@ -305,42 +319,27 @@ fn _workspace_section[section]
 
 --- ---- the frame's views ----
 
---- a link of the navigation: `nav-<page id>`, the page shown marked
-view _nav_link[page_id, label, href, on]
-    if on
-        return a[label, href = href, id = 'nav-`page_id`', class = 'navlink on']
-    return a[label, href = href, id = 'nav-`page_id`', class = 'navlink']
-
---- a group's heading: `nav-group-<group id>`
---- (the design's mark before the name: the shell's, or an app's)
-view _nav_group[group_id, label]
-    return row[span['', class = 'dmark'], p[label, weight = 'bold'], gap = 'xs', align = 'center', id = 'nav-group-`group_id`', class = 'navgroup']
-
---- the group of Myna's own pages
+--- the group of Myna's own pages (`nav-group-myna`, each link
+--- `nav-<page id>`, the page shown marked)
 view _myna_group[section]
     links = for m in _myna_nav[access.is_admin]
-        _nav_link[m['id'], m['label'], m['route'], section eq m['label']]
-    return stack[_nav_group['myna', 'Myna'], links, gap = 'xs', class = 'navlist']
+        framing.nav_link[m['id'], m['label'], m['route'], section eq m['label']]
+    return framing.nav_list['myna', 'Myna', links, 'navlist']
 
 --- the group of the app's pages, where an app is shown and its pages are
 --- this server's to link to
 view _app_group_links[section]
-    pages = app_pages
+    pages = app_pages_seen
     base = app_base
     if len[pages] eq 0 or base eq '-'
         return stack[]
     links = for b in pages
-        _nav_link[nav_id_of[b.page], workspace.nav_name[b], address_under[base, b.page], app_page_is[b, section]]
-    return stack[_nav_group[app_id, app_group], links, gap = 'xs', class = 'navlist guest']
+        framing.nav_link[nav_id_of[b.page], workspace.nav_name[b], address_under[base, b.page], app_page_is[b, section]]
+    return framing.nav_list[app_id, app_group, links, 'navlist guest']
 
 --- the theme (`theme`): a select of System, Light and Dark
 view _theme_select[kept_theme]
-    return div[label['Theme', select[_theme_options[kept_theme], theme_pick], class = 'themepick'], id = 'theme', class = 'ctl']
-
---- the phone's Menu: a disclosure the phone alone shows (css/app.css);
---- shut, the sidebar's links are put away
-view _phone_menu[]
-    return dropdown[summary['Menu'], hidden = true, class = 'phonemenu']
+    return label['Theme', select[_theme_options[kept_theme], theme_pick], id = 'theme', class = 'themepick ctl']
 
 --- the sidebar, as the design draws it: Myna's group, the app's under a
 --- line, and at its foot the frame's own controls (`theme`,
@@ -348,20 +347,16 @@ view _phone_menu[]
 view sidebar[section, small, chosen]
     if small
         return stack[]
-    return stack[
-        _myna_group[section],
-        _app_group_links[section],
-        stack[_theme_select[chosen], button['Close sidebar', click = shell_flip, id = 'sidebar-close', class = 'sideflip'], gap = 'xs', class = 'sidetools'],
-        gap = 's', pad = 'm', background = 'surface', class = 'side']
+    return framing.side[_myna_group[section], _app_group_links[section], framing.side_tools[_theme_select[chosen], button['Close sidebar', click = shell_flip, id = 'sidebar-close', class = 'sideflip']]]
 
 --- the workspace (`workspace`): a select of the workspaces this server
 --- serves, which is one
 view _workspace_select[]
-    return div[label['Workspace', select[[place_name], ws_pick], class = 'wspick'], id = 'workspace', class = 'ctl']
+    return label['Workspace', select[[place_name], ws_pick], id = 'workspace', class = 'wspick ctl']
 
 --- the search (`search`)
 view _search[]
-    return div[field['Search', sought, type = 'text'], id = 'search', class = 'ctl']
+    return field['Search', sought, type = 'text', id = 'search', class = 'ctl']
 
 --- the account (`account`): a button that opens the reader's name and
 --- role, and the way out where they signed in
@@ -385,8 +380,10 @@ view _sidebar_open[]
 view _notebook_hit[name]
     return a[name, href = '/?current=`name`']
 
+--- a table found: the Catalog with its row picked (the page Build writes
+--- keeps the row picked in its address as cat_tables_picked)
 view _table_hit[name]
-    return a[name, href = '/catalog?picked=`name`']
+    return a[name, href = '/catalog?cat_tables_picked=`name`']
 
 --- what the search found, under the top bar while something is typed
 view results[]
@@ -409,14 +406,7 @@ view results[]
 --- workspace, the search and the account, over what the search found; the
 --- page's own actions stand beside the name
 view topbar[where, actions]
-    return stack[
-        row[
-            row[_phone_menu[], _sidebar_open[], span['', class = 'dmark'], p['Myna Workbench', weight = 'bold'], actions, gap = 's', align = 'center', wrap = true, class = 'brand'],
-            row[_workspace_select[], _search[], _account[], gap = 's', align = 'center', class = 'tools'],
-            justify = 'between', align = 'center', class = 'topbar'],
-        _account_panel[],
-        results[],
-        gap = 's', class = 'topwrap']
+    return framing.top_bar['Myna Workbench', _sidebar_open[], actions, [_workspace_select[], _search[], _account[]], _account_panel[], results[]]
 
 --- the bar over an app's own page (not Myna's): the app's name, that it
 --- is an app shown in Myna, and the state it is in (the manifest's
@@ -425,10 +415,7 @@ view _app_bar[section]
     pages = app_pages
     if app_base ne '' or not app_section[section, pages]
         return stack[]
-    return row[
-        row[span['', class = 'dmark'], p[app_group, weight = 'bold', size = 's'], p['App (in Myna)', color = 'muted', size = 'xs', class = 'appchip'], gap = 's', align = 'center', class = 'guest'],
-        p[app_status, color = 'muted', size = 'xs', class = 'appstatus'],
-        justify = 'between', align = 'center', pad = 's', surface = 'card', border = true, radius = 'm', id = 'app-bar', class = 'appbar']
+    return framing.app_bar[app_group, 'App (in Myna)', app_status]
 
 --- the theme Settings shows: the three, the one kept marked; a press
 --- keeps it
@@ -455,15 +442,11 @@ view screen[section, where, actions, body]
     kept_theme = _theme_in[kept]
     drawn = _theme_drawn[theme_pick, kept_theme]
     if access.needed and not access.signed_in
-        return stack[title['Sign in · `place_name`'], access.sign_in_form[], pad = 'l', align = 'center', class = 'signin`theme_class[drawn]`']
+        return framing.sign_in_alone['Sign in · `place_name`', access.sign_in_form[], theme_class[drawn]]
     shown = body
     if not access.may_read and not _workspace_section[section]
         shown = access.no_access[]
-    return row[
-        title['`where` · `place_name`'],
-        sidebar[section, _closed_in[kept], kept_theme],
-        stack[topbar[where, actions], stack[_app_bar[section], h2[where, class = 'pagetitle'], shown, gap = 'm', pad = 'm', class = 'mainbody'], gap = 'none', fill = 'true', class = 'main'],
-        gap = 'none', align = 'start', below = 'phone', becomes = 'stack', class = 'shell`theme_class[drawn]`']
+    return framing.screen['`where` · `place_name`', sidebar[section, _closed_in[kept], kept_theme], topbar[where, actions], _app_bar[section], where, shown, theme_class[drawn]]
 
 --- the top bar's action on the pages that are not the notebooks: a link
 --- to the notebook page with its New notebook dialog open, drawn as the

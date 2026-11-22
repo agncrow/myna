@@ -1,0 +1,589 @@
+--- The Experiments page's own reading and doing: MLflow's tracking
+--- (design/flows/keep-the-experiments.yaml). The experiments, one picked
+--- (`exp`, the key of the row picked: the newest where none is, or where
+--- the one picked is gone); its runs filtered by MLflow's search grammar
+--- (`filter`), the deleted too where `deleted`, each child under its
+--- parent, a column a metric and a param; the runs picked (`runs`, their
+--- ids joined by commas) compared, charted, deleted and restored; its
+--- logged models; its traces, the one picked (`trace`) opening the drawer
+--- with its spans and the span picked (`span`), and feedback on it. Each
+--- question answers no rows while its part is not shown (`tab` the tab
+--- shown). Every change is an editor's of the open project, refused here
+--- on the server whatever the page sends (`role` the reader's role in the
+--- workspace, `who` the signed-in reader, `*` where nobody signs in).
+--- What other pages call stays in Myna's library (myna/experiments.co).
+--- Build writes the page (generated/experiments.co); this is what no
+--- query says.
+use frame
+use myna.workspace
+use myna.projects
+use myna.access
+use myna.tracking
+use myna.search
+use myna.traces
+use myna.experiments as library
+
+fn _none[]
+    return frame.new[line = slice[[''], 0, 0]]
+
+fn _one[words]
+    return frame.new[line = [words]]
+
+fn _no_texts[]
+    return slice[[''], 0, 0]
+
+fn _no_numbers[]
+    return slice[[0.0], 0, 0]
+
+--- whether the reader may write in the open project, as access.may_write
+--- reads it for a page: an admin always; anyone else by their grant on
+--- the project (in Myna's own folder, anyone signed in); nobody who must
+--- sign in first
+fn _may_write[role, who]
+    if role eq ''
+        return false
+    name = projects.current_name[]
+    granted = ''
+    if role ne 'admin' and who ne '*'
+        if name eq '' or projects.holds[name, projects.current[]]
+            granted = access.role_in[who, name]
+    return access.allowed[role, granted, name, 'write']
+
+fn _refused[]
+    return error['this needs an editor\'s grant on the open project']
+
+--- the tab shown, as the tabs name it; Runs where none is
+fn _tab_is[tab, name]
+    if trim[tab] eq ''
+        return name eq 'Runs'
+    return lower[tab] eq lower[name]
+
+--- the ids a text of picks holds (keys joined by commas), each once
+fn _ids_of[runs]
+    out = _no_texts[]
+    for k in split[runs, ',']
+        id = trim[k]
+        if id ne '' and id not in out
+            out = push[out, id]
+    return out
+
+--- ===================================================== experiments ====
+
+fn tabs[]
+    return frame.new[option = ['Runs', 'Models', 'Traces', 'Charts']]
+
+fn axes[]
+    return frame.new[option = ['Step', 'Time (s)', 'Elapsed (s)']]
+
+--- the axis a chart's x is, by the words the choice shows
+fn _axis_of[said]
+    if said eq 'Time (s)'
+        return 'time'
+    if said eq 'Elapsed (s)'
+        return 'elapsed'
+    return 'step'
+
+fn listed[]
+    ids = _no_texts[]
+    names = _no_texts[]
+    for e in tracking.experiments_in['active']
+        ids = push[ids, e.id]
+        names = push[names, e.name]
+    return frame.new[id = ids, name = names]
+
+fn none_yet[]
+    if len[tracking.experiments_in['active']] gt 0
+        return _none[]
+    return _one['An experiment holds runs: each run\'s parameters, metrics over steps, tags, datasets and files. A notebook logs them with myna.tracking; MLflow\'s Python client logs them too, with MLFLOW_TRACKING_URI set to this workbench.']
+
+--- the experiment shown: the one picked, else the newest; '' for none
+fn shown_id[exp]
+    every = tracking.experiments_in['active']
+    for e in every
+        if e.id eq exp
+            return e.id
+    if len[every] eq 0
+        return ''
+    return every[0].id
+
+fn shown[exp]
+    id = shown_id[exp]
+    if id eq ''
+        return frame.new[id = _no_texts[], name = _no_texts[]]
+    return frame.new[id = [id], name = [tracking.experiment[id].name]]
+
+--- the New experiment dialog opened, and put away
+fn naming[]
+    return _one['naming']
+
+fn closed[]
+    return 1
+
+--- an experiment made, by the name given: an editor's of the open project
+fn create[name, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    clean = trim[name]
+    if clean eq ''
+        return error['an experiment needs a name']
+    id = tracking.create_experiment[clean, '']
+    if not id.ok
+        return error['the experiment was not made: `id.reason`']
+    return frame.new[id = ['`id`']]
+
+--- the Rename dialog opened, its name the experiment's
+fn renaming[exp]
+    id = shown_id[exp]
+    if id eq ''
+        return error['there is no experiment to rename']
+    return frame.new[name = [tracking.experiment[id].name]]
+
+fn rename[exp, name, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    id = shown_id[exp]
+    if id eq ''
+        return error['there is no experiment to rename']
+    r = tracking.rename_experiment[id, trim[name]]
+    if not r.ok
+        return error['the experiment was not renamed: `r.reason`']
+    return 1
+
+--- the experiment shown deleted: its runs and files kept
+fn delete[exp, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    id = shown_id[exp]
+    if id eq ''
+        return error['there is no experiment to delete']
+    d = tracking.delete_experiment[id]
+    if not d.ok
+        return error['the experiment was not deleted: `d.reason`']
+    return 1
+
+--- ============================================================ runs ====
+
+fn on_runs[exp, tab]
+    if not _tab_is[tab, 'Runs'] or shown_id[exp] eq ''
+        return _none[]
+    return _one['Runs']
+
+fn _view_of[deleted]
+    if deleted
+        return 'all'
+    return 'active'
+
+--- the runs the filter finds, the newest first; a failure is the filter's
+--- reason
+fn _found[id, filter, deleted]
+    p = search.find_runs[[id], filter, _view_of[deleted], ['attributes.start_time DESC'], 1000, '']
+    if not p.ok
+        return p
+    return p.runs
+
+fn problem[exp, filter, deleted, tab]
+    if not _tab_is[tab, 'Runs'] or shown_id[exp] eq ''
+        return _none[]
+    found = _found[shown_id[exp], filter, deleted]
+    if found.ok
+        return _none[]
+    return _one[found.reason]
+
+--- the run another is a child of, '' for none
+fn _parent_of[id]
+    for t in tracking.tags_of['run', id, '']
+        if t.key eq 'mlflow.parentRunId'
+            return t.value
+    return ''
+
+--- the runs in the order the table shows them: each, its children right
+--- under it (a child whose parent the filter left out stands alone); with
+--- each its depth
+struct Placed [r, depth]
+
+fn _placed[exp, filter, deleted, tab]
+    out = slice[[Placed[tracking.run[''], 0]], 0, 0]
+    if not _tab_is[tab, 'Runs'] or shown_id[exp] eq ''
+        return out
+    found = _found[shown_id[exp], filter, deleted]
+    if not found.ok
+        return out
+    ids = _no_texts[]
+    parents = _no_texts[]
+    for r in found
+        ids = push[ids, r.id]
+        parents = push[parents, _parent_of[r.id]]
+    i = 0
+    while i lt len[found]
+        if parents[i] eq '' or parents[i] not in ids
+            out = push[out, Placed[found[i], 0]]
+            j = 0
+            while j lt len[found]
+                if parents[j] eq found[i].id
+                    out = push[out, Placed[found[j], 1]]
+                j = j + 1
+        i = i + 1
+    return out
+
+--- the keys of the metrics and params the runs hold, each once, in the
+--- order first met
+fn _metric_keys[placed]
+    found = _no_texts[]
+    for p in placed
+        for m in tracking.latest_of[p.r.id]
+            if m.key not in found
+                found = push[found, m.key]
+    return found
+
+fn _param_keys[placed]
+    found = _no_texts[]
+    for p in placed
+        for pr in tracking.params_of[p.r.id]
+            if pr.key not in found
+                found = push[found, pr.key]
+    return found
+
+fn _metric_in[id, key]
+    for m in tracking.latest_of[id]
+        if m.key eq key
+            return library._metric_text[m.value]
+    return ''
+
+--- the status a run's line says: deleted where it is
+fn _status_of[r]
+    if r.stage eq 'deleted'
+        return 'deleted'
+    return r.status
+
+--- the runs as the table shows them: its key `id`, the run's name (a
+--- child's marked ↳), when it began, how long it took, its status and
+--- user, then a column a metric and a column a param (a param whose key
+--- a metric holds too said as `key (param)`)
+fn runs[exp, filter, deleted, tab]
+    placed = _placed[exp, filter, deleted, tab]
+    ids = _no_texts[]
+    names = _no_texts[]
+    began_at = _no_texts[]
+    tooks = _no_texts[]
+    states = _no_texts[]
+    users = _no_texts[]
+    for p in placed
+        r = p.r
+        label = r.name
+        if label eq ''
+            label = r.id
+        if p.depth gt 0
+            label = '↳ `label`'
+        ids = push[ids, r.id]
+        names = push[names, label]
+        began_at = push[began_at, library.when_ms[r.start]]
+        tooks = push[tooks, library.took_words[r.start, r.finish]]
+        states = push[states, _status_of[r]]
+        users = push[users, r.user]
+    f = frame.new[id = ids, run = names, created = began_at, duration = tooks, status = states, user = users]
+    metric_keys = _metric_keys[placed]
+    k = 0
+    while k lt len[metric_keys]
+        key = metric_keys[k]
+        said = _no_texts[]
+        for p in placed
+            said = push[said, _metric_in[p.r.id, key]]
+        f.`key` = said
+        k = k + 1
+    param_keys = _param_keys[placed]
+    k = 0
+    while k lt len[param_keys]
+        key = param_keys[k]
+        named_as = key
+        if key in metric_keys or key in ['id', 'run', 'created', 'duration', 'status', 'user']
+            named_as = '`key` (param)'
+        said = _no_texts[]
+        for p in placed
+            said = push[said, library._value_in[tracking.params_of[p.r.id], key]]
+        f.`named_as` = said
+        k = k + 1
+    return f
+
+fn no_runs[exp, filter, deleted, tab]
+    if not _tab_is[tab, 'Runs'] or shown_id[exp] eq ''
+        return _none[]
+    if not _found[shown_id[exp], filter, deleted].ok or len[_placed[exp, filter, deleted, tab]] gt 0
+        return _none[]
+    return _one['No runs yet: a notebook cell logs one with tracking.start_run, or MLflow\'s client with mlflow.start_run().']
+
+fn pick_hint[exp, filter, deleted, tab, runs]
+    if not _tab_is[tab, 'Runs'] or len[_ids_of[runs]] gt 0 or len[_placed[exp, filter, deleted, tab]] eq 0
+        return _none[]
+    return _one['Pick runs to compare them or to chart them together']
+
+fn picked[tab, runs]
+    n = len[_ids_of[runs]]
+    if not _tab_is[tab, 'Runs'] or n eq 0
+        return _none[]
+    return _one['`n` picked']
+
+fn one_picked[tab, runs]
+    ids = _ids_of[runs]
+    if not _tab_is[tab, 'Runs'] or len[ids] ne 1
+        return frame.new[id = _no_texts[]]
+    return frame.new[id = ids]
+
+fn deleted_picked[tab, runs]
+    if not _tab_is[tab, 'Runs']
+        return _none[]
+    for id in _ids_of[runs]
+        if tracking.run[id].stage eq 'deleted'
+            return _one['deleted']
+    return _none[]
+
+--- the runs picked deleted (MLflow's soft delete: Show deleted lists
+--- them, Restore brings them back): an editor's of the open project
+fn delete_runs[runs, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    ids = _ids_of[runs]
+    if len[ids] eq 0
+        return error['pick the runs to delete first']
+    missed = _no_texts[]
+    for id in ids
+        d = tracking.delete_run[id]
+        if not d.ok
+            missed = push[missed, id]
+    if len[missed] gt 0
+        return error['these runs were not deleted: `join[missed, \', \']`']
+    return 1
+
+--- the deleted runs picked restored: an editor's of the open project
+fn restore_runs[runs, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    missed = _no_texts[]
+    for id in _ids_of[runs]
+        if tracking.run[id].stage eq 'deleted'
+            r = tracking.restore_run[id]
+            if not r.ok
+                missed = push[missed, '`id` (`r.reason`)']
+    if len[missed] gt 0
+        return error['the run was not restored: `join[missed, \', \']`']
+    return 1
+
+--- ========================================================== models ====
+
+fn models[exp, tab]
+    names = _no_texts[]
+    ids = _no_texts[]
+    run_ids = _no_texts[]
+    states = _no_texts[]
+    flavors = _no_texts[]
+    made = _no_texts[]
+    id = shown_id[exp]
+    if _tab_is[tab, 'Models'] and id ne ''
+        for m in tracking.logged_in[[id]]
+            names = push[names, m.name]
+            ids = push[ids, m.id]
+            run_ids = push[run_ids, m.run]
+            states = push[states, m.status]
+            flavors = push[flavors, m.model_type]
+            made = push[made, library.when_ms[m.created]]
+    return frame.new[id = ids, name = names, run = run_ids, status = states, flavor = flavors, created = made]
+
+fn no_models[exp, tab]
+    id = shown_id[exp]
+    if not _tab_is[tab, 'Models'] or id eq '' or len[tracking.logged_in[[id]]] gt 0
+        return _none[]
+    return _one['No logged models: mlflow.<flavor>.log_model, or tracking.create_logged in a notebook, puts one here.']
+
+--- ========================================================== traces ====
+
+--- a trace's duration in whole milliseconds, as MLflow keeps it: a trace
+--- quicker than one is under one, not none
+fn _trace_ms[took]
+    if took lte 0
+        return '< 1 ms'
+    return '`took` ms'
+
+fn listed_traces[exp, tab]
+    names = _no_texts[]
+    ids = _no_texts[]
+    began_at = _no_texts[]
+    tooks = _no_texts[]
+    states = _no_texts[]
+    asked = _no_texts[]
+    id = shown_id[exp]
+    if _tab_is[tab, 'Traces'] and id ne ''
+        for t in traces.traces_in[[id]]
+            names = push[names, t.name]
+            ids = push[ids, t.id]
+            began_at = push[began_at, library.when_ms[t.began]]
+            tooks = push[tooks, _trace_ms[t.took]]
+            states = push[states, t.state]
+            asked = push[asked, t.request_preview]
+    return frame.new[id = ids, trace = names, started = began_at, took = tooks, state = states, asked = asked]
+
+fn no_traces[exp, tab]
+    id = shown_id[exp]
+    if not _tab_is[tab, 'Traces'] or id eq '' or len[traces.traces_in[[id]]] gt 0
+        return _none[]
+    return _one['No traces: traces.begin in a notebook, or @mlflow.trace in Python, records one here.']
+
+--- ========================================================== charts ====
+
+fn on_charts[exp, tab]
+    if not _tab_is[tab, 'Charts'] or shown_id[exp] eq ''
+        return _none[]
+    return _one['Charts']
+
+--- the runs a chart draws: the ones picked, else the experiment's first
+--- eight
+fn _charted_ids[exp, runs]
+    ids = _ids_of[runs]
+    if len[ids] gt 0
+        return ids
+    out = _no_texts[]
+    for p in _placed[exp, '', false, 'Runs']
+        if len[out] lt 8
+            out = push[out, p.r.id]
+    return out
+
+fn charted[exp, tab, runs]
+    if not _tab_is[tab, 'Charts'] or shown_id[exp] eq ''
+        return _none[]
+    n = len[_charted_ids[exp, runs]]
+    if n eq 1
+        return _one['1 run']
+    return _one['`n` runs']
+
+fn _chart_keys[ids]
+    found = _no_texts[]
+    for id in ids
+        for m in tracking.latest_of[id]
+            if m.key not in found
+                found = push[found, m.key]
+    return found
+
+--- each metric's lines across the runs charted, a line a run, its x by
+--- the axis chosen (`axis`, the choice's words)
+fn metric_lines[exp, tab, runs, axis]
+    ks = _no_texts[]
+    names = _no_texts[]
+    xs = _no_numbers[]
+    vs = _no_numbers[]
+    if _tab_is[tab, 'Charts'] and shown_id[exp] ne ''
+        ids = _charted_ids[exp, runs]
+        how = _axis_of[axis]
+        for key in _chart_keys[ids]
+            for s in library.series_of[ids, key, how]
+                i = 0
+                while i lt len[s.xs]
+                    ks = push[ks, key]
+                    names = push[names, s.name]
+                    xs = push[xs, s.xs[i]]
+                    vs = push[vs, s.ys[i]]
+                    i = i + 1
+    return frame.new[metric = ks, run = names, time = xs, value = vs]
+
+fn no_charts[exp, tab, runs]
+    if not _tab_is[tab, 'Charts'] or shown_id[exp] eq '' or len[_chart_keys[_charted_ids[exp, runs]]] gt 0
+        return _none[]
+    return _one['No metrics to chart in the runs shown.']
+
+--- ================================================ the trace picked ====
+
+fn trace_info[trace]
+    if trace eq ''
+        return frame.new[id = _no_texts[]]
+    return frame.new[id = [trace]]
+
+fn _spans_of[trace]
+    if trace eq ''
+        return traces.spans_in['']
+    return traces.spans_of[trace]
+
+--- a span's time, in milliseconds to a tenth (its ended_at are nanoseconds)
+fn _span_ms[s]
+    if s.ended lte s.began
+        return ''
+    return '`float[round[float[s.ended - s.began] / 100000.0]] / 10.0` ms'
+
+--- the trace's spans, as the kit's spans read them: each its id, name,
+--- type, its two ended_at, its depth under the root, how long it took
+fn spans[trace]
+    ids = _no_texts[]
+    names = _no_texts[]
+    types = _no_texts[]
+    began_at = _no_numbers[]
+    ended_at = _no_numbers[]
+    depths = _no_numbers[]
+    tooks = _no_texts[]
+    for s in _spans_of[trace]
+        ids = push[ids, s.id]
+        names = push[names, s.name]
+        types = push[types, s.span_type]
+        began_at = push[began_at, float[s.began]]
+        ended_at = push[ended_at, float[s.ended]]
+        depths = push[depths, float[s.depth]]
+        tooks = push[tooks, _span_ms[s]]
+    return frame.new[id = ids, name = names, span_type = types, began = began_at, ended = ended_at, depth = depths, took = tooks]
+
+fn no_spans[trace]
+    if trace eq '' or len[_spans_of[trace]] gt 0
+        return _none[]
+    return _one['This trace has no spans kept']
+
+--- whether the span picked is one of the trace's
+fn _span_in[trace, span]
+    if span eq ''
+        return false
+    for s in _spans_of[trace]
+        if s.id eq span
+            return true
+    return false
+
+fn span_hint[trace, span]
+    if trace eq '' or len[_spans_of[trace]] eq 0 or _span_in[trace, span]
+        return _none[]
+    return _one['Pick a span for its inputs, outputs and attributes']
+
+fn span_picked[trace, span]
+    for s in _spans_of[trace]
+        if s.id eq span and span ne ''
+            return frame.new[name = [s.name], status = ['status `s.status` `s.message`'], inputs = [s.inputs], outputs = [s.outputs], attributes = [s.attributes]]
+    return frame.new[name = _no_texts[], status = _no_texts[], inputs = _no_texts[], outputs = _no_texts[], attributes = _no_texts[]]
+
+fn assessments[trace]
+    names = _no_texts[]
+    said_values = _no_texts[]
+    whys = _no_texts[]
+    sources = _no_texts[]
+    if trace ne ''
+        for x in traces.assessments_of[trace]
+            names = push[names, x.name]
+            said_values = push[said_values, '`x.value`']
+            whys = push[whys, x.rationale]
+            sources = push[sources, x.source_id]
+    return frame.new[name = names, value = said_values, rationale = whys, source = sources]
+
+--- feedback on the trace from the reader (an assessment of kind
+--- feedback, on the span picked where one of the trace's is): an
+--- editor's of the open project
+fn _feedback[trace, span, why, good, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    if trace eq ''
+        return error['pick a trace first']
+    on_span = ''
+    if _span_in[trace, span]
+        on_span = span
+    source = who
+    if source eq '' or source eq '*'
+        source = 'reader'
+    a = traces.assess[trace, 'reader', 'feedback', good, 'HUMAN', source, trim[why], on_span]
+    if not a.ok
+        return error['the feedback was not kept: `a.reason`']
+    return 1
+
+fn good[trace, span, why, role, who]
+    return _feedback[trace, span, why, 'true', role, who]
+
+fn bad[trace, span, why, role, who]
+    return _feedback[trace, span, why, 'false', role, who]

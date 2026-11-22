@@ -1,0 +1,194 @@
+# Runs: a run's page, MLflow's run view, of the run its address names
+# (`/runs/<id>`, the address's `run`). Its card says what the run is, and
+# its tabs what it logged: Overview (the description, parameters, the
+# latest value of each metric, tags, datasets, logged models), Metrics (a
+# chart a metric, by the x axis picked) and Artifacts (its files: a folder
+# picked opens it, a file picked shows its text; Up goes back to the top).
+# Every question is custom code (custom/runs.co) answering no rows while
+# its part is not shown, so each part is shown while its question has
+# rows. Writing the description is an editor's of the open project,
+# refused by the custom code on the server (handed the reader's role and
+# the reader). The links go to the experiment's runs and to the parent run.
+flow:
+  id: read-a-run
+  label: A run's page shows what the run logged, its charts and its files
+  page: runs
+  takes:
+    - { address: run }
+    - { element: run-tab, default: Overview }
+    - { element: run-note-field }
+    - { element: run-axis, default: Step }
+    - { row: run-file-list }
+    - { press: run-all-runs }
+    - { press: run-missing-experiments }
+    - { press: run-compare-with }
+    - { press: run-parent }
+    - { press: run-note-add }
+    - { press: run-note-edit }
+    - { press: run-note-save }
+    - { press: run-note-cancel }
+    - { press: run-system-show }
+    - { press: run-system-hide }
+    - { press: run-up }
+  asks:
+    - { id: run-info, label: The run, custom: runs.run_info, with: [run], columns: [id, name, where, experiment, status, started, duration, user, source, parent, lifecycle, files, status_tone], fresh: true }
+    - { id: missing, label: One row while no run has the id, custom: runs.missing, with: [run], columns: [line] }
+    - { id: parent, label: One row while the run has a parent, custom: runs.parent, with: [run], columns: [line] }
+    - { id: tab-names, label: The tabs, custom: runs.tabs, with: [], columns: [option] }
+    - { id: overview, label: One row while the run is on Overview, custom: runs.overview, with: [run, run-tab], columns: [line] }
+    - { id: described, label: The description kept, custom: runs.described, with: [run, run-tab, editing], columns: [note], fresh: true }
+    - { id: undescribed, label: One row while no description is kept, custom: runs.undescribed, with: [run, run-tab, editing], columns: [line], fresh: true }
+    - { id: writing, label: One row while the description is being written, custom: runs.writing, with: [run-tab, editing], columns: [line] }
+    - { id: params, label: The parameters, custom: runs.params, with: [run], columns: [key, value], key: [key], fresh: true }
+    - { id: latest, label: Each metric's latest value, custom: runs.latest, with: [run], columns: [metric, latest, step], key: [metric], fresh: true }
+    - { id: own-tags, label: The tags a person set, custom: runs.own_tags, with: [run], columns: [key, value], key: [key], fresh: true }
+    - { id: system-tags, label: The tags MLflow set, custom: runs.system_tags, with: [run], columns: [key, value], key: [key], fresh: true }
+    - { id: system-on, label: One row while MLflow's tags are shown, custom: runs.system_on, with: [run, run-tab, system], columns: [line] }
+    - { id: system-off, label: One row while MLflow's tags are hidden, custom: runs.system_off, with: [run, run-tab, system], columns: [line] }
+    - { id: datasets, label: The datasets read, custom: runs.datasets, with: [run], columns: [name, digest, source, context], key: [name], fresh: true }
+    - { id: models, label: The models logged, custom: runs.models, with: [run], columns: [name, id, status], key: [id], fresh: true }
+    - { id: axes, label: The x axes, custom: runs.axes, with: [], columns: [option] }
+    - { id: no-metrics, label: One row while the run logged no metric, custom: runs.no_metrics, with: [run, run-tab], columns: [line], fresh: true }
+    - { id: charted, label: One row while the run's metrics are charted, custom: runs.charted, with: [run, run-tab], columns: [line], fresh: true }
+    - { id: points, label: Every value of each metric, custom: runs.points, with: [run, run-axis, run-tab], columns: [metric, x, value], fresh: true }
+    - { id: folder, label: The folder shown, custom: runs.folder, with: [run, run-tab, run-file-list], columns: [folder] }
+    - { id: deeper, label: One row while a folder below the top is shown, custom: runs.deeper, with: [run, run-tab, run-file-list], columns: [line] }
+    - { id: entries, label: The files of the folder shown, custom: runs.entries, with: [run, run-tab, run-file-list], columns: [path, entry, size], key: [path], fresh: true }
+    - { id: no-entries, label: One row while the folder holds nothing, custom: runs.no_entries, with: [run, run-tab, run-file-list], columns: [line], fresh: true }
+    - { id: opened, label: The file picked, custom: runs.opened, with: [run, run-tab, run-file-list], columns: [file] }
+    - { id: unopened, label: One row while no file is picked, custom: runs.unopened, with: [run, run-tab, run-file-list], columns: [line] }
+    - { id: opened-text, label: The text of the file picked, custom: runs.opened_text, with: [run, run-tab, run-file-list], columns: [text] }
+    - { id: not-shown, label: One row while the file picked is empty or no text, custom: runs.not_shown, with: [run, run-tab, run-file-list], columns: [line] }
+  does:
+    - { id: all-runs, label: Go to the experiment's runs, trigger: { press: run-all-runs }, go: experiments, with: [{ input: exp-list, reads: run-info, column: experiment }] }
+    - { id: experiments, label: Go to the experiments, trigger: { press: run-missing-experiments }, go: experiments, with: [] }
+    - { id: compare-with, label: Go to the experiment's runs to compare, trigger: { press: run-compare-with }, go: experiments, with: [{ input: exp-list, reads: run-info, column: experiment }] }
+    - { id: to-parent, label: Go to the parent run, trigger: { press: run-parent }, go: runs, with: [{ input: run, reads: run-info, column: parent }] }
+    - id: add-note
+      label: Write a description
+      trigger: { press: run-note-add }
+      custom: runs.editing
+      as: function
+      with: [run]
+      gives: editing
+      fills:
+        - { input: run-note-field, column: note }
+    - id: edit-note
+      label: Write the description again
+      trigger: { press: run-note-edit }
+      custom: runs.editing
+      as: function
+      with: [run]
+      gives: editing
+      fills:
+        - { input: run-note-field, column: note }
+    - { id: save-note, label: Keep the description, trigger: { press: run-note-save }, custom: runs.save_note, as: function, with: [run, run-note-field, reader-role, reader], clears: [editing], again: [described, undescribed] }
+    - { id: cancel-note, label: Put the form away, trigger: { press: run-note-cancel }, custom: runs.closed, as: function, with: [], clears: [editing] }
+    - { id: show-system, label: Show MLflow's tags, trigger: { press: run-system-show }, custom: runs.showing, as: function, with: [], gives: system }
+    - { id: hide-system, label: Hide MLflow's tags, trigger: { press: run-system-hide }, custom: runs.closed, as: function, with: [], clears: [system] }
+    - { id: up, label: Back to the top folder, trigger: { press: run-up }, set: run-file-list, value: '' }
+  gives:
+    - { id: run-info, shape: row, reach: flow, columns: [id, name, where, experiment, status, started, duration, user, source, parent, lifecycle, files, status_tone] }
+    - { id: missing, shape: row, reach: flow, columns: [line] }
+    - { id: parent, shape: row, reach: flow, columns: [line] }
+    - { id: tab-names, shape: rows, reach: flow }
+    - { id: overview, shape: row, reach: flow, columns: [line] }
+    - { id: described, shape: row, reach: flow, columns: [note] }
+    - { id: undescribed, shape: row, reach: flow, columns: [line] }
+    - { id: writing, shape: row, reach: flow, columns: [line] }
+    - { id: params, shape: rows, reach: flow }
+    - { id: latest, shape: rows, reach: flow }
+    - { id: own-tags, shape: rows, reach: flow }
+    - { id: system-tags, shape: rows, reach: flow }
+    - { id: system-on, shape: row, reach: flow, columns: [line] }
+    - { id: system-off, shape: row, reach: flow, columns: [line] }
+    - { id: datasets, shape: rows, reach: flow }
+    - { id: models, shape: rows, reach: flow }
+    - { id: axes, shape: rows, reach: flow }
+    - { id: no-metrics, shape: row, reach: flow, columns: [line] }
+    - { id: charted, shape: row, reach: flow, columns: [line] }
+    - { id: points, shape: rows, reach: flow }
+    - { id: folder, shape: row, reach: flow, columns: [folder] }
+    - { id: deeper, shape: row, reach: flow, columns: [line] }
+    - { id: entries, shape: rows, reach: flow }
+    - { id: no-entries, shape: row, reach: flow, columns: [line] }
+    - { id: opened, shape: row, reach: flow, columns: [file] }
+    - { id: unopened, shape: row, reach: flow, columns: [line] }
+    - { id: opened-text, shape: row, reach: flow, columns: [text] }
+    - { id: not-shown, shape: row, reach: flow, columns: [line] }
+    - { id: editing, shape: row, reach: flow, columns: [note] }
+    - { id: system, shape: row, reach: flow, columns: [line] }
+  shows:
+    - { element: run-missing, reads: missing, column: line, while: { rows: missing } }
+    - { element: run-missing-experiments, while: { rows: missing } }
+    - { element: run-name, reads: run-info, column: name, while: { rows: run-info } }
+    - { element: run-where, reads: run-info, column: where, while: { rows: run-info } }
+    - { element: run-compare-with, while: { rows: run-info } }
+    - { element: run-status, reads: run-info, column: status, tone: { column: status_tone }, while: { rows: run-info } }
+    - { element: run-started, reads: run-info, column: started, while: { rows: run-info } }
+    - { element: run-duration, reads: run-info, column: duration, while: { rows: run-info } }
+    - { element: run-user, reads: run-info, column: user, while: { rows: run-info } }
+    - { element: run-source, reads: run-info, column: source, while: { rows: run-info } }
+    - { element: run-parent, while: { rows: parent } }
+    - { element: run-lifecycle, reads: run-info, column: lifecycle, while: { rows: run-info } }
+    - { element: run-files, reads: run-info, column: files, while: { rows: run-info } }
+    - { element: run-tab, reads: tab-names, column: option, while: { rows: run-info } }
+    - { element: run-note-empty, while: { rows: undescribed } }
+    - { element: run-note-add, while: { rows: undescribed } }
+    - { element: run-note, reads: described, column: note, while: { rows: described } }
+    - { element: run-note-edit, while: { rows: described } }
+    - { element: run-note-field, while: { rows: writing } }
+    - { element: run-note-save, while: { rows: writing } }
+    - { element: run-note-cancel, while: { rows: writing } }
+    - element: run-params
+      reads: params
+      empty: None
+      columns: [{ column: key, label: Name }, { column: value, label: Value }]
+      while: { rows: overview }
+    - element: run-metrics
+      reads: latest
+      empty: None
+      columns: [{ column: metric, label: Metric }, { column: latest, label: Latest }, { column: step, label: Step }]
+      while: { rows: overview }
+    - element: run-tags
+      reads: own-tags
+      empty: None
+      columns: [{ column: key, label: Name }, { column: value, label: Value }]
+      while: { rows: overview }
+    - { element: run-system-show, while: { rows: system-off } }
+    - { element: run-system-hide, while: { rows: system-on } }
+    - element: run-system-tags
+      reads: system-tags
+      empty: None
+      columns: [{ column: key, label: Name }, { column: value, label: Value }]
+      while: { rows: system-on }
+    - element: run-datasets
+      reads: datasets
+      empty: None
+      columns: [{ column: name, label: Name }, { column: digest, label: Digest }, { column: source, label: Source }, { column: context, label: Context }]
+      while: { rows: overview }
+    - element: run-models
+      reads: models
+      empty: None
+      columns: [{ column: name, label: Name }, { column: id, label: Id }, { column: status, label: Status }]
+      while: { rows: overview }
+    - { element: run-metrics-empty, while: { rows: no-metrics } }
+    - { element: run-axis, reads: axes, column: option, while: { rows: charted } }
+    - element: run-charts
+      reads: points
+      chart: { kind: line, time: x, values: [value], series: metric }
+      while: { rows: charted }
+    - { element: run-folder, reads: folder, column: folder, while: { rows: folder } }
+    - { element: run-up, while: { rows: deeper } }
+    - element: run-file-list
+      reads: entries
+      empty: No files here.
+      columns: [{ column: entry, label: Name }, { column: size, label: Size }]
+      while: { rows: entries }
+    - { element: run-files-empty, while: { rows: no-entries } }
+    - { element: run-preview-hint, while: { rows: unopened } }
+    - { element: run-file-name, reads: opened, column: file, while: { rows: opened } }
+    - { element: run-file-not-shown, while: { rows: not-shown } }
+    - { element: run-file-text, reads: opened-text, column: text, while: { rows: opened-text } }
+  steps:
+    - shows: run-missing

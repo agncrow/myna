@@ -23,7 +23,9 @@
 --- registers every page and route of the workbench, and the app's own
 --- pages follow — the sidebar lists those the manifest's dashboards name
 --- (`"page": "/orders"`). Myna's own main.co does the same from its
---- checkout.
+--- checkout. An app that serves its own pages alone, in Myna's frame,
+--- uses myna/host.co instead (`ready` and `builds` are its), and loads
+--- none of the workbench's pages.
 ---
 --- An app with a widget or a web build of its own keeps them in folders
 --- of its own: a module in widgets/ (Myna's widgets are linked in beside
@@ -32,154 +34,24 @@
 use web, ui
 use myna.workspace
 use myna.projects
-use myna.code
-use myna.catalog
-use myna.jobs
-use myna.settings
-use myna.query
-use myna.dashboards
-use myna.project
-use myna.users
-use myna.grants
-use myna.soon
 use myna.mlapi
-use myna.experiments
-use myna.runs
-use myna.models
 use myna.serving
 use myna.drawn
+use myna.host
 
---- the package's folder as the program sees it: crow_modules/myna in an
---- app, myna/ in Myna's own checkout
-fn folder[]
-    if exists['crow_modules/myna/web']
-        return 'crow_modules/myna'
-    return 'myna'
-
---- the app's own project, where the program runs in one (a manifest
---- beside it): noted as this program's (`.app` in its own folder), so it
---- serves that project whatever is opened or closed, and registered in
---- its workspace; '' where the program is a workspace's own server
---- (Myna's checkout), which opens projects by hand
-fn _opened_here[]
-    noted = '`workspace.base[]`/.app'
-    if not exists['myna.json'] or not exists['crowfile']
-        if exists[noted]
-            gone = rm[noted]
-        return ''
-    r = shell['pwd -P']
-    if not r.ok
-        return ''
-    here = trim[r.stdout]
-    if not exists[workspace.base[]]
-        made = mkdir[workspace.base[]]
-    w = write[noted, here]
-    if not w.ok
-        log['the folder was not noted as this app\'s project: `w.reason`']
-        return ''
-    opened = projects.open_folder[here]
-    if not opened.ok
-        log['the project was not registered in its workspace: `opened.reason`']
-    return here
-
---- Myna's styles and widgets linked beside an app (the page's shell reads
---- css/app.css and widgets/*.js from the program's folder): the whole
---- folder where the app has none of its own, and, where the app keeps a
---- widgets/ folder of its own modules, each of Myna's widgets it does not
---- hold linked into it — so an app adds a widget by keeping its module in
---- widgets/, beside Myna's
-fn _linked[]
-    f = folder[]
-    if f eq 'myna'
-        return 1
-    for name in ['css', 'widgets']
-        if not exists[name]
-            target = '`f`/`name`'
-            made = shell['ln -s `projects.sq[target]` `projects.sq[name]`']
-    --- (a widgets/ that is the link to Myna's holds Myna's modules already)
-    own = shell['test -L widgets && echo link || echo folder']
-    if own.ok and trim[own.stdout] eq 'folder'
-        also = _each_linked['`f`/widgets', 'widgets']
-    return 1
-
---- every entry of Myna's folder `from` linked into the app's folder `into`
---- where the app holds none of that name (a link left dangling is made
---- again)
-fn _each_linked[from, into]
-    names = ls[from]
-    if not names.ok
-        return 0
-    made = 0
-    for n in names
-        link = '`into`/`n`'
-        if not exists[link]
-            target = '../`from`/`n`'
-            done = shell['ln -sfn `projects.sq[target]` `projects.sq[link]`']
-            made = made + 1
-    return made
-
---- the port the page serves on, kept for the scheduler the Jobs page
---- starts (it asks the page whether it is still there)
-fn _noted_port[port]
-    base = workspace.base[]
-    if not exists[base]
-        made = mkdir[base]
-    return write['`base`/.port', '`port`']
-
---- the folder the program runs in, kept for the pages that say a folder
---- by its whole path (the workspace's, which an app's Join takes)
-fn _noted_folder[]
-    r = shell['pwd -P']
-    if not r.ok
-        return ''
-    base = workspace.base[]
-    if not exists[base]
-        made = mkdir[base]
-    return write['`base`/.cwd', trim[r.stdout]]
-
---- the workbench made ready to serve on a port: an app's project noted
---- and registered, the folders ready, the styles and widgets linked, the
---- port and the program's folder noted, and the server's address noted
---- in the workspace; answers the project's folder ('' for a workspace's
---- own server)
+--- the workbench made ready to serve on a port, and the folder of its web
+--- builds for the server's `files`: myna/host.co's, which an app that
+--- serves its own pages alone uses by itself (`use myna.host`)
 fn ready[port]
-    here = _opened_here[]
-    workspace.ready[]
-    linked = _linked[]
-    noted = _noted_port[port]
-    stood = _noted_folder[]
-    served = projects.note_server[here, port]
-    return here
+    return host.ready[port]
 
---- the folder of web builds, for the server's `files`: Myna's own (the
---- Code page's editor at /edit/, the drawn workbench at /drawn/), or,
---- where the app keeps a web/ folder of its own builds, that folder with
---- Myna's builds linked into it beside the app's
 fn builds[]
-    f = folder[]
-    mine = '`f`/web'
-    if f eq 'myna' or not exists['web']
-        return mine
-    linked = _each_linked[mine, 'web']
-    return 'web'
+    return host.builds[]
 
---- every page and route of the workbench, registered
+--- every page and route of the workbench written by hand, registered;
+--- the pages Build writes from Myna's design (generated/: Code, Ask, Catalog, Jobs, Settings, Users, Access, Projects, Query, Runs, Models, a model's page, Compare, Dashboards and Experiments so far) are
+--- registered by Myna's own main.co beside its call of this
 fn pages[]
-    page['/', code.render, url = ['code.current', 'code.naming', 'code.tabbed', 'code.closed']]
-    page['/catalog', catalog.render, url = ['catalog.picked']]
-    page['/jobs', jobs.render]
-    page['/settings', settings.render]
-    page['/query', query.render, url = ['query.tbl']]
-    page['/dashboards', dashboards.render, url = ['dashboards.current']]
-    page['/projects', project.render]
-    page['/users', users.render]
-    page['/access', grants.render, url = ['grants.project']]
-    page['/experiments', experiments.render, url = ['experiments.current', 'experiments.tab']]
-    page['/runs/:run_id', runs.render, url = ['runs.run_tab', 'runs.folder']]
-    page['/compare', runs.compare, url = ['runs.runs', 'runs.x_key', 'runs.y_key']]
-    page['/models', models.render, url = ['models.models_tab']]
-    page['/models/:model_name', models.model_page, url = ['models.version']]
-    page['/ask', soon.ask]
     --- the workbench drawn by Lory, and what it asks for (myna/drawn.co)
     route['/drawn', 'GET', drawn.h_drawn]
     route['/drawn/api/tables', 'GET', drawn.h_tables]

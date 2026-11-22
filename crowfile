@@ -1,5 +1,7 @@
 --- Myna: a workbench over Magpie, written in Crow. `crow run` serves it on
 --- port 3800; ./test.sh runs its tests. Its logs live under myna_data/
---- beside the program.
+--- beside the program. Its pages draw their sections, stats, chips and
+--- tabs with Lory's component kit (crow_modules/kit, a link to
+--- ../lory/packages/kit), and its stylesheet takes the kit's.
 name = 'myna'
-deps = map[magpie = 'github.com/agncrow/magpie/packages/magpie@v0.1.2']
+deps = map[magpie = 'github.com/agncrow/magpie/packages/magpie@v0.1.2', kit = '../lory/packages/kit']

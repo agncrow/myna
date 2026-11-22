@@ -1,0 +1,48 @@
+# Jobs: the scheduler, the notebooks it runs on a schedule and every run.
+# Each question is custom code (custom/jobs.co): the scheduler's beat, the
+# schedules and the runs are the workspace's own records, beyond a query,
+# and they are read again at each refresh, since the scheduler writes them.
+# Start the scheduler is drawn while it is not running and Stop while it
+# is; both are an admin's alone, refused by the custom code on the server
+# (handed the reader's role). A run pressed in Runs shows what it printed;
+# Close lets it go. New notebook opens the notebooks with a new one asked.
+flow:
+  id: run-the-jobs
+  label: The scheduler is started or stopped, and a run's output read
+  page: jobs
+  takes:
+    - { row: job-runs }
+    - { press: job-scheduler-start }
+    - { press: job-scheduler-stop }
+    - { press: job-run-close }
+    - { press: job-new-notebook }
+  asks:
+    - { id: scheduler-state, label: The scheduler's state, custom: jobs.state, with: [], columns: [line], fresh: true }
+    - { id: scheduler-on, label: Whether it runs, custom: jobs.scheduler_on, with: [], columns: [age], fresh: true }
+    - { id: schedules, label: The notebooks run on a schedule, custom: jobs.schedules, with: [], columns: [notebook, runs, next, last], fresh: true }
+    - { id: runs, label: Every run, custom: jobs.runs, with: [], columns: [run, notebook, at, by, cells, status, ms], key: [run], fresh: true }
+    - { id: run-output, label: What the run picked printed, custom: jobs.output, with: [job-runs], columns: [output] }
+  does:
+    - { id: start, label: Start the scheduler, trigger: { press: job-scheduler-start }, custom: jobs.start, as: function, with: [reader-role], again: [scheduler-state, scheduler-on] }
+    - { id: stop, label: Stop the scheduler, trigger: { press: job-scheduler-stop }, custom: jobs.stop, as: function, with: [reader-role], again: [scheduler-state, scheduler-on] }
+    - { id: close, label: Close the run, trigger: { press: job-run-close }, set: job-runs, value: '', again: [] }
+    - { id: new-notebook, label: A new notebook, trigger: { press: job-new-notebook }, go: code, with: [{ input: naming, value: 'true' }] }
+  gives:
+    - { id: scheduler-state, shape: row, reach: flow, columns: [line] }
+    - { id: scheduler-on, shape: row, reach: flow, columns: [age] }
+    - { id: schedules, shape: rows, reach: flow }
+    - { id: runs, shape: rows, reach: flow }
+    - { id: run-output, shape: row, reach: flow, columns: [output] }
+  shows:
+    - { element: job-scheduler-state, reads: scheduler-state, column: line }
+    - { element: job-scheduler-start, while: { no-rows: scheduler-on } }
+    - { element: job-scheduler-stop, while: { rows: scheduler-on } }
+    - element: job-schedules
+      reads: schedules
+      empty: "No notebook runs on a schedule: a notebook's Schedule sets one"
+    - { element: job-runs, reads: runs, empty: No runs yet }
+    - { element: job-run-output, reads: run-output, column: output, while: { picked: job-runs } }
+    - { element: job-run-close, while: { picked: job-runs } }
+  steps:
+    - shows: job-scheduler-state
+    - shows: job-scheduler-start

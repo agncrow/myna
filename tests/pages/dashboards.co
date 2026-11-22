@@ -1,0 +1,230 @@
+--- The Dashboards page's behaviour, the hand page's tests carried over to
+--- the page Build writes (generated/dashboards.co): a dashboard made, a
+--- saved query added as bars and as a number, a tile picked and moved,
+--- the scheduler's interval set, the tiles refreshed, a tile and the
+--- dashboard removed; a program dashboard run with its parameters, its
+--- output shown; every refusal on the server; and the page its design on
+--- every display, in each state. Made-up names only. Run from Myna's
+--- folder with MYNA_DATA set.
+use web, ui, frame, magpie
+use myna.workspace
+use myna.workbench
+use myna.access
+use myna.projects
+use myna.design
+use generated.dashboards as dashboards_page
+
+--- a dashboard is made, a saved query added as bars and as a number,
+--- refreshed, moved and removed
+test a_dashboard_shows_saved_queries_as_tiles[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears', 'plums'], qty = [3, 5, 2], shop = ['north', 'south', 'north']], by = ['item']]
+    s = workspace.put_query['by shop', map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'sum'], '2026-11-05T10:00:00Z', true]
+    t = workspace.put_query['total', map[verb = 'summary', table = 'orders', by = '', of = 'qty', how = 'sum'], '2026-11-05T10:00:01Z', true]
+    a = app[dashboards_page.render, wide = true, init = dashboards_page.opened]
+    assert['No dashboards yet' in html[a]]
+    click[a, dashboards_page.dashboard_first_new_pressed]
+    change[a, 'dashboards_page.dashboard_name', 'Sales']
+    click[a, dashboards_page.dashboard_create_pressed]
+    assert[a.dashboard_list eq 'Sales', 'the new dashboard is shown']
+    assert['No tiles yet' in html[a]]
+    click[a, dashboards_page.dashboard_add_tile_pressed]
+    assert[a.dashboard_add_query in ['by shop', 'total'], 'a saved query is picked as the form opens']
+    change[a, 'dashboards_page.dashboard_add_query', 'by shop']
+    change[a, 'dashboards_page.dashboard_add_title', 'Quantity by shop']
+    click[a, dashboards_page.dashboard_add_pressed]
+    assert[not ('id="dashboard-add"' in html[a]), 'the form is put away once a tile is added']
+    click[a, dashboards_page.dashboard_add_tile_pressed]
+    change[a, 'dashboards_page.dashboard_add_query', 'total']
+    change[a, 'dashboards_page.dashboard_add_draw', 'number']
+    click[a, dashboards_page.dashboard_add_pressed]
+    drawn = html[a]
+    assert['Quantity by shop' in drawn]
+    assert['north' in drawn]
+    assert['>10<' in drawn, 'the number tile shows the total']
+    assert['id="dashboard-tile-bars"' in drawn and 'id="dashboard-tile-number"' in drawn, 'the first tile of each kind carries its id']
+    assert[len[a.board_tiles] eq 2]
+    assert['`a.tile_bars.label[0]`' eq 'north' and '`a.tile_bars.label[1]`' eq 'south', 'the bars tile\'s labels']
+    --- (pick a tile, then act: the second moved earlier, and still picked)
+    click[a, dashboards_page.dashboard_tiles_chose['2']]
+    assert['total · picked' in html[a], 'the tile picked is marked']
+    click[a, dashboards_page.dashboard_tile_earlier_pressed]
+    assert['`a.board_tiles.title[0]`' eq 'total', 'moved a place earlier']
+    assert[a.dashboard_tiles_picked eq '1', 'the tile moved stays picked, at its new place']
+    change[a, 'dashboards_page.dashboard_every', '15 min']
+    assert[workspace.board_every['Sales'] eq 900, 'the scheduler refreshes it every 15 minutes']
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['figs'], qty = [7], shop = ['east']], by = ['item']]
+    click[a, dashboards_page.dashboard_refresh_pressed]
+    assert['east' in html[a]]
+    assert['>17<' in html[a]]
+    assert['Refreshed every tile' in html[a]]
+    click[a, dashboards_page.dashboard_tile_remove_pressed]
+    assert[len[a.board_tiles] eq 1, 'the tile picked is removed']
+    assert[a.dashboard_tiles_picked eq '', 'none is picked once it is removed']
+    click[a, dashboards_page.dashboard_remove_pressed]
+    assert['No dashboards yet' in html[a]]
+    gone = rm[workspace.code[]]
+
+--- a dashboard of the open project's manifest runs its program with its
+--- parameters and shows the tables the run wrote
+test a_program_dashboard_runs_and_shows_what_it_wrote[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    opened = projects.open_folder['`folder`']
+    assert[opened.ok]
+    a = app[dashboards_page.render, wide = true, init = dashboards_page.opened]
+    assert[a.dashboard_list eq 'Hello', 'the first dashboard is shown as the page opens']
+    assert['`a.board_program.program[0]`' eq 'dashboards/hello.co']
+    assert['interpreted' in html[a]]
+    assert['who=world · times=3' in html[a]]
+    assert['Not run from Myna yet' in html[a]]
+    shown = html[a]
+    assert['id="dashboard-program"' in shown and ('current=dashboards/hello.co' in shown or 'current=dashboards%2Fhello.co' in shown), shown]
+    click[a, dashboards_page.dashboard_params_pressed]
+    assert[a.dashboard_params_text eq 'who=world\ntimes=3', 'the editor holds what the program is handed']
+    change[a, 'dashboards_page.dashboard_params_text', 'who=crow\ntimes=4']
+    click[a, dashboards_page.dashboard_params_run_pressed]
+    drawn = html[a]
+    assert['hello, crow (4)' in drawn, drawn]
+    assert['>4<' in drawn]
+    assert['who=crow · times=4' in drawn, 'the parameters were kept']
+    assert['Ran the program and refreshed the tiles' in drawn]
+    assert[len[workspace.runs['Hello']] eq 1]
+    click[a, dashboards_page.dashboard_output_toggle_pressed]
+    assert['wrote 4 greetings to crow' in html[a]]
+    click[a, dashboards_page.dashboard_output_toggle_pressed]
+    assert[not ('wrote 4 greetings to crow' in html[a]), 'the output put away again']
+    click[a, dashboards_page.dashboard_params_pressed]
+    click[a, dashboards_page.dashboard_params_defaults_pressed]
+    assert[a.dashboard_params_text eq 'who=world\ntimes=3', 'Defaults puts the manifest\'s back']
+    click[a, dashboards_page.dashboard_params_save_pressed]
+    assert['who=world · times=3' in html[a]]
+    done = projects.close_project[]
+    assert[workspace.scratch[]]
+    gone = rm[workspace.code[]]
+
+--- every guard holds on the server, whatever the page sends: a viewer of
+--- the open project makes, removes, adds, moves and runs nothing, sets no
+--- interval and saves no parameters; Refresh now is anyone's
+test a_viewer_changes_nothing[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    assert[projects.open_folder[folder].ok]
+    name = projects.current_name[]
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'made-up-pass', 'member'].ok]
+    assert[access.grant['vi', name, 'viewer'].ok]
+    s = workspace.put_query['by shop', map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'sum'], '2026-11-05T10:00:00Z', true]
+    tiles_before = len[workspace.board_tiles['Hello']]
+    m = app[dashboards_page.render, wide = true, init = dashboards_page.opened]
+    change[m, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    click[m, dashboards_page.dashboard_new_pressed]
+    change[m, 'dashboards_page.dashboard_name', 'Kept']
+    click[m, dashboards_page.dashboard_create_pressed]
+    assert[not ('Kept' in workspace.dashboards[]), 'a viewer makes no dashboard']
+    assert['an editor\'s grant' in html[m], 'and is told why']
+    click[m, dashboards_page.dashboard_add_tile_pressed]
+    click[m, dashboards_page.dashboard_add_pressed]
+    assert[len[workspace.board_tiles['Hello']] eq tiles_before, 'a viewer adds no tile']
+    click[m, dashboards_page.dashboard_tiles_chose['2']]
+    click[m, dashboards_page.dashboard_tile_earlier_pressed]
+    click[m, dashboards_page.dashboard_tile_later_pressed]
+    click[m, dashboards_page.dashboard_tile_remove_pressed]
+    assert[len[workspace.board_tiles['Hello']] eq tiles_before, 'a viewer removes no tile']
+    kept = workspace.board_tiles['Hello']
+    assert['`m.board_tiles.title[1]`' eq '`kept.title[1]`', 'nor moves one']
+    change[m, 'dashboards_page.dashboard_every', '1 h']
+    assert[workspace.board_every['Hello'] ne 3600, 'a viewer sets no interval']
+    click[m, dashboards_page.dashboard_params_pressed]
+    change[m, 'dashboards_page.dashboard_params_text', 'who=vi\ntimes=1']
+    click[m, dashboards_page.dashboard_params_save_pressed]
+    said = '`m.board_program.params[0]`'
+    assert[not ('who=vi' in said), 'a viewer saves no parameters']
+    click[m, dashboards_page.dashboard_params_run_pressed]
+    click[m, dashboards_page.dashboard_run_pressed]
+    assert[len[workspace.runs['Hello']] eq 0, 'a viewer runs nothing']
+    click[m, dashboards_page.dashboard_remove_pressed]
+    assert['Hello' in workspace.dashboards[], 'a viewer removes no dashboard']
+    click[m, dashboards_page.dashboard_refresh_pressed]
+    assert['Refreshed every tile' in html[m], 'Refresh now is anyone\'s']
+    --- (an editor may)
+    assert[access.grant['vi', name, 'editor'].ok]
+    click[m, dashboards_page.dashboard_tile_earlier_pressed]
+    assert[m.dashboard_tiles_picked eq '1', 'an editor moves a tile']
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+--- where a state of the page is not its design (design/pages/dashboards.yaml)
+--- on any display: the wide render for web and the headsets, the 390-wide
+--- one for a phone
+fn _off[desk, phone]
+    spec = 'design/pages/dashboards.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+--- each of a state's faults, said with the state's name
+fn _tagged[state, found]
+    out = for f in found
+        '`state`: `f`'
+    return out
+
+--- the page is its design on every display, in each state it shows: a
+--- program dashboard, its parameters edited, its Add tile form without and
+--- with saved queries, a run and its output, then a workspace with no
+--- dashboards and its New dashboard form
+test the_page_is_its_design_on_every_display_in_each_state[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    assert[projects.open_folder['`folder`'].ok]
+    a = app[dashboards_page.render, wide = true, init = dashboards_page.opened]
+    m = app[dashboards_page.render, width = 390, wide = true, init = dashboards_page.opened]
+    found = _tagged['opening', _off[html[a], html[m]]]
+    click[a, dashboards_page.dashboard_params_pressed]
+    click[m, dashboards_page.dashboard_params_pressed]
+    found = concat[found, _tagged['params', _off[html[a], html[m]]]]
+    click[a, dashboards_page.dashboard_add_tile_pressed]
+    click[m, dashboards_page.dashboard_add_tile_pressed]
+    found = concat[found, _tagged['adding', _off[html[a], html[m]]]]
+    assert['id="dashboard-open-query"' in html[a], 'Open Query, where there is no saved query']
+    click[a, dashboards_page.dashboard_add_cancel_pressed]
+    click[m, dashboards_page.dashboard_add_cancel_pressed]
+    s = workspace.put_query['by shop', map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'sum'], '2026-11-05T10:00:00Z', true]
+    click[a, dashboards_page.dashboard_add_tile_pressed]
+    click[m, dashboards_page.dashboard_add_tile_pressed]
+    found = concat[found, _tagged['adding with queries', _off[html[a], html[m]]]]
+    assert['id="dashboard-add-query"' in html[a] and not ('id="dashboard-open-query"' in html[a]), 'the form, where there are saved queries']
+    click[a, dashboards_page.dashboard_run_pressed]
+    click[a, dashboards_page.dashboard_output_toggle_pressed]
+    click[m, dashboards_page.dashboard_output_toggle_pressed]
+    found = concat[found, _tagged['run', _off[html[a], html[m]]]]
+    assert['id="dashboard-output"' in html[a], 'the run\'s output']
+    done = projects.close_project[]
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    b = app[dashboards_page.render, wide = true, init = dashboards_page.opened]
+    bm = app[dashboards_page.render, width = 390, wide = true, init = dashboards_page.opened]
+    found = concat[found, _tagged['none', _off[html[b], html[bm]]]]
+    assert['id="dashboard-first-new"' in html[b] and not ('id="dashboard-list"' in html[b]), 'no dashboard: the first New dashboard alone']
+    click[b, dashboards_page.dashboard_new_pressed]
+    click[bm, dashboards_page.dashboard_new_pressed]
+    found = concat[found, _tagged['naming', _off[html[b], html[bm]]]]
+    assert['id="dashboard-name"' in html[b]]
+    assert[len[found] eq 0, join[found, '\n']]
+    assert[workspace.scratch[]]
+    gone = rm[workspace.code[]]

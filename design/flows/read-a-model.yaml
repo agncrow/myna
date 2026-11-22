@@ -1,0 +1,162 @@
+# A model's page, of the model its address names (`/models/<name>`, the
+# address's `model_name`): what the model is, its description (written
+# and kept), its versions; the version picked shows its stage (moved by a
+# choice of the radio), its aliases (one set, the one picked removed), its
+# source and MLmodel, and a try: a Crow model is asked for predictions, a
+# prompt is filled. Every question is custom code (custom/models.co)
+# answering no rows while its part is not shown. Each change (the
+# description, Delete, a stage, an alias, Delete version) is an editor's
+# of the open project, refused by the custom code on the server (handed
+# the reader's role and the reader); a try changes nothing and is
+# anyone's who may see the page.
+flow:
+  id: read-a-model
+  label: A model's page shows its versions, moves and aliases the one picked, and asks it
+  page: model
+  takes:
+    - { address: model_name }
+    - { element: mdl-about-field }
+    - { element: mdl-stage }
+    - { element: mdl-alias-new }
+    - { element: mdl-input }
+    - { element: mdl-values }
+    - { row: mdl-versions }
+    - { row: mdl-aliases }
+    - { press: mdl-all-models }
+    - { press: mdl-missing-models }
+    - { press: mdl-delete }
+    - { press: mdl-about-edit }
+    - { press: mdl-about-save }
+    - { press: mdl-about-cancel }
+    - { press: mdl-delete-version }
+    - { press: mdl-version-run }
+    - { press: mdl-alias-set }
+    - { press: mdl-alias-remove }
+    - { press: mdl-predict }
+    - { press: mdl-fill }
+  asks:
+    - { id: info, label: The model, custom: models.info, with: [model_name], columns: [name, line], fresh: true }
+    - { id: missing, label: One row while no model has the name, custom: models.missing, with: [model_name], columns: [line], fresh: true }
+    - { id: described, label: The description kept, custom: models.described, with: [model_name, editing], columns: [note], fresh: true }
+    - { id: undescribed, label: One row while no description is kept, custom: models.undescribed, with: [model_name, editing], columns: [line], fresh: true }
+    - { id: not-writing, label: One row while the description is not being written, custom: models.not_writing, with: [model_name, editing], columns: [line], fresh: true }
+    - { id: writing, label: One row while the description is being written, custom: models.writing, with: [model_name, editing], columns: [line] }
+    - { id: versions, label: The model's versions, custom: models.versions, with: [model_name], columns: [version, registered, aliases, stage, run, description], key: [version], fresh: true }
+    - { id: no-versions, label: One row while the model has no version, custom: models.no_versions, with: [model_name], columns: [line], fresh: true }
+    - { id: unopened, label: One row while no version is picked, custom: models.unopened, with: [model_name, mdl-versions], columns: [line] }
+    - { id: version-missing, label: One row while the version picked is not there, custom: models.version_missing, with: [model_name, mdl-versions], columns: [line], fresh: true }
+    - { id: opened, label: The version picked, custom: models.opened, with: [model_name, mdl-versions], columns: [version, stage, source, run], fresh: true }
+    - { id: from-run, label: One row while the version picked came from a run, custom: models.from_run, with: [model_name, mdl-versions], columns: [line], fresh: true }
+    - { id: stages, label: The stages, custom: models.stages, with: [], columns: [option] }
+    - { id: aliases, label: The aliases of the version picked, custom: models.aliases, with: [model_name, mdl-versions], columns: [alias], key: [alias], fresh: true }
+    - { id: mlmodel, label: The MLmodel of the version picked, custom: models.mlmodel, with: [model_name, mdl-versions], columns: [text], fresh: true }
+    - { id: servable, label: One row while the version picked can be asked, custom: models.servable, with: [model_name, mdl-versions], columns: [route, hint], fresh: true }
+    - { id: not-servable, label: One row while the version picked holds no Crow model, custom: models.not_servable, with: [model_name, mdl-versions], columns: [line], fresh: true }
+    - { id: prompt, label: One row while the version picked is a prompt's, custom: models.prompt, with: [model_name, mdl-versions], columns: [template, variables], fresh: true }
+    - { id: answered, label: What the try answered, custom: models.answered, with: [tried, mdl-versions], columns: [text] }
+    - { id: unanswered, label: Why the try was not answered, custom: models.unanswered, with: [tried, mdl-versions], columns: [text] }
+  does:
+    - { id: all-models, label: Back to the list, trigger: { press: mdl-all-models }, go: models }
+    - { id: to-models, label: Go to the list, trigger: { press: mdl-missing-models }, go: models }
+    - { id: delete-model, label: Delete the model with every version and alias, trigger: { press: mdl-delete }, custom: models.delete_model, as: function, with: [model_name, reader-role, reader], ask-first: 'Delete this model with every version and alias?', again: [info, missing, versions, no-versions], done: 'Deleted, with every version and alias' }
+    - id: edit-about
+      label: Write the description
+      trigger: { press: mdl-about-edit }
+      custom: models.editing
+      as: function
+      with: [model_name]
+      gives: editing
+      fills:
+        - { input: mdl-about-field, column: note }
+    - { id: save-about, label: Keep the description, trigger: { press: mdl-about-save }, custom: models.save_about, as: function, with: [model_name, mdl-about-field, reader-role, reader], clears: [editing], again: [described, undescribed] }
+    - { id: cancel-about, label: Put the form away, trigger: { press: mdl-about-cancel }, custom: models.closed, as: function, with: [], clears: [editing] }
+    - id: delete-version
+      label: Delete the version picked, its aliases with it
+      trigger: { press: mdl-delete-version }
+      custom: models.delete_version
+      as: function
+      with: [model_name, mdl-versions, reader-role, reader]
+      row: mdl-versions
+      ask-first: 'Delete this version? Its aliases go with it.'
+      gives: deleted
+      fills:
+        - { input: mdl-versions, column: version }
+      again: [info, versions, no-versions]
+    - { id: to-run, label: Go to the run the version came from, trigger: { press: mdl-version-run }, go: runs, with: [{ input: run, reads: opened, column: run }] }
+    - { id: move, label: Move the version picked to the stage chosen, trigger: { change: mdl-stage }, custom: models.move_stage, as: function, with: [model_name, mdl-versions, mdl-stage, reader-role, reader], clears: [mdl-stage], again: [versions, opened] }
+    - { id: set-alias, label: Set an alias on the version picked, trigger: { press: mdl-alias-set }, custom: models.set_alias, as: function, with: [model_name, mdl-versions, mdl-alias-new, reader-role, reader], row: mdl-versions, clears: [mdl-alias-new], again: [versions, aliases] }
+    - { id: drop-alias, label: Remove the alias picked, trigger: { press: mdl-alias-remove }, custom: models.drop_alias, as: function, with: [model_name, mdl-aliases, reader-role, reader], row: mdl-aliases, again: [versions, aliases] }
+    - { id: try, label: Ask the version picked for predictions, trigger: { press: mdl-predict }, custom: models.predict, as: function, with: [model_name, mdl-versions, mdl-input], row: mdl-versions, gives: tried }
+    - { id: fill, label: Fill the prompt picked, trigger: { press: mdl-fill }, custom: models.fill_prompt, as: function, with: [model_name, mdl-versions, mdl-values], row: mdl-versions, gives: tried }
+  gives:
+    - { id: info, shape: row, reach: flow, columns: [name, line] }
+    - { id: missing, shape: row, reach: flow, columns: [line] }
+    - { id: described, shape: row, reach: flow, columns: [note] }
+    - { id: undescribed, shape: row, reach: flow, columns: [line] }
+    - { id: not-writing, shape: row, reach: flow, columns: [line] }
+    - { id: writing, shape: row, reach: flow, columns: [line] }
+    - { id: versions, shape: rows, reach: flow }
+    - { id: no-versions, shape: row, reach: flow, columns: [line] }
+    - { id: unopened, shape: row, reach: flow, columns: [line] }
+    - { id: version-missing, shape: row, reach: flow, columns: [line] }
+    - { id: opened, shape: row, reach: flow, columns: [version, stage, source, run] }
+    - { id: from-run, shape: row, reach: flow, columns: [line] }
+    - { id: stages, shape: rows, reach: flow }
+    - { id: aliases, shape: rows, reach: flow }
+    - { id: mlmodel, shape: row, reach: flow, columns: [text] }
+    - { id: servable, shape: row, reach: flow, columns: [route, hint] }
+    - { id: not-servable, shape: row, reach: flow, columns: [line] }
+    - { id: prompt, shape: row, reach: flow, columns: [template, variables] }
+    - { id: answered, shape: row, reach: flow, columns: [text] }
+    - { id: unanswered, shape: row, reach: flow, columns: [text] }
+    - { id: editing, shape: row, reach: flow, columns: [note] }
+    - { id: deleted, shape: row, reach: flow, columns: [version] }
+    - { id: tried, shape: row, reach: flow, columns: [version, answer, answered] }
+  shows:
+    - { element: mdl-missing, reads: missing, column: line, while: { rows: missing } }
+    - { element: mdl-missing-models, while: { rows: missing } }
+    - { element: mdl-name, reads: info, column: name, while: { rows: info } }
+    - { element: mdl-kind, reads: info, column: line, while: { rows: info } }
+    - { element: mdl-delete, while: { rows: info } }
+    - { element: mdl-model-done, tells: done }
+    - { element: mdl-about-empty, while: { rows: undescribed } }
+    - { element: mdl-about, reads: described, column: note, while: { rows: described } }
+    - { element: mdl-about-edit, while: { rows: not-writing } }
+    - { element: mdl-about-field, while: { rows: writing } }
+    - { element: mdl-about-cancel, while: { rows: writing } }
+    - { element: mdl-about-save, while: { rows: writing } }
+    - { element: mdl-versions-empty, while: { rows: no-versions } }
+    - element: mdl-versions
+      reads: versions
+      empty: No versions yet.
+      columns: [{ column: version, label: Version }, { column: registered, label: Registered }, { column: aliases, label: Aliases }, { column: stage, label: Stage }, { column: run, label: Run }, { column: description, label: Description }]
+      while: { rows: versions }
+    - { element: mdl-version-hint, while: { rows: unopened } }
+    - { element: mdl-version-missing, reads: version-missing, column: line, while: { rows: version-missing } }
+    - { element: mdl-delete-version, while: { rows: opened } }
+    - { element: mdl-version-run, while: { rows: from-run } }
+    - { element: mdl-stage-now, reads: opened, column: stage, while: { rows: opened } }
+    - { element: mdl-stage, reads: stages, column: option, while: { rows: opened } }
+    - element: mdl-aliases
+      reads: aliases
+      empty: None
+      columns: [{ column: alias, label: Alias }]
+      while: { rows: opened }
+    - { element: mdl-alias-remove, while: { rows: aliases } }
+    - { element: mdl-alias-new, while: { rows: opened } }
+    - { element: mdl-alias-set, while: { rows: opened } }
+    - { element: mdl-source, reads: opened, column: source, while: { rows: opened } }
+    - { element: mdl-mlmodel, reads: mlmodel, column: text, while: { rows: mlmodel } }
+    - { element: mdl-not-servable, reads: not-servable, column: line, while: { rows: not-servable } }
+    - { element: mdl-serve-route, reads: servable, column: route, while: { rows: servable } }
+    - { element: mdl-input, while: { rows: servable } }
+    - { element: mdl-predict, while: { rows: servable } }
+    - { element: mdl-input-hint, reads: servable, column: hint, while: { rows: servable } }
+    - { element: mdl-template, reads: prompt, column: template, while: { rows: prompt } }
+    - { element: mdl-variables, reads: prompt, column: variables, while: { rows: prompt } }
+    - { element: mdl-values, while: { rows: prompt } }
+    - { element: mdl-fill, while: { rows: prompt } }
+    - { element: mdl-answer, reads: answered, column: text, while: { rows: answered } }
+    - { element: mdl-not-answered, reads: unanswered, column: text, while: { rows: unanswered } }
+  steps:
+    - shows: mdl-missing

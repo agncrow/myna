@@ -1,0 +1,72 @@
+# Compare: the runs the address names (`/compare/<a,b>`, or
+# `/compare?runs=a,b` as the experiments page links it, the address's
+# `runs`) side by side, MLflow's compare view. One table holds their
+# status, start and duration, each parameter (● where its value differs
+# between the runs) and each metric's latest value, a column a run; a run
+# picked in the runs compared is opened. One value against another is a
+# chart of points, a run each, its axes picked (unpicked, x is the first
+# parameter that differs and y the first metric); each metric is a chart
+# of lines, a line a run, by its step. Every question is custom code
+# (custom/compare.co) answering no rows while fewer than two runs are
+# named, so the comparison is shown while two or more are. The page
+# changes nothing.
+flow:
+  id: compare-runs
+  label: Compare lays runs side by side, one value against another and each metric's lines
+  page: compare
+  takes:
+    - { address: runs }
+    - { element: run-cmp-x }
+    - { element: run-cmp-y }
+    - { row: run-cmp-runs }
+    - { press: run-cmp-experiments }
+    - { press: run-cmp-none-experiments }
+    - { press: run-cmp-open }
+  asks:
+    - { id: too-few, label: One row while fewer than two runs are named, custom: compare.too_few, with: [runs], columns: [line], fresh: true }
+    - { id: counted, label: How many runs are compared, custom: compare.counted, with: [runs], columns: [line], fresh: true }
+    - { id: listed, label: The runs compared, custom: compare.listed, with: [runs], columns: [run, id], key: [id], fresh: true }
+    - { id: side-by-side, label: The runs side by side, custom: compare.side_by_side, with: [runs], columns: its-own, fresh: true }
+    - { id: x-axes, label: What x can be, custom: compare.x_axes, with: [runs, run-cmp-x], columns: [option], fresh: true }
+    - { id: y-axes, label: What y can be, custom: compare.y_axes, with: [runs, run-cmp-y], columns: [option], fresh: true }
+    - { id: scatter, label: Each run as a point, custom: compare.scatter, with: [runs, run-cmp-x, run-cmp-y], columns: [x, y, run, axes], fresh: true }
+    - { id: unplotted, label: One row while no run has both values, custom: compare.unplotted, with: [runs, run-cmp-x, run-cmp-y], columns: [line], fresh: true }
+    - { id: metric-lines, label: Every value of each metric by its step, custom: compare.metric_lines, with: [runs], columns: [metric, run, step, value], fresh: true }
+  does:
+    - { id: experiments, label: Go to the experiments, trigger: { press: run-cmp-experiments }, go: experiments, with: [] }
+    - { id: pick-runs, label: Go to the experiments to pick runs, trigger: { press: run-cmp-none-experiments }, go: experiments, with: [] }
+    - { id: open, label: Open the run picked, trigger: { press: run-cmp-open }, go: runs, with: [{ input: run, is: run-cmp-runs }] }
+  gives:
+    - { id: too-few, shape: row, reach: flow, columns: [line] }
+    - { id: counted, shape: row, reach: flow, columns: [line] }
+    - { id: listed, shape: rows, reach: flow }
+    - { id: side-by-side, shape: rows, reach: flow }
+    - { id: x-axes, shape: rows, reach: flow }
+    - { id: y-axes, shape: rows, reach: flow }
+    - { id: scatter, shape: rows, reach: flow }
+    - { id: unplotted, shape: row, reach: flow, columns: [line] }
+    - { id: metric-lines, shape: rows, reach: flow }
+  shows:
+    - { element: run-cmp-none, reads: too-few, column: line, while: { rows: too-few } }
+    - { element: run-cmp-none-experiments, while: { rows: too-few } }
+    - { element: run-cmp-count, reads: counted, column: line, while: { rows: counted } }
+    - { element: run-cmp-differs, while: { rows: counted } }
+    - { element: run-cmp-table, reads: side-by-side, while: { rows: counted } }
+    - element: run-cmp-runs
+      reads: listed
+      columns: [{ column: run, label: Run }, { column: id, label: Id }]
+      while: { rows: counted }
+    - { element: run-cmp-open, while: { picked: run-cmp-runs } }
+    - { element: run-cmp-x, reads: x-axes, column: option, while: { rows: counted } }
+    - { element: run-cmp-y, reads: y-axes, column: option, while: { rows: counted } }
+    - { element: run-cmp-scatter-empty, reads: unplotted, column: line, while: { rows: unplotted } }
+    - element: run-cmp-scatter
+      reads: scatter
+      chart: { kind: points, time: x, values: [y], label: run, note: axes }
+      while: { rows: scatter }
+    - element: run-cmp-charts
+      reads: metric-lines
+      chart: { kind: lines, time: step, values: [value], lines: run, series: metric }
+      while: { rows: metric-lines }
+  steps:
+    - shows: run-cmp-none

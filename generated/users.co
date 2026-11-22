@@ -1,0 +1,923 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page users, "Users".
+--- Its flows: change-a-users-role, keep-the-users, make-and-take-back-a-token, refuse-a-member-users.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use custom.users as custom_users
+
+--- ---- what the flows take: each input, bound to its control ----
+
+usr_token_user = ''
+usr_token_for = ''
+usr_new_user = ''
+usr_new_name = ''
+usr_new_email = ''
+usr_new_password = ''
+usr_new_role = 'member'
+usr_reset_password = ''
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+usr_list_picked = ''
+usr_tokens_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+admin_rounds = 0
+first_rounds = 0
+with_users_rounds = 0
+listing_rounds = 0
+token_users_rounds = 0
+no_tokens_rounds = 0
+tokens_rounds = 0
+
+--- ---- what the flows give ----
+
+--- adding: rows, to its flow (flow keep-the-users)
+adding = frame.new[]
+
+--- added: one row, to its flow (flow keep-the-users)
+added = frame.new[]
+
+--- resetting: rows, to its flow (flow keep-the-users)
+resetting = frame.new[]
+
+--- token-made: one row, to its flow (flow keep-the-users)
+token_made = frame.new[]
+
+--- ---- flow change-a-users-role: An admin makes a member an admin, then a member again ----
+
+--- ---- flow keep-the-users: The workspace's users and tokens are listed, added and changed by an admin ----
+
+--- asks admin: custom code users.admin, handed reader-role
+derive admin
+    rounds = admin_rounds
+    return custom_users.admin[access.reader_role]
+
+--- asks first: custom code users.first, handed reader-role
+derive first
+    asked_at = now[]
+    rounds = first_rounds
+    return custom_users.first[access.reader_role]
+
+--- asks with-users: custom code users.with_users, handed reader-role
+derive with_users
+    asked_at = now[]
+    rounds = with_users_rounds
+    return custom_users.with_users[access.reader_role]
+
+--- asks listing: custom code users.listing, handed reader-role
+derive listing
+    asked_at = now[]
+    rounds = listing_rounds
+    return custom_users.listing[access.reader_role]
+
+--- asks roles: custom code users.roles, handed nothing
+derive roles
+    return custom_users.roles[]
+
+--- asks token-users: custom code users.token_users, handed reader-role
+derive token_users
+    asked_at = now[]
+    rounds = token_users_rounds
+    return custom_users.token_users[access.reader_role]
+
+--- asks tokens: custom code users.token_rows, handed reader-role
+derive tokens
+    asked_at = now[]
+    rounds = tokens_rounds
+    return custom_users.token_rows[access.reader_role]
+
+--- asks no-tokens: custom code users.no_tokens, handed reader-role
+derive no_tokens
+    asked_at = now[]
+    rounds = no_tokens_rounds
+    return custom_users.no_tokens[access.reader_role]
+
+--- does open-add: custom code users.adding, when usr-add is pressed
+fn usr_add_pressed[]
+    done_words = ''
+    got = custom_users.adding[access.reader_role]
+    if not got.ok
+        notice['Add user: `got.reason`']
+        return
+    adding = got
+
+--- does add: custom code users.add, when usr-new-add is pressed
+fn usr_new_add_pressed[]
+    done_words = ''
+    got = custom_users.add[usr_new_user, usr_new_name, usr_new_email, usr_new_password, usr_new_role, access.reader_role]
+    usr_new_password = ''
+    if not got.ok
+        notice['Add: `got.reason`']
+        return
+    added = got
+    if len[got] gt 0
+        sign_in[map[id = '`got.id[0]`', name = '`got.name[0]`', role = '`got.role[0]`']]
+    adding = frame.new[]
+    usr_new_user = ''
+    usr_new_name = ''
+    usr_new_email = ''
+    usr_new_password = ''
+    usr_new_role = 'member'
+    admin_rounds = admin_rounds + 1
+    first_rounds = first_rounds + 1
+    with_users_rounds = with_users_rounds + 1
+    listing_rounds = listing_rounds + 1
+    token_users_rounds = token_users_rounds + 1
+    no_tokens_rounds = no_tokens_rounds + 1
+    done_words = 'User added'
+    done_for = done_reader
+    if len[got] gt 0
+        done_for = '`got.id[0]`'
+
+--- does close-add: custom code users.closed, when usr-new-cancel is pressed
+fn usr_new_cancel_pressed[]
+    done_words = ''
+    got = custom_users.closed[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    adding = frame.new[]
+    usr_new_password = ''
+    usr_new_role = 'member'
+
+--- does open-reset: custom code users.resetting, when usr-reset is pressed
+fn usr_reset_pressed[]
+    done_words = ''
+    if usr_list_picked eq ''
+        notice['New password: pick a row of Users first']
+        return
+    got = custom_users.resetting[usr_list_picked, access.reader_role]
+    if not got.ok
+        notice['New password: `got.reason`']
+        return
+    resetting = got
+
+--- does reset: custom code users.reset, when usr-reset-save is pressed
+fn usr_reset_save_pressed[]
+    done_words = ''
+    if usr_list_picked eq ''
+        notice['Save: pick a row of Users first']
+        return
+    got = custom_users.reset[usr_list_picked, usr_reset_password, access.reader_role]
+    usr_reset_password = ''
+    if not got.ok
+        notice['Save: `got.reason`']
+        return
+    resetting = frame.new[]
+    usr_reset_password = ''
+    done_words = 'The new password is kept'
+    done_for = done_reader
+
+--- does close-reset: custom code users.closed, when usr-reset-cancel is pressed
+fn usr_reset_cancel_pressed[]
+    done_words = ''
+    got = custom_users.closed[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    resetting = frame.new[]
+    usr_reset_password = ''
+
+--- does make-admin: custom code users.make_admin, when usr-make-admin is pressed
+fn usr_make_admin_pressed[]
+    done_words = ''
+    if usr_list_picked eq ''
+        notice['Make admin: pick a row of Users first']
+        return
+    got = custom_users.make_admin[usr_list_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Make admin: `got.reason`']
+        return
+    listing_rounds = listing_rounds + 1
+    done_words = 'Made an admin'
+    done_for = done_reader
+
+--- does make-member: custom code users.make_member, when usr-make-member is pressed
+fn usr_make_member_pressed[]
+    done_words = ''
+    if usr_list_picked eq ''
+        notice['Make member: pick a row of Users first']
+        return
+    got = custom_users.make_member[usr_list_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Make member: `got.reason`']
+        return
+    listing_rounds = listing_rounds + 1
+    done_words = 'Made a member'
+    done_for = done_reader
+
+--- does deactivate: custom code users.deactivate, when usr-deactivate is pressed
+fn usr_deactivate_pressed[]
+    done_words = ''
+    if usr_list_picked eq ''
+        notice['Deactivate: pick a row of Users first']
+        return
+    got = custom_users.deactivate[usr_list_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Deactivate: `got.reason`']
+        return
+    listing_rounds = listing_rounds + 1
+    token_users_rounds = token_users_rounds + 1
+    done_words = 'Deactivated'
+    done_for = done_reader
+
+--- does activate: custom code users.activate, when usr-activate is pressed
+fn usr_activate_pressed[]
+    done_words = ''
+    if usr_list_picked eq ''
+        notice['Activate: pick a row of Users first']
+        return
+    got = custom_users.activate[usr_list_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Activate: `got.reason`']
+        return
+    listing_rounds = listing_rounds + 1
+    token_users_rounds = token_users_rounds + 1
+    done_words = 'Active again'
+    done_for = done_reader
+
+--- does make-token: custom code users.make_token, when usr-make-token is pressed
+fn usr_make_token_pressed[]
+    done_words = ''
+    got = custom_users.make_token[usr_token_user, usr_token_for, access.reader_role]
+    if not got.ok
+        notice['Make a token: `got.reason`']
+        return
+    token_made = got
+    usr_token_for = ''
+    tokens_rounds = tokens_rounds + 1
+    no_tokens_rounds = no_tokens_rounds + 1
+
+--- does hide-token: custom code users.closed, when usr-token-done is pressed
+fn usr_token_done_pressed[]
+    done_words = ''
+    got = custom_users.closed[]
+    if not got.ok
+        notice['Done: `got.reason`']
+        return
+    token_made = frame.new[]
+
+--- does take-back: custom code users.take_back, when usr-take-back is pressed
+fn usr_take_back_pressed[]
+    done_words = ''
+    if usr_tokens_picked eq ''
+        notice['Take back: pick a row of Tokens first']
+        return
+    got = custom_users.take_back[usr_tokens_picked, access.reader_role]
+    if not got.ok
+        notice['Take back: `got.reason`']
+        return
+    tokens_rounds = tokens_rounds + 1
+    no_tokens_rounds = no_tokens_rounds + 1
+    done_words = 'The token is taken back'
+    done_for = done_reader
+
+--- shows usr-list: listing as the design names and formats its columns
+--- (and marks the row picked: its user is usr_list_picked)
+fn usr_list_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.user[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _usr_list[]
+    asked = listing
+    if not asked.ok
+        return views.refused['listing could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No users yet']
+    return table[usr_list_shown[asked, usr_list_picked], click = usr_list_chose, key = 'user', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of usr-list pressed: it is the row picked
+fn usr_list_chose[k]
+    usr_list_picked = '`k`'
+
+--- the row picked in usr-list, none where none is
+fn usr_list_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.user[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive usr_list_row
+    f = listing
+    if not f.ok
+        return f
+    return usr_list_row_of[f, usr_list_picked]
+
+--- the choices of usr-token-user: the user of token-users
+fn usr_token_user_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.user[i]`']
+        i = i + 1
+    return found
+
+--- shows usr-token-made: the token of token-made
+view _usr_token_made[r]
+    if len[r] eq 0
+        return views.labelled['usr-token-made', 'The token — copy it now', '—']
+    return views.labelled['usr-token-made', 'The token — copy it now', '`r.token[0]`']
+
+--- shows usr-tokens: tokens as the design names and formats its columns
+--- (and marks the row picked: its id is usr_tokens_picked)
+fn usr_tokens_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _usr_tokens[]
+    asked = tokens
+    if not asked.ok
+        return views.refused['tokens could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No tokens yet']
+    return table[usr_tokens_shown[asked, usr_tokens_picked], click = usr_tokens_chose, key = 'id', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of usr-tokens pressed: it is the row picked
+fn usr_tokens_chose[k]
+    usr_tokens_picked = '`k`'
+
+--- the row picked in usr-tokens, none where none is
+fn usr_tokens_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive usr_tokens_row
+    f = tokens
+    if not f.ok
+        return f
+    return usr_tokens_row_of[f, usr_tokens_picked]
+
+--- the choices of usr-new-role: the option of roles
+fn usr_new_role_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- ---- flow make-and-take-back-a-token: An admin makes a token, puts it away and takes it back ----
+
+--- ---- flow refuse-a-member-users: A member is shown that the users are an admin's ----
+
+--- ---- the page's groups ----
+
+view _usr_admins_only_group[]
+    if not (usr_admins_only_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['usr-admins-only-group', 'Admins only', _usr_admins_only_while[]]
+
+--- usr-admins-only: shown while admin has none
+derive usr_admins_only_showing
+    asked = admin
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _usr_admins_only_while[]
+    if not usr_admins_only_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['usr-admins-only', 'Admins only: the users are an admin\'s to see and change.']
+
+view _usr_users[]
+    if not (usr_about_showing or usr_none_showing or usr_list_showing or usr_reset_showing or usr_make_member_showing or usr_make_admin_showing or usr_deactivate_showing or usr_activate_showing or usr_done_showing or usr_one_sign_in_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['usr-users', 'Users', stack[
+        _usr_about_while[],
+        _usr_none_while[],
+        _usr_list_while[],
+        row[
+            _usr_reset_while[],
+            _usr_make_member_while[],
+            _usr_make_admin_while[],
+            _usr_deactivate_while[],
+            _usr_activate_while[],
+            _usr_done_while[],
+            gap = 's', align = 'end', wrap = true],
+        _usr_one_sign_in_while[],
+        gap = 's']]
+
+--- usr-about: shown while admin has rows
+derive usr_about_showing
+    asked = admin
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_about_while[]
+    if not usr_about_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['usr-about', 'who may sign in to this workspace, and their role: an admin does everything, a member what their grants allow']
+
+--- usr-none: shown while first has rows
+derive usr_none_showing
+    asked = first
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_none_while[]
+    if not usr_none_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['usr-none', 'No users yet. This workspace is yours alone: you are its admin, and no page asks for a sign-in. Add the first user, an admin, and Myna signs you in as them and asks everyone to sign in from then on.']
+
+--- usr-list: shown while with-users has rows
+derive usr_list_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_list_while[]
+    if not usr_list_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_usr_list[], id = 'usr-list']
+
+--- usr-reset: shown while with-users has rows
+derive usr_reset_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_reset_while[]
+    if not usr_reset_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New password', click = usr_reset_pressed, disabled = usr_list_picked eq '', id = 'usr-reset']
+
+--- usr-make-member: shown while with-users has rows
+derive usr_make_member_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_make_member_while[]
+    if not usr_make_member_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Make member', click = usr_make_member_pressed, disabled = usr_list_picked eq '', id = 'usr-make-member']
+
+--- usr-make-admin: shown while with-users has rows
+derive usr_make_admin_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_make_admin_while[]
+    if not usr_make_admin_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Make admin', click = usr_make_admin_pressed, disabled = usr_list_picked eq '', id = 'usr-make-admin']
+
+--- usr-deactivate: shown while with-users has rows
+derive usr_deactivate_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_deactivate_while[]
+    if not usr_deactivate_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Deactivate', click = usr_deactivate_pressed, disabled = usr_list_picked eq '', confirm = 'Deactivate the user picked? They cannot sign in until activated again.', id = 'usr-deactivate']
+
+--- usr-activate: shown while with-users has rows
+derive usr_activate_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_activate_while[]
+    if not usr_activate_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Activate', click = usr_activate_pressed, disabled = usr_list_picked eq '', id = 'usr-activate']
+
+--- usr-done: shown while the page tells what was done
+derive usr_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _usr_done_while[]
+    if not usr_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['usr-done', done_words, 'success']
+
+--- usr-one-sign-in: shown while admin has rows
+derive usr_one_sign_in_showing
+    asked = admin
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_one_sign_in_while[]
+    if not usr_one_sign_in_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['usr-one-sign-in', 'The users are the workspace\'s: every server of it (its own, and each app that joined it) asks for the same sign-in. Servers on one machine share a reader\'s sign-in where they are started with the same CROW_SECRET; otherwise each asks for its own.']
+
+view _usr_tokens_group[]
+    if not (usr_tokens_about_showing or usr_token_user_showing or usr_token_for_showing or usr_make_token_showing or usr_token_made_showing or usr_token_how_showing or usr_token_done_showing or usr_tokens_empty_showing or usr_tokens_showing or usr_take_back_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_token_users = token_users
+    r_token_made = token_made
+    return views.card['usr-tokens-group', 'Tokens', stack[
+        _usr_tokens_about_while[],
+        row[
+            _usr_token_user_while[r_token_users],
+            _usr_token_for_while[],
+            _usr_make_token_while[],
+            gap = 's', align = 'end', wrap = true],
+        _usr_token_made_while[r_token_made],
+        _usr_token_how_while[],
+        row[
+            _usr_token_done_while[],
+            gap = 's', align = 'end', wrap = true],
+        _usr_tokens_empty_while[],
+        _usr_tokens_while[],
+        row[
+            _usr_take_back_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- usr-tokens-about: shown while with-users has rows
+derive usr_tokens_about_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_tokens_about_while[]
+    if not usr_tokens_about_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['usr-tokens-about', 'who calls the HTTP routes (MLflow\'s API, a served model): a call carries a user\'s token and does what that user may in the open project']
+
+--- usr-token-user: shown while with-users has rows
+derive usr_token_user_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_token_user_while[r_token_users]
+    if not usr_token_user_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['User', select[usr_token_user_choices[r_token_users], usr_token_user, id = 'usr-token-user', class = 'ctl']]
+
+--- usr-token-for: shown while with-users has rows
+derive usr_token_for_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_token_for_while[]
+    if not usr_token_for_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['What it is for', usr_token_for, type = 'text', id = 'usr-token-for', class = 'ctl']
+
+--- usr-make-token: shown while with-users has rows
+derive usr_make_token_showing
+    asked = with_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_make_token_while[]
+    if not usr_make_token_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Make a token', click = usr_make_token_pressed, id = 'usr-make-token']
+
+--- usr-token-made: shown while token-made has rows
+derive usr_token_made_showing
+    asked = token_made
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_token_made_while[r_token_made]
+    if not usr_token_made_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _usr_token_made[r_token_made]
+
+--- usr-token-how: shown while token-made has rows
+derive usr_token_how_showing
+    asked = token_made
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_token_how_while[]
+    if not usr_token_how_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['usr-token-how', 'How a caller sends it: copy the token now, as nothing shows it again. MLflow\'s client sends it where MLFLOW_TRACKING_TOKEN holds it; any other caller sends the header Authorization: Bearer, then the token.']
+
+--- usr-token-done: shown while token-made has rows
+derive usr_token_done_showing
+    asked = token_made
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_token_done_while[]
+    if not usr_token_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Done', click = usr_token_done_pressed, id = 'usr-token-done']
+
+--- usr-tokens-empty: shown while no-tokens has rows
+derive usr_tokens_empty_showing
+    asked = no_tokens
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_tokens_empty_while[]
+    if not usr_tokens_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['usr-tokens-empty', 'No tokens yet: the HTTP routes refuse every call until one is made']
+
+--- usr-tokens: shown while tokens has rows
+derive usr_tokens_showing
+    asked = tokens
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_tokens_while[]
+    if not usr_tokens_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_usr_tokens[], id = 'usr-tokens']
+
+--- usr-take-back: shown while tokens has rows
+derive usr_take_back_showing
+    asked = tokens
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_take_back_while[]
+    if not usr_take_back_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Take back', click = usr_take_back_pressed, disabled = usr_tokens_picked eq '', confirm = 'Take back the token picked? A call that carries it is refused from then on.', id = 'usr-take-back']
+
+view _usr_add_a_user[]
+    if not (usr_new_user_showing or usr_new_name_showing or usr_new_email_showing or usr_new_password_showing or usr_new_role_showing or usr_new_add_showing or usr_new_rules_showing or usr_new_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_roles = roles
+    return views.card['usr-add-a-user', 'Add a user', stack[
+        row[
+            _usr_new_user_while[],
+            _usr_new_name_while[],
+            _usr_new_email_while[],
+            _usr_new_password_while[],
+            _usr_new_role_while[r_roles],
+            _usr_new_add_while[],
+            gap = 's', align = 'end', wrap = true],
+        _usr_new_rules_while[],
+        row[
+            _usr_new_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- usr-new-user: shown while adding has rows
+derive usr_new_user_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_new_user_while[]
+    if not usr_new_user_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['User', usr_new_user, type = 'text', id = 'usr-new-user', class = 'ctl']
+
+--- usr-new-name: shown while adding has rows
+derive usr_new_name_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_new_name_while[]
+    if not usr_new_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Name', usr_new_name, type = 'text', id = 'usr-new-name', class = 'ctl']
+
+--- usr-new-email: shown while adding has rows
+derive usr_new_email_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_new_email_while[]
+    if not usr_new_email_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Email', usr_new_email, type = 'text', id = 'usr-new-email', class = 'ctl']
+
+--- usr-new-password: shown while adding has rows
+derive usr_new_password_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_new_password_while[]
+    if not usr_new_password_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Password', usr_new_password, type = 'password', id = 'usr-new-password', class = 'ctl']
+
+--- usr-new-role: shown while adding has rows
+derive usr_new_role_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_new_role_while[r_roles]
+    if not usr_new_role_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Role', select[usr_new_role_choices[r_roles], usr_new_role, id = 'usr-new-role', class = 'ctl']]
+
+--- usr-new-add: shown while adding has rows
+derive usr_new_add_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_new_add_while[]
+    if not usr_new_add_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Add', click = usr_new_add_pressed, id = 'usr-new-add', class = 'primary']
+
+--- usr-new-rules: shown while adding has rows
+derive usr_new_rules_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_new_rules_while[]
+    if not usr_new_rules_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['usr-new-rules', 'a user name is lowercase letters, digits, _, . or -; a password is at least eight characters']
+
+--- usr-new-cancel: shown while adding has rows
+derive usr_new_cancel_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_new_cancel_while[]
+    if not usr_new_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = usr_new_cancel_pressed, id = 'usr-new-cancel']
+
+view _usr_a_new_password_for[]
+    if not (usr_reset_password_showing or usr_reset_save_showing or usr_reset_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['usr-a-new-password-for', 'A new password for', form[
+        row[
+            _usr_reset_password_while[],
+            _usr_reset_save_while[],
+            _usr_reset_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = usr_reset_save_pressed]]
+
+--- usr-reset-password: shown while resetting has rows
+derive usr_reset_password_showing
+    asked = resetting
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_reset_password_while[]
+    if not usr_reset_password_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Password', usr_reset_password, type = 'password', id = 'usr-reset-password', class = 'ctl']
+
+--- usr-reset-save: shown while resetting has rows
+derive usr_reset_save_showing
+    asked = resetting
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_reset_save_while[]
+    if not usr_reset_save_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Save', click = usr_reset_save_pressed, disabled = usr_list_picked eq '', id = 'usr-reset-save', class = 'primary']
+
+--- usr-reset-cancel: shown while resetting has rows
+derive usr_reset_cancel_showing
+    asked = resetting
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_reset_cancel_while[]
+    if not usr_reset_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = usr_reset_cancel_pressed, id = 'usr-reset-cancel']
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _usr_admins_only_group[],
+        _usr_users[],
+        _usr_tokens_group[],
+        _usr_add_a_user[],
+        _usr_a_new_password_for[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        _usr_add_while[],
+        gap = 's', align = 'center']
+
+--- usr-add: shown while admin has rows
+derive usr_add_showing
+    asked = admin
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _usr_add_while[]
+    if not usr_add_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Add user', click = usr_add_pressed, id = 'usr-add']
+
+view render[]
+    return workbench.screen['Users', 'Users', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/users.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_keep_the_users_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="usr-none"' in html[a], 'usr-none is shown']
+    click[a, usr_add_pressed]
+    assert['id="usr-new-user"' in html[a], 'usr-new-user is shown']
+    change[a, 'usr_new_user', 'ann']
+    click[a, usr_new_cancel_pressed]
+    assert['id="usr-none"' in html[a], 'usr-none is shown']

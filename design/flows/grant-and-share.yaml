@@ -1,0 +1,31 @@
+# Access, played as a made-up admin of a scratch workspace (`reader:
+# admin`) that holds the made-up project play-project and its table prices
+# (tests/play_readers.co): the member granted a viewer's role, the grant
+# taken away (asked first), the table shared with every project, the share
+# taken back. The workspace is left as it was. The actions are
+# keep-the-grants'.
+flow:
+  id: grant-and-share
+  label: An admin grants a member a role on a project and shares one of its tables, then takes both back
+  page: access
+  reader: admin
+  takes:
+    - { row: acc-grants }
+    - { row: acc-shares }
+  steps:
+    - shows: acc-grants-empty
+    - enter: acc-grant-user
+    - enter: acc-grant-role
+    - press: acc-grant
+    - shows: acc-grants
+    - pick: acc-grants
+    - press: acc-grant-remove
+    - shows: acc-grants-empty
+    - shows: acc-shares-empty
+    - enter: acc-share-table
+    - enter: acc-share-with
+    - press: acc-share
+    - shows: acc-shares
+    - pick: acc-shares
+    - press: acc-share-remove
+    - shows: acc-shares-empty

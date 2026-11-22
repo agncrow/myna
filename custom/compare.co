@@ -1,0 +1,304 @@
+--- The Compare page's own reading (design/flows/compare-runs.yaml): the
+--- runs its address names (`/compare/<a,b>`, or `/compare?runs=a,b` as
+--- the experiments page links it), handed as `runs`, side by side. Their
+--- parameters and metrics in one table, a parameter whose value differs
+--- marked ●; one value against another as points, an axis each picked;
+--- and each metric's lines, a line a run, on one chart. Each question
+--- answers no rows while its part is not shown (fewer than two runs), so
+--- the page's parts are shown while their question has rows. The page
+--- reads and changes nothing. Build writes the page (generated/compare.co).
+use frame
+use myna.workspace
+use myna.tracking
+use myna.experiments
+
+fn _none[]
+    return frame.new[line = slice[[''], 0, 0]]
+
+fn _one[words]
+    return frame.new[line = [words]]
+
+fn _no_numbers[]
+    out = [0.0]
+    return slice[out, 0, 0]
+
+--- the runs compared: the ids the address names, each once, of runs there are
+fn _ids[runs]
+    out = slice[[''], 0, 0]
+    for id in split[runs, ',']
+        k = trim[id]
+        if k ne '' and k not in out and tracking.run[k].id ne ''
+            out = push[out, k]
+    return out
+
+fn _label_of[r]
+    if r.name eq ''
+        return r.id
+    return r.name
+
+--- each run's name as a column of the table: a name two runs share is told
+--- apart by the run's id
+fn _heads[ids]
+    out = slice[[''], 0, 0]
+    for id in ids
+        name = _label_of[tracking.run[id]]
+        if name in out or name eq 'Run'
+            name = '`name` (`id`)'
+        out = push[out, name]
+    return out
+
+fn _param_names[ids]
+    out = slice[[''], 0, 0]
+    for id in ids
+        for pr in tracking.params_of[id]
+            if pr.key not in out
+                out = push[out, pr.key]
+    return out
+
+fn _metric_names[ids]
+    out = slice[[''], 0, 0]
+    for id in ids
+        for m in tracking.latest_of[id]
+            if m.key not in out
+                out = push[out, m.key]
+    return out
+
+fn _param_of[id, key]
+    return experiments._value_in[tracking.params_of[id], key]
+
+fn _metric_of[id, key]
+    for m in tracking.latest_of[id]
+        if m.key eq key
+            return experiments._metric_text[m.value]
+    return ''
+
+fn _differs[key, ids]
+    first = _param_of[ids[0], key]
+    for id in ids
+        if _param_of[id, key] ne first
+            return true
+    return false
+
+--- ---- the runs compared ----
+
+--- one row while fewer than two runs are named: what to do
+fn too_few[runs]
+    if len[_ids[runs]] gt 1
+        return _none[]
+    return _one['Pick two runs or more: open an experiment, pick runs with ☐ and press Compare.']
+
+fn counted[runs]
+    n = len[_ids[runs]]
+    if n lt 2
+        return _none[]
+    return _one['`n` runs compared']
+
+--- the runs compared, to open one: its name and id
+fn listed[runs]
+    ids = _ids[runs]
+    if len[ids] lt 2
+        ids = slice[ids, 0, 0]
+    names = slice[[''], 0, 0]
+    for id in ids
+        names = push[names, '`_label_of[tracking.run[id]]`']
+    return frame.new[run = names, id = ids]
+
+--- the runs side by side: what each row is (`Run`), then a column a run;
+--- its status, start and duration, each parameter (● where it differs)
+--- and each metric's latest value
+fn side_by_side[runs]
+    ids = _ids[runs]
+    if len[ids] lt 2
+        return frame.new[Run = slice[[''], 0, 0]]
+    params = _param_names[ids]
+    metrics = _metric_names[ids]
+    what = ['status', 'started', 'duration', 'Parameters']
+    for k in params
+        if _differs[k, ids]
+            what = push[what, '● `k`']
+        else
+            what = push[what, k]
+    what = push[what, 'Metrics']
+    for k in metrics
+        what = push[what, k]
+    f = frame.new[Run = what]
+    heads = _heads[ids]
+    for i in range[len[ids]]
+        id = ids[i]
+        r = tracking.run[id]
+        cells = [r.status, experiments.when_ms[r.start], experiments.took_words[r.start, r.finish], '']
+        for k in params
+            cells = push[cells, _param_of[id, k]]
+        cells = push[cells, '']
+        for k in metrics
+            cells = push[cells, _metric_of[id, k]]
+        f.`heads[i]` = cells
+    return f
+
+--- ---- one value against another ----
+
+--- what an axis can be: each metric, then each parameter
+fn _axis_names[ids]
+    out = slice[[''], 0, 0]
+    for k in _metric_names[ids]
+        out = push[out, 'metrics.`k`']
+    for k in _param_names[ids]
+        out = push[out, 'params.`k`']
+    return out
+
+--- the x axis: the one chosen, else the first parameter whose value
+--- differs between the runs (one every run shares puts every point on one
+--- line), else the first parameter, else the first of any
+fn _x_of[ids, chosen]
+    names = _axis_names[ids]
+    if chosen in names
+        return chosen
+    for k in _param_names[ids]
+        if _differs[k, ids]
+            return 'params.`k`'
+    for k in names
+        if starts[k, 'params.']
+            return k
+    if len[names] gt 0
+        return names[0]
+    return ''
+
+--- the y axis: the one chosen, else the first metric
+fn _y_of[ids, chosen]
+    names = _axis_names[ids]
+    if chosen in names
+        return chosen
+    ms = _metric_names[ids]
+    if len[ms] gt 0
+        return 'metrics.`ms[0]`'
+    return ''
+
+--- an axis's choices, the one plotted first while none is chosen (the
+--- menu shows its first choice, which is then the one the chart plots)
+fn _choices[names, shown]
+    out = slice[[''], 0, 0]
+    if shown in names
+        out = push[out, shown]
+    for k in names
+        if k ne shown
+            out = push[out, k]
+    return frame.new[option = out]
+
+fn x_axes[runs, chosen]
+    ids = _ids[runs]
+    if len[ids] lt 2
+        return frame.new[option = slice[[''], 0, 0]]
+    return _choices[_axis_names[ids], _x_of[ids, chosen]]
+
+fn y_axes[runs, chosen]
+    ids = _ids[runs]
+    if len[ids] lt 2
+        return frame.new[option = slice[[''], 0, 0]]
+    return _choices[_axis_names[ids], _y_of[ids, chosen]]
+
+--- a run's value an axis names (`metrics.rmse`, `params.lr`) as a number:
+--- NaN where the run has none or it is no number
+fn value_named[name, id]
+    nan = 0.0 / 0.0
+    if starts[name, 'metrics.']
+        key = slice[name, 8, len[name]]
+        for m in tracking.latest_of[id]
+            if m.key eq key
+                return m.value
+        return nan
+    if not starts[name, 'params.']
+        return nan
+    v = float[_param_of[id, slice[name, 7, len[name]]]]
+    if not v.ok
+        return nan
+    return v
+
+--- each run as a point, its x and y the axes picked; a run with no number
+--- on either left out; `axes` says which they are
+fn scatter[runs, x, y]
+    ids = _ids[runs]
+    xs = _no_numbers[]
+    ys = _no_numbers[]
+    names = slice[[''], 0, 0]
+    said = slice[[''], 0, 0]
+    if len[ids] gt 1
+        xn = _x_of[ids, x]
+        yn = _y_of[ids, y]
+        if xn ne '' and yn ne ''
+            for id in ids
+                a = value_named[xn, id]
+                b = value_named[yn, id]
+                if a eq a and b eq b
+                    xs = push[xs, a]
+                    ys = push[ys, b]
+                    names = push[names, _label_of[tracking.run[id]]]
+                    said = push[said, 'x `xn` · y `yn`']
+    return frame.new[x = xs, y = ys, run = names, axes = said]
+
+--- one row while two runs or more are compared and no run has both values
+fn unplotted[runs, x, y]
+    if len[_ids[runs]] lt 2 or len[scatter[runs, x, y]] gt 0
+        return _none[]
+    return _one['No values to plot.']
+
+--- ---- the metric charts ----
+
+--- every value of each metric logged by the runs, by its step: a chart a
+--- metric, a line a run
+fn metric_lines[runs]
+    ids = _ids[runs]
+    ks = slice[[''], 0, 0]
+    names = slice[[''], 0, 0]
+    steps = _no_numbers[]
+    vs = _no_numbers[]
+    if len[ids] gt 1
+        for k in _metric_names[ids]
+            for id in ids
+                name = _label_of[tracking.run[id]]
+                for m in tracking.history[id, k]
+                    ks = push[ks, k]
+                    names = push[names, name]
+                    steps = push[steps, float[m.step]]
+                    vs = push[vs, m.value]
+    return frame.new[metric = ks, run = names, step = steps, value = vs]
+
+--- ---- tests ----
+
+--- two runs side by side: the parameter that differs marked, one value
+--- against another, the lines of each metric; one run is too few
+test runs_are_compared_side_by_side[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    one = tracking.start_run['made-up', 'small']
+    p1 = tracking.log_params[one, map[lr = '0.1', depth = '4']]
+    for step in range[3]
+        m = tracking.log_metric[one, 'loss', 1.0 / float[step + 1], step]
+    e1 = tracking.end_run[one, 'FINISHED']
+    two = tracking.start_run['made-up', 'large']
+    p2 = tracking.log_params[two, map[lr = '0.01', depth = '4']]
+    m2 = tracking.log_metric[two, 'loss', 0.5, 0]
+    e2 = tracking.end_run[two, 'FINISHED']
+    runs = '`one`,`two`,nosuch'
+    assert[len[too_few[runs]] eq 0]
+    assert[counted[runs].line[0] eq '2 runs compared']
+    t = side_by_side[runs]
+    assert[t.columns eq ['Run', 'small', 'large'], '`t.columns`']
+    assert['● lr' in t.Run and 'depth' in t.Run, '`t.Run`']
+    assert[x_axes[runs, ''].option[0] eq 'params.lr']
+    assert[y_axes[runs, ''].option[0] eq 'metrics.loss']
+    s = scatter[runs, '', '']
+    assert[len[s] eq 2 and s.x[1] eq 0.01 and s.y[0] eq 1.0 / 3.0, '`s`']
+    assert[len[scatter[runs, 'params.depth', '']] eq 2]
+    assert[len[unplotted[runs, '', '']] eq 0]
+    ls_rows = metric_lines[runs]
+    assert[len[ls_rows] eq 4 and ls_rows.run[3] eq 'large']
+    assert[len[too_few[one]] eq 1 and len[side_by_side[one]] eq 0 and len[metric_lines[one]] eq 0]
+    bare = tracking.start_run['made-up', 'bare']
+    e3 = tracking.end_run[bare, 'FINISHED']
+    bare2 = tracking.start_run['made-up', 'bare']
+    e4 = tracking.end_run[bare2, 'FINISHED']
+    assert[unplotted['`bare`,`bare2`', '', ''].line[0] eq 'No values to plot.']
+    assert[side_by_side['`bare`,`bare2`'].columns[2] eq 'bare (`bare2`)']
+    gone = rm[workspace.code[]]

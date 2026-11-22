@@ -11,7 +11,42 @@
 --- the same way, with its own pages after (docs/platform.md).
 use web, ui
 use myna.main
+--- (the pages Build writes from design/: generated/<page>.co, served in
+--- place of the hand pages they replace)
+use generated.code as code_page
+use generated.ask
+use generated.catalog
+use generated.jobs
+use generated.settings
+use generated.users
+use generated.access as access_page
+use generated.projects as projects_page
+use generated.query as query_page
+use generated.runs as runs_page
+use generated.dashboards as dashboards_page
+use generated.models as models_page
+use generated.model as model_page
+use generated.compare as compare_page
+use generated.experiments as experiments_page
 
 here = main.ready[3800]
 serve[3800, wide = true, refresh = 10, files = main.builds[]]
 pages = main.pages[]
+page['/', code_page.render, url = ['code.current', 'code.naming', 'code.tabbed', 'code.closed']]
+page['/ask', ask.render]
+page['/catalog', catalog.render, url = ['catalog.cat_tables_picked', 'catalog.cat_shared_picked']]
+page['/jobs', jobs.render]
+page['/settings', settings.render]
+page['/users', users.render]
+page['/access', access_page.render, url = ['access.acc_project']]
+page['/projects', projects_page.render]
+page['/query', query_page.render, url = ['query.qry_table']]
+page['/runs/:run', runs_page.render, url = ['runs.run_tab']]
+page['/dashboards', dashboards_page.render, url = ['dashboards.dashboard_list'], init = dashboards_page.opened]
+page['/experiments', experiments_page.render, url = ['experiments.exp_list_picked', 'experiments.exp_tab']]
+page['/models', models_page.render, url = ['models.mdl_tab']]
+page['/models/:model_name', model_page.render, url = ['model.mdl_versions_picked']]
+--- (the comparison of runs at /compare/<a,b>, and at /compare?runs=a,b as
+--- the experiments page links it)
+page['/compare', compare_page.render, url = ['compare.runs', 'compare.run_cmp_x', 'compare.run_cmp_y', 'compare.run_cmp_runs_picked']]
+page['/compare/:runs', compare_page.render, url = ['compare.run_cmp_x', 'compare.run_cmp_y', 'compare.run_cmp_runs_picked']]

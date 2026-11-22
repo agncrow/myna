@@ -1,0 +1,71 @@
+# The comparison of runs: drawn from the comparison half of the old runs
+# page (pages/runs.yaml, 2026-11-18), by hand (myna/compare.co) until
+# 2026-11-20, when the kit's chart drew several lines on one chart and
+# points of one value against another; since then Build writes it
+# (flows/compare-runs.yaml). The hand page's run names over the table's
+# columns linked each run's page: a run is now picked in `run-cmp-runs`
+# and opened by `run-cmp-open`.
+page:
+  id: compare
+  groups:
+    - id: run-compare-pick-two-runs-or-more
+      label: "Compare · Pick two runs or more"
+    - id: run-compare-runs-compared
+      label: "Compare · runs compared"
+    - id: run-compare-one-value-against-another
+      label: "Compare · One value against another"
+    - id: run-compare-metric-charts
+      label: "Compare · Metric charts"
+  elements:
+    - id: run-cmp-experiments
+      type: button
+      label: Experiments
+      place: top
+    - id: run-cmp-none
+      type: text
+      label: Pick two runs or more
+      group: run-compare-pick-two-runs-or-more
+    - id: run-cmp-none-experiments
+      type: button
+      label: Experiments
+      group: run-compare-pick-two-runs-or-more
+    - id: run-cmp-count
+      type: text
+      label: runs compared
+      group: run-compare-runs-compared
+    - id: run-cmp-differs
+      type: text
+      label: marks a parameter whose value differs between the runs
+      group: run-compare-runs-compared
+    - id: run-cmp-table
+      type: table
+      label: Run
+      group: run-compare-runs-compared
+    - id: run-cmp-runs
+      type: table
+      label: Runs compared
+      group: run-compare-runs-compared
+    - id: run-cmp-open
+      type: button
+      label: Open run
+      group: run-compare-runs-compared
+    - id: run-cmp-x
+      type: select
+      label: x
+      group: run-compare-one-value-against-another
+    - id: run-cmp-y
+      type: select
+      label: y
+      group: run-compare-one-value-against-another
+    - id: run-cmp-scatter-empty
+      type: text
+      label: No values to plot.
+      group: run-compare-one-value-against-another
+    - id: run-cmp-scatter
+      type: chart
+      label: One value against another
+      group: run-compare-one-value-against-another
+    - id: run-cmp-charts
+      type: chart
+      label: Metric charts
+      group: run-compare-metric-charts

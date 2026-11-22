@@ -1,0 +1,75 @@
+--- The made-up readers a play signs in as (lory/studio/play.py and
+--- conform.py `--readers`, from test.sh): two users of a scratch
+--- workspace, an admin and a member, each with a password made up here.
+---
+---     MYNA_DATA=<scratch folder> crow run -i tests/play_readers.co <readers file>
+---
+--- writes them into the workspace MYNA_DATA names and their names and
+--- passwords, by role, to the readers file (JSON, readable by its owner
+--- alone), which stays in the scratch folder: never a real user's, never
+--- printed. Beside them, a made-up project of the workspace with one table
+--- (`play-project`, in MYNA_DATA's folder), so the Access page has a
+--- project to grant on and a table to share. It refuses Myna's own folder (myna_data/) and a workspace
+--- that has users already, so nobody's users are ever added to.
+use sys, frame, magpie
+use myna.workspace
+use myna.projects
+use myna.access
+
+fn _password[]
+    return 'play-`hex[random[12]]`'
+
+--- a project of the workspace: a crowfile, a manifest naming it, and a
+--- table in its data folder; registered in the workspace
+fn _project[]
+    folder = '`_here[]`/`workspace.base[]`/play-project'
+    made = shell['mkdir -p \'`folder`/data\'']
+    w1 = write['`folder`/crowfile', 'name = \'play-project\'\n']
+    w2 = write['`folder`/myna.json', '{\n  "name": "play-project",\n  "about": "a made-up project of a scratch workspace, for a play",\n  "data": "data"\n}\n']
+    t = magpie.batch['`folder`/data/prices', frame.new[thing = ['tea', 'cake'], price = [2.5, 3.0]], by = ['thing']]
+    return projects.register_member[folder]
+
+--- this program's folder, by its whole path (MYNA_DATA may be named from it)
+fn _here[]
+    r = shell['pwd -P']
+    if not r.ok
+        return '.'
+    return trim[r.stdout]
+
+fn main[]
+    given = args[]
+    if len[given] lt 1
+        log['MYNA_DATA=<scratch folder> crow run -i tests/play_readers.co <readers file>']
+        exit[2]
+    if not workspace.scratch[]
+        log['refused: MYNA_DATA names no scratch workspace (`workspace.base[]`): the made-up readers are a scratch workspace\'s alone']
+        exit[1]
+    workspace.ready[]
+    if len[access.users[]] gt 0
+        log['refused: the workspace at `workspace.ws_dir[]` has users already']
+        exit[1]
+    admin_pass = _password[]
+    member_pass = _password[]
+    a = access.add_user['play-admin', 'Play Admin', 'admin@example.test', admin_pass, 'admin']
+    if not a.ok
+        log['refused: the admin could not be added: `a.reason`']
+        exit[1]
+    m = access.add_user['play-member', 'Play Member', 'member@example.test', member_pass, 'member']
+    if not m.ok
+        log['refused: the member could not be added: `m.reason`']
+        exit[1]
+    p = _project[]
+    if not p.ok
+        log['refused: the made-up project could not be registered: `p.reason`']
+        exit[1]
+    out_path = given[0]
+    body = '{"admin": {"user": "play-admin", "password": "`admin_pass`"}, "member": {"user": "play-member", "password": "`member_pass`"}}\n'
+    --- (made its owner's alone before the passwords are written into it)
+    made = shell['umask 077 && : > \'`out_path`\' && chmod 600 \'`out_path`\'']
+    if not made.ok
+        log['refused: `out_path` could not be made: `made.reason`']
+        exit[1]
+    w = write[out_path, body]
+    log['two made-up readers (play-admin, an admin; play-member, a member) in `workspace.ws_dir[]`; their passwords in `out_path`; the project play-project']
+
+main[]

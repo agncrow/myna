@@ -1,6 +1,8 @@
 --- Myna's scheduler: every fifteen seconds it runs the notebooks whose
 --- schedules are due, as the notebook page runs them (myna/engine.co), and
---- writes each run to the runs log as the schedule's; and it refreshes the
+--- writes each run to the runs log as the schedule's; it runs the app's
+--- flows on a schedule that are due (myna/schedules.co: the programs Build
+--- writes, each run kept in _schedule_runs); and it refreshes the
 --- dashboards that are due (myna/tiles.co). `crow run
 --- scheduler.co` runs it until it is stopped; the Jobs page starts it
 --- with the page's port (`crow run -i scheduler.co 3800`), and then it
@@ -11,6 +13,7 @@
 use myna.workspace
 use myna.engine
 use myna.tiles
+use myna.schedules
 
 fn _seconds[written_as]
     n = int[written_as]
@@ -52,8 +55,10 @@ fn _run_one[name, limit]
         return '`how` (not recorded: `kept.reason`)'
     return '`how` (run `kept`)'
 
---- one round: the beat written, then every notebook that is due run
-fn _round[limit]
+--- one round: the beat written, then every notebook that is due run, then
+--- every flow on a schedule that is due (from `since`, when this scheduler
+--- began, where it never ran)
+fn _round[limit, since]
     _beat = write['`workspace.home[]`/_scheduler.beat', str[now[]]]
     for name in workspace.scheduled[]
         due = workspace.due[name]
@@ -62,6 +67,8 @@ fn _round[limit]
             if t.ok
                 if t lte now[]
                     log['`str[now[]]` `name`: `_run_one[name, limit]`']
+    for line in schedules.round[workspace.code[], workspace.home[], since, float[now[]]]
+        log['`str[now[]]` schedule `line`']
     for dash in workspace.dashboards[]
         if tiles.due[dash]
             log['`str[now[]]` dashboard `dash`: `tiles.refresh[dash]` tiles refreshed']
@@ -99,13 +106,14 @@ else
 --- as it ends, and left alone by one that ends because another runs
 owned = going
 misses = 0
+began = float[now[]]
 while going
     if exists['`workspace.home[]`/_scheduler.stop']
         gone = rm['`workspace.home[]`/_scheduler.stop']
         log['`str[now[]]` asked to stop']
         going = false
     else
-        _round[_seconds[workspace.setting['limit', '60']]]
+        _round[_seconds[workspace.setting['limit', '60']], began]
         if port ne ''
             if _page_answers[port]
                 misses = 0

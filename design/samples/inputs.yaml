@@ -1,0 +1,22 @@
+# What a flow's steps enter, played on a scratch Myna (never a real one):
+# the workspace's own name and the theme it starts in, so a play leaves
+# the workspace as it found it.
+set-name: Myna
+set-time-limit: 60
+set-theme: System
+usr-new-user: ann
+proj-new-folder: /tmp/a-made-up-project
+qry-verb: Latest
+mdl-new-name: a-made-up-model
+exp-new-name: a-made-up-experiment
+# (the made-up readers' flows: the member's row, play-member after
+# play-admin; a token's purpose; the grant and the share)
+usr-list: 2
+usr-token-for: a play
+usr-tokens: 1
+acc-grant-user: play-member
+acc-grant-role: viewer
+acc-grants: 1
+acc-share-table: prices
+acc-share-with: every project
+acc-shares: 1

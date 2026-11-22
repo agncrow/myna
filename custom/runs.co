@@ -1,0 +1,425 @@
+--- The Runs page's own reading and doing (design/flows/read-a-run.yaml):
+--- a run's page, MLflow's run view, of the run its address names
+--- (`/runs/<id>`, handed as `run`). Its card says what the run is; its
+--- tabs show what it logged (Overview: the description, parameters, the
+--- latest value of each metric, tags, datasets and logged models), a
+--- chart per metric (Metrics) and its files (Artifacts). Each question
+--- answers no rows while its part is not shown (another tab, no such run),
+--- so the page's parts are shown while their question has rows. Writing
+--- the description is an editor's of the open project, refused here on
+--- the server whatever the page sends (`role` is the reader's role in the
+--- workspace, `who` the signed-in reader, `*` where nobody signs in). Build
+--- writes the page (generated/runs.co); this is what no query says. (The
+--- comparison of runs is Build's too, over custom/compare.co.)
+use frame
+use myna.workspace
+use myna.projects
+use myna.access
+use myna.tracking
+use myna.experiments
+
+fn _none[]
+    return frame.new[line = slice[[''], 0, 0]]
+
+fn _one[words]
+    return frame.new[line = [words]]
+
+fn _found[run]
+    return run ne '' and tracking.run[run].id ne ''
+
+--- the tab shown, as the tabs name it (an address's `?run_tab=metrics` of
+--- before is read in any case); Overview where none is
+fn _tab_is[tab, name]
+    if trim[tab] eq ''
+        return name eq 'Overview'
+    return lower[tab] eq lower[name]
+
+fn _label_of[r]
+    if r.name eq ''
+        return r.id
+    return r.name
+
+fn _tag_of[run, key]
+    for t in tracking.tags_of['run', run, '']
+        if t.key eq key
+            return t.value
+    return ''
+
+--- a run's folder as the workspace names it (`.mlartifacts/1/<run>/artifacts`);
+--- a folder outside the workspace is shown whole
+fn _in_workspace[path]
+    pieces = split[path, '/.mlartifacts/']
+    if len[pieces] eq 2
+        return '.mlartifacts/`pieces[1]`'
+    return path
+
+--- whether the reader may write in the open project, as access.may_write
+--- reads it for a page: an admin always; anyone else by their grant on
+--- the project (in Myna's own folder, anyone signed in); nobody who must
+--- sign in first
+fn _may_write[role, who]
+    if role eq ''
+        return false
+    name = projects.current_name[]
+    granted = ''
+    if role ne 'admin' and who ne '*'
+        if name eq '' or projects.holds[name, projects.current[]]
+            granted = access.role_in[who, name]
+    return access.allowed[role, granted, name, 'write']
+
+--- ---- the run's card ----
+
+--- the run, one row: what its card shows (none where no run has the id)
+fn _no_info[]
+    return frame.new[id = slice[[''], 0, 0], name = slice[[''], 0, 0], where = slice[[''], 0, 0], experiment = slice[[''], 0, 0], status = slice[[''], 0, 0], started = slice[[''], 0, 0], duration = slice[[''], 0, 0], user = slice[[''], 0, 0], source = slice[[''], 0, 0], parent = slice[[''], 0, 0], lifecycle = slice[[''], 0, 0], files = slice[[''], 0, 0], status_tone = slice[[''], 0, 0]]
+
+fn run_info[run]
+    if not _found[run]
+        return _no_info[]
+    r = tracking.run[run]
+    if not r.ok
+        return _no_info[]
+    e = tracking.experiment[r.experiment]
+    if not e.ok
+        return _no_info[]
+    from_source = _tag_of[run, 'mlflow.source.name']
+    parent_id = _tag_of[run, 'mlflow.parentRunId']
+    return frame.new[id = ['`r.id`'], name = ['`_label_of[r]`'], where = ['`e.name` · run `r.id`'], experiment = ['`r.experiment`'], status = ['`r.status`'], started = ['`experiments.when_ms[r.start]`'], duration = ['`experiments.took_words[r.start, r.finish]`'], user = ['`r.user`'], source = ['`from_source`'], parent = ['`parent_id`'], lifecycle = ['`r.stage`'], files = ['`_in_workspace[r.artifacts]`'], status_tone = ['`experiments.status_tone[r.status]`']]
+
+--- one row while no run has the id the address names
+fn missing[run]
+    if _found[run]
+        return _none[]
+    return _one['No such run: no run has the id `run`.']
+
+--- one row while the run has a parent run (the Parent run link)
+fn parent[run]
+    if not _found[run] or _tag_of[run, 'mlflow.parentRunId'] eq ''
+        return _none[]
+    return _one['a parent']
+
+--- the tabs
+fn tabs[]
+    return frame.new[option = ['Overview', 'Metrics', 'Artifacts']]
+
+--- one row while the run is shown on the tab named
+fn _on[run, tab, name]
+    if not _found[run] or not _tab_is[tab, name]
+        return _none[]
+    return _one[name]
+
+fn overview[run, tab]
+    return _on[run, tab, 'Overview']
+
+--- ---- Overview ----
+
+--- the description: one row while it is kept and not being written, its
+--- words; one row while none is kept and none is being written
+fn described[run, tab, edits]
+    kept_note = _tag_of[run, 'mlflow.note.content']
+    if not _found[run] or not _tab_is[tab, 'Overview'] or kept_note eq '' or len[edits] gt 0
+        return frame.new[note = slice[[''], 0, 0]]
+    return frame.new[note = [kept_note]]
+
+fn undescribed[run, tab, edits]
+    if not _found[run] or not _tab_is[tab, 'Overview'] or _tag_of[run, 'mlflow.note.content'] ne '' or len[edits] gt 0
+        return _none[]
+    return _one['No description']
+
+--- one row while the description is being written, on Overview
+fn writing[tab, edits]
+    if not _tab_is[tab, 'Overview'] or len[edits] eq 0
+        return _none[]
+    return _one['writing']
+
+--- the form that writes the description, opened with what is kept
+fn editing[run]
+    if not _found[run]
+        return error['no run has the id `run`']
+    return frame.new[note = [_tag_of[run, 'mlflow.note.content']]]
+
+--- the description kept: an editor's of the open project alone
+fn save_note[run, words, role, who]
+    if not _may_write[role, who]
+        return error['this needs an editor\'s grant on the open project']
+    if not _found[run]
+        return error['no run has the id `run`']
+    d = tracking.describe_run[run, words]
+    if not d.ok
+        return error['the description was not kept: `d.reason`']
+    return 1
+
+--- a form put away, nothing done
+fn closed[]
+    return 1
+
+--- the parameters, by name
+fn params[run]
+    ks = slice[[''], 0, 0]
+    vs = slice[[''], 0, 0]
+    if _found[run]
+        for x in tracking.params_of[run]
+            ks = push[ks, x.key]
+            vs = push[vs, x.value]
+    return frame.new[key = ks, value = vs]
+
+--- each metric's latest value and its step
+fn latest[run]
+    ks = slice[[''], 0, 0]
+    vs = slice[[''], 0, 0]
+    ss = slice[[''], 0, 0]
+    if _found[run]
+        for m in tracking.latest_of[run]
+            ks = push[ks, m.key]
+            vs = push[vs, experiments._metric_text[m.value]]
+            ss = push[ss, str[m.step]]
+    return frame.new[metric = ks, latest = vs, step = ss]
+
+--- the tags a person set (`own` true), or the ones MLflow sets itself
+--- (`mlflow.*`)
+fn _tags[run, own]
+    ks = slice[[''], 0, 0]
+    vs = slice[[''], 0, 0]
+    if _found[run]
+        for t in tracking.tags_of['run', run, '']
+            if starts[t.key, 'mlflow.'] ne own
+                ks = push[ks, t.key]
+                vs = push[vs, t.value]
+    return frame.new[key = ks, value = vs]
+
+fn own_tags[run]
+    return _tags[run, true]
+
+fn system_tags[run]
+    return _tags[run, false]
+
+--- MLflow's tags shown (Show) and put away (Hide): one row while shown,
+--- on Overview
+fn showing[]
+    return _one['shown']
+
+fn system_on[run, tab, system]
+    if not _found[run] or not _tab_is[tab, 'Overview'] or len[system] eq 0
+        return _none[]
+    return _one['shown']
+
+fn system_off[run, tab, system]
+    if not _found[run] or not _tab_is[tab, 'Overview'] or len[system] gt 0
+        return _none[]
+    return _one['hidden']
+
+--- the datasets the run read
+fn datasets[run]
+    ns = slice[[''], 0, 0]
+    ds = slice[[''], 0, 0]
+    ts = slice[[''], 0, 0]
+    cs = slice[[''], 0, 0]
+    if _found[run]
+        for d in tracking.inputs_of[run]
+            ns = push[ns, d.name]
+            ds = push[ds, d.digest]
+            ts = push[ts, d.source_type]
+            cs = push[cs, d.context]
+    return frame.new[name = ns, digest = ds, source = ts, context = cs]
+
+--- the models the run logged
+fn models[run]
+    ns = slice[[''], 0, 0]
+    ids = slice[[''], 0, 0]
+    ss = slice[[''], 0, 0]
+    if _found[run]
+        for id in tracking.outputs_of[run]
+            m = tracking.logged_model[id]
+            ns = push[ns, m.name]
+            ids = push[ids, m.id]
+            ss = push[ss, m.status]
+    return frame.new[name = ns, id = ids, status = ss]
+
+--- ---- Metrics ----
+
+--- the x axis a chart is drawn by, as the select names it
+fn axes[]
+    return frame.new[option = ['Step', 'Time (s)', 'Elapsed (s)']]
+
+fn _axis_of[chosen]
+    if starts[lower[chosen], 'time']
+        return 'time'
+    if starts[lower[chosen], 'elapsed']
+        return 'elapsed'
+    return 'step'
+
+fn _metric_keys[run]
+    out = slice[[''], 0, 0]
+    for m in tracking.latest_of[run]
+        if m.key not in out
+            out = push[out, m.key]
+    return out
+
+--- one row while the run is on Metrics and logged no metric; one while it
+--- logged some (the axis and the charts)
+fn no_metrics[run, tab]
+    if not _found[run] or not _tab_is[tab, 'Metrics'] or len[_metric_keys[run]] gt 0
+        return _none[]
+    return _one['This run logged no metrics.']
+
+fn charted[run, tab]
+    if not _found[run] or not _tab_is[tab, 'Metrics'] or len[_metric_keys[run]] eq 0
+        return _none[]
+    return _one['charted']
+
+--- every value logged of each metric, by the axis chosen: a chart a
+--- metric (the chart's series), in the order the metrics first come
+fn points[run, chosen, tab]
+    ks = slice[[''], 0, 0]
+    xs = slice[[''], 0, 0]
+    vs = []
+    for i in range[0]
+        vs = push[vs, 0.0]
+    if _found[run] and _tab_is[tab, 'Metrics']
+        axis = _axis_of[chosen]
+        for k in _metric_keys[run]
+            h = tracking.history[run, k]
+            if len[h] gt 0
+                first = h[0].at
+                for m in h
+                    if m.at lt first
+                        first = m.at
+                for m in h
+                    ks = push[ks, k]
+                    xs = push[xs, experiments._metric_text[experiments.charts_x[m, first, axis]]]
+                    vs = push[vs, m.value]
+    return frame.new[metric = ks, x = xs, value = vs]
+
+--- ---- Artifacts ----
+
+fn _last_piece[path]
+    pieces = split[path, '/']
+    return pieces[len[pieces] - 1]
+
+fn _up_of[path]
+    pieces = split[path, '/']
+    if len[pieces] lt 2
+        return ''
+    return join[slice[pieces, 0, len[pieces] - 1], '/']
+
+fn _size_words[n]
+    if n lt 1024
+        return '`n` B'
+    if n lt 1048576
+        return '`float[round[float[n] / 102.4]] / 10.0` kB'
+    return '`float[round[float[n] / 104857.6]] / 10.0` MB'
+
+--- the entry picked in the run's files, as found ('' where none is, or
+--- it is no longer there)
+fn _entry[run, picked]
+    if picked eq ''
+        return tracking.Entry['', false, 0]
+    for e in tracking.run_files[run, _up_of[picked]]
+        if e.path eq picked
+            return e
+    return tracking.Entry['', false, 0]
+
+--- the folder shown: the one picked, else the folder of the file picked,
+--- else the run's top folder
+fn _folder[run, picked]
+    e = _entry[run, picked]
+    if e.path eq ''
+        return ''
+    if e.is_dir
+        return e.path
+    return _up_of[e.path]
+
+--- the folder shown, one row, on Artifacts
+fn folder[run, tab, picked]
+    if not _found[run] or not _tab_is[tab, 'Artifacts']
+        return frame.new[folder = slice[[''], 0, 0]]
+    shown_folder = _folder[run, picked]
+    if not shown_folder.ok
+        return frame.new[folder = slice[[''], 0, 0]]
+    return frame.new[folder = ['`shown_folder`/']]
+
+--- one row while the folder shown is not the run's top one (Up)
+fn deeper[run, tab, picked]
+    if not _found[run] or not _tab_is[tab, 'Artifacts'] or _folder[run, picked] eq ''
+        return _none[]
+    return _one['deeper']
+
+--- the files and folders of the folder shown, by their path: a folder
+--- marked ▸ and ending in /, a file with its size
+fn entries[run, tab, picked]
+    ps = slice[[''], 0, 0]
+    ns = slice[[''], 0, 0]
+    ss = slice[[''], 0, 0]
+    if _found[run] and _tab_is[tab, 'Artifacts']
+        for e in tracking.run_files[run, _folder[run, picked]]
+            ps = push[ps, e.path]
+            if e.is_dir
+                ns = push[ns, '▸ `_last_piece[e.path]`/']
+                ss = push[ss, '']
+            else
+                ns = push[ns, _last_piece[e.path]]
+                ss = push[ss, _size_words[e.size]]
+    return frame.new[path = ps, entry = ns, size = ss]
+
+--- one row while the folder shown holds nothing, on Artifacts
+fn no_entries[run, tab, picked]
+    if not _found[run] or not _tab_is[tab, 'Artifacts'] or len[tracking.run_files[run, _folder[run, picked]]] gt 0
+        return _none[]
+    return _one['No files here.']
+
+--- the file picked, one row: its path, while one is picked on Artifacts
+fn opened[run, tab, picked]
+    e = _entry[run, picked]
+    if not _found[run] or not _tab_is[tab, 'Artifacts'] or e.path eq '' or e.is_dir
+        return frame.new[file = slice[[''], 0, 0]]
+    return frame.new[file = [e.path]]
+
+--- one row while no file is picked, on Artifacts (the hint)
+fn unopened[run, tab, picked]
+    e = _entry[run, picked]
+    if not _found[run] or not _tab_is[tab, 'Artifacts'] or (e.path ne '' and not e.is_dir)
+        return _none[]
+    return _one['Pick a file to read it.']
+
+--- the file picked's text, at most 64 kB of it ('' where it is none or no text)
+fn _text_of[run, picked]
+    e = _entry[run, picked]
+    if e.path eq '' or e.is_dir
+        return ''
+    t = tracking.file_text[tracking.run[run].artifacts, e.path]
+    if len[t] gt 65536
+        return '`slice[t, 0, 65536]`\n…'
+    return t
+
+--- the text of the file picked, one row while it is text; one row while
+--- it is empty or no text
+fn opened_text[run, tab, picked]
+    if len[opened[run, tab, picked]] eq 0
+        return frame.new[text = slice[[''], 0, 0]]
+    t = _text_of[run, picked]
+    if not t.ok
+        return frame.new[text = slice[[''], 0, 0]]
+    if t eq ''
+        return frame.new[text = slice[[''], 0, 0]]
+    return frame.new[text = ['`t`']]
+
+fn not_shown[run, tab, picked]
+    if len[opened[run, tab, picked]] eq 0 or _text_of[run, picked] ne ''
+        return _none[]
+    return _one['Not shown: the file is empty or is not text.']
+
+--- ---- tests ----
+
+test a_runs_folder_is_named_from_the_workspace[]
+    _in_workspace['/home/a/myna/myna_data/.mlartifacts/1/r9/artifacts'] eq '.mlartifacts/1/r9/artifacts'
+    _in_workspace['/data/elsewhere/r9'] eq '/data/elsewhere/r9'
+
+test a_tab_is_named_in_any_case[]
+    _tab_is['', 'Overview'] and _tab_is['metrics', 'Metrics'] and not _tab_is['Metrics', 'Artifacts']
+    _axis_of['Time (s)'] eq 'time' and _axis_of['Elapsed (s)'] eq 'elapsed' and _axis_of['Step'] eq 'step' and _axis_of[''] eq 'step'
+
+--- who may write the description: an admin; a member by an editor's or
+--- an owner's grant; never a viewer, nor one who must sign in first
+test the_description_is_an_editors[]
+    _may_write['admin', 'ann']
+    not _may_write['', '']

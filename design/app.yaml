@@ -1,0 +1,122 @@
+# Converted by lory/packages/design/convert.co from the old spec/app.yaml.
+# A page marked by-hand: true has its code written by hand; the rest Build
+# writes (generated/<page>.co) from pages/, flows/ and custom/.
+# Myna's design: the frame every page sits in, and Myna's own pages.
+# An app shown inside Myna (finchdash) names this as its host.
+application:
+  id: myna
+  name: Myna Workbench
+  type: shell
+
+  navigation:
+    group: Myna
+
+  pages:
+    - id: code
+      label: Code
+      route: /
+    - id: catalog
+      label: Catalog
+      route: /catalog
+    - id: query
+      label: Query
+      route: /query
+    - id: dashboards
+      label: Dashboards
+      route: /dashboards
+    - id: projects
+      label: Projects
+      route: /projects
+    - id: experiments
+      label: Experiments
+      route: /experiments
+    - id: runs
+      label: Runs
+      route: /runs/:run
+      nav: false
+      # (reached as a reader reaches it: a run of the experiment's runs
+      # picked and Open run pressed; Compare by two runs picked there and
+      # Compare pressed; a model's page by a model picked and Open pressed)
+      reach: { pick: exp-runs, rows: [1], press: exp-open }
+    - id: compare
+      label: Compare
+      route: /compare/:runs
+      nav: false
+      reach: { pick: exp-runs, rows: [1, 2], press: exp-compare }
+    - id: models
+      label: Models
+      route: /models
+    - id: model
+      label: Model
+      route: /models/:model_name
+      nav: false
+      reach: { pick: mdl-list, rows: [1], press: mdl-open }
+    - id: ask
+      label: Ask
+      route: /ask
+    - id: jobs
+      label: Jobs
+      route: /jobs
+    - id: settings
+      label: Settings
+      route: /settings
+    - id: users
+      label: Users
+      route: /users
+    - id: access
+      label: Access
+      route: /access
+
+shell:
+  elements:
+    - id: workspace
+      type: select
+      label: Workspace
+      place: top
+    - id: search
+      type: textfield
+      label: Search
+      place: top
+    - id: account
+      type: button
+      label: Account
+      place: top
+    - id: theme
+      type: select
+      label: Theme
+      place: side
+    - id: sidebar-close
+      type: button
+      label: Close sidebar
+      place: side
+    # the headset's own bar, under the page (Lory's drawn page draws it)
+    - id: bar-move
+      type: button
+      label: Move
+      place: bar
+      on: [vr, ar]
+    - id: bar-back
+      type: button
+      label: Back
+      place: bar
+      on: [vr, ar]
+    - id: bar-nearer
+      type: button
+      label: Nearer
+      place: bar
+      on: [vr, ar]
+    - id: bar-farther
+      type: button
+      label: Farther
+      place: bar
+      on: [vr, ar]
+    - id: bar-again
+      type: button
+      label: Again
+      place: bar
+      on: [vr, ar]
+    - id: bar-centre
+      type: button
+      label: Centre
+      place: bar
+      on: [vr, ar]

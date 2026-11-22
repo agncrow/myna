@@ -1,0 +1,186 @@
+# A model's page, split out of the Models page's design (pages/models.yaml,
+# drafted from myna/models.co, 2026-11-18): since 2026-11-20 Build writes
+# it (flows/read-a-model.yaml), of the model its address names
+# (/models/<name>). A version is opened by picking it in the versions
+# table (the hand page's v1 button); its stage is moved by the radio
+# `mdl-stage` (the hand page's four buttons), its aliases are a table
+# whose row picked Remove takes away (the hand page's chips), and a
+# version from a run links to it (`mdl-version-run`, the hand page's Run
+# cell).
+page:
+  id: model
+  groups:
+    - id: mdl-model
+      label: Model
+    - id: mdl-no-such-model
+      label: No such model
+    - id: mdl-version
+      label: Version
+  elements:
+    - id: mdl-all-models
+      type: button
+      label: All models
+      place: top
+
+    - id: mdl-missing
+      type: text
+      label: No such model
+      group: mdl-no-such-model
+    - id: mdl-missing-models
+      type: button
+      label: Models
+      group: mdl-no-such-model
+
+    - id: mdl-name
+      type: text
+      label: Model
+      group: mdl-model
+    - id: mdl-kind
+      type: text
+      label: Kind and versions
+      caption: false
+      group: mdl-model
+    - id: mdl-delete
+      type: button
+      label: Delete
+      group: mdl-model
+    - id: mdl-model-done
+      type: notice
+      label: Done
+      group: mdl-model
+      look: { tone: success }
+    - id: mdl-about-empty
+      type: text
+      label: No description
+      group: mdl-model
+    - id: mdl-about
+      type: text
+      label: Description
+      group: mdl-model
+      look: { lays: labelled }
+    - id: mdl-about-edit
+      type: button
+      label: Edit
+      group: mdl-model
+    - id: mdl-about-field
+      type: textfield
+      label: Description
+      group: mdl-model
+    - id: mdl-about-cancel
+      type: button
+      label: Cancel
+      group: mdl-model
+    - id: mdl-about-save
+      type: button
+      label: Save
+      group: mdl-model
+      primary: true
+    - id: mdl-versions-empty
+      type: text
+      label: No versions yet.
+      group: mdl-model
+    - id: mdl-versions
+      type: table
+      label: Versions
+      group: mdl-model
+
+    - id: mdl-version-hint
+      type: text
+      label: Open a version for its stage, aliases, files and a try.
+      group: mdl-version
+    - id: mdl-version-missing
+      type: text
+      label: No such version
+      group: mdl-version
+    - id: mdl-delete-version
+      type: button
+      label: Delete version
+      group: mdl-version
+    - id: mdl-version-run
+      type: button
+      label: Its run
+      group: mdl-version
+    - id: mdl-stage-now
+      type: stat
+      label: Stage now
+      group: mdl-version
+    - id: mdl-stage
+      type: radio
+      label: Stage
+      group: mdl-version
+    - id: mdl-aliases
+      type: table
+      label: Aliases
+      group: mdl-version
+    - id: mdl-alias-remove
+      type: button
+      label: Remove
+      group: mdl-version
+    - id: mdl-alias-new
+      type: textfield
+      label: New alias
+      group: mdl-version
+    - id: mdl-alias-set
+      type: button
+      label: Set
+      group: mdl-version
+      primary: true
+    - id: mdl-source
+      type: text
+      label: Source
+      group: mdl-version
+      look: { lays: labelled }
+    - id: mdl-mlmodel
+      type: text
+      label: MLmodel
+      group: mdl-version
+      look: { lays: block }
+    - id: mdl-not-servable
+      type: text
+      label: This version holds no Crow model
+      group: mdl-version
+    - id: mdl-serve-route
+      type: text
+      label: Serving route
+      group: mdl-version
+    - id: mdl-input
+      type: textfield
+      label: Input (JSON)
+      group: mdl-version
+    - id: mdl-predict
+      type: button
+      label: Predict
+      group: mdl-version
+      primary: true
+    - id: mdl-input-hint
+      type: text
+      label: Empty asks one row of the signature's columns
+      group: mdl-version
+    - id: mdl-template
+      type: text
+      label: Template
+      group: mdl-version
+      look: { lays: block }
+    - id: mdl-variables
+      type: text
+      label: Variables
+      group: mdl-version
+    - id: mdl-values
+      type: textfield
+      label: Values (JSON)
+      group: mdl-version
+    - id: mdl-fill
+      type: button
+      label: Fill
+      group: mdl-version
+      primary: true
+    - id: mdl-answer
+      type: text
+      label: Answer
+      group: mdl-version
+      look: { lays: block }
+    - id: mdl-not-answered
+      type: text
+      label: Not answered
+      group: mdl-version
+      look: { lays: block }

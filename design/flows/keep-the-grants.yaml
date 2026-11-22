@@ -1,0 +1,104 @@
+# Access: who may do what in each project of the workspace, and what each
+# project shares. The project is picked among the ones the workspace holds,
+# the open one first, and is in the address. Every question is custom code
+# (custom/grants.co) handed the project picked; granting, taking a grant
+# away, sharing a table and taking a share back are an admin's or the
+# project's owner's, refused by the custom code on the server (handed the
+# reader's role and the reader). A row picked, then the page's Remove.
+# The steps change nothing: a play leaves the scratch Myna as it was.
+flow:
+  id: keep-the-grants
+  label: Each project's grants and shared tables are listed, given and taken back by an admin or its owner
+  page: access
+  takes:
+    - { element: acc-project }
+    - { element: acc-grant-user }
+    - { element: acc-grant-role, default: viewer }
+    - { element: acc-share-table }
+    - { element: acc-share-with }
+    - { row: acc-grants }
+    - { row: acc-shares }
+    - { press: acc-grant }
+    - { press: acc-grant-remove }
+    - { press: acc-share }
+    - { press: acc-share-remove }
+  asks:
+    - { id: known, label: 'The projects, the open one first', custom: grants.known, with: [], columns: [option], fresh: true }
+    - { id: no-project, label: One row while there is no project, custom: grants.no_project, with: [], columns: [line], fresh: true }
+    - { id: with-project, label: One row while there is a project, custom: grants.with_project, with: [], columns: [line], fresh: true }
+    - { id: picked, label: The project picked and its folder, custom: grants.picked, with: [acc-project], columns: [name, folder], fresh: true }
+    - { id: grant-rows, label: The grants on the project, custom: grants.grant_rows, with: [acc-project], columns: [user, role], key: [user], fresh: true }
+    - { id: no-grants, label: One row while nobody has a grant, custom: grants.no_grants, with: [acc-project], columns: [line], fresh: true }
+    - { id: may-not, label: One row while the reader may not grant, custom: grants.may_not, with: [acc-project, reader-role, reader], columns: [line], fresh: true }
+    - { id: no-users, label: One row while there is nobody to grant to, custom: grants.no_users, with: [acc-project, reader-role, reader], columns: [line], fresh: true }
+    - { id: can-grant, label: One row while the reader may grant, custom: grants.can_grant, with: [acc-project, reader-role, reader], columns: [line], fresh: true }
+    - { id: grantees, label: The users who can sign in, custom: grants.grantees, with: [], columns: [option], fresh: true }
+    - { id: grant-roles, label: The roles a grant gives, custom: grants.roles, with: [], columns: [option] }
+    - { id: own-tables, label: The tables the project may share, custom: grants.own_tables, with: [acc-project], columns: [option], fresh: true }
+    - { id: share-targets, label: Whom the project may share with, custom: grants.share_targets, with: [acc-project], columns: [option], fresh: true }
+    - { id: shares-out, label: The tables the project shares, custom: grants.shares_out, with: [acc-project], columns: [share, table, shared_with], key: [share], fresh: true }
+    - { id: no-shares, label: One row while the project shares no table, custom: grants.no_shares, with: [acc-project], columns: [line], fresh: true }
+    - { id: no-table, label: One row while there is no table to share, custom: grants.no_table, with: [acc-project, reader-role, reader], columns: [line], fresh: true }
+    - { id: can-share, label: One row while the reader may share, custom: grants.can_share, with: [acc-project, reader-role, reader], columns: [line], fresh: true }
+    - { id: shares-in, label: The tables shared with the project, custom: grants.shares_in, with: [acc-project], columns: [table, from], fresh: true }
+  does:
+    - { id: give, label: Grant the user a role on the project, trigger: { press: acc-grant }, custom: grants.give, as: function, with: [acc-project, acc-grant-user, acc-grant-role, reader-role, reader], again: [grant-rows, no-grants], done: Granted }
+    - { id: take, label: Take the grant picked away, trigger: { press: acc-grant-remove }, custom: grants.take, as: function, with: [acc-project, acc-grants, reader-role, reader], row: acc-grants, ask-first: "Take the grant picked away?", again: [grant-rows, no-grants], done: The grant is taken away }
+    - { id: share, label: Share a table of the project, trigger: { press: acc-share }, custom: grants.share, as: function, with: [acc-project, acc-share-table, acc-share-with, reader-role, reader], again: [shares-out, no-shares], done: Shared }
+    - { id: stop-share, label: Take the share picked back, trigger: { press: acc-share-remove }, custom: grants.stop_share, as: function, with: [acc-project, acc-shares, reader-role, reader], row: acc-shares, ask-first: "Stop sharing this table?", again: [shares-out, no-shares], done: Shared no more }
+  gives:
+    - { id: known, shape: rows, reach: flow }
+    - { id: no-project, shape: rows, reach: flow }
+    - { id: with-project, shape: rows, reach: flow }
+    - { id: picked, shape: row, reach: flow, columns: [name, folder] }
+    - { id: grant-rows, shape: rows, reach: flow }
+    - { id: no-grants, shape: rows, reach: flow }
+    - { id: may-not, shape: rows, reach: flow }
+    - { id: no-users, shape: rows, reach: flow }
+    - { id: can-grant, shape: rows, reach: flow }
+    - { id: grantees, shape: rows, reach: flow }
+    - { id: grant-roles, shape: rows, reach: flow }
+    - { id: own-tables, shape: rows, reach: flow }
+    - { id: share-targets, shape: rows, reach: flow }
+    - { id: shares-out, shape: rows, reach: flow }
+    - { id: no-shares, shape: rows, reach: flow }
+    - { id: no-table, shape: rows, reach: flow }
+    - { id: can-share, shape: rows, reach: flow }
+    - { id: shares-in, shape: rows, reach: flow }
+  shows:
+    - { element: acc-no-project, while: { rows: no-project } }
+    - { element: acc-project, reads: known, column: option, while: { rows: with-project } }
+    - { element: acc-project-name, reads: picked, column: name, while: { rows: with-project } }
+    - { element: acc-project-folder, reads: picked, column: folder, while: { rows: with-project } }
+    - { element: acc-grants-empty, while: { rows: no-grants } }
+    - element: acc-grants
+      reads: grant-rows
+      empty: Nobody has a grant on this project
+      columns: [{ column: user }, { column: role }]
+      while: { rows: grant-rows }
+    - { element: acc-grant-remove, while: { rows: grant-rows } }
+    - { element: acc-may-not-grant, while: { rows: may-not } }
+    - { element: acc-add-users-first, while: { rows: no-users } }
+    - { element: acc-grant-user, reads: grantees, column: option, while: { rows: can-grant } }
+    - { element: acc-grant-role, reads: grant-roles, column: option, while: { rows: can-grant } }
+    - { element: acc-grant, while: { rows: can-grant } }
+    - { element: acc-done, tells: done }
+    - { element: acc-shared-about, while: { rows: with-project } }
+    - { element: acc-shares-empty, while: { rows: no-shares } }
+    - element: acc-shares
+      reads: shares-out
+      empty: This project shares no table
+      columns: [{ column: table }, { column: shared_with }]
+      while: { rows: shares-out }
+    - { element: acc-share-remove, while: { rows: shares-out } }
+    - { element: acc-no-table, while: { rows: no-table } }
+    - { element: acc-share-table, reads: own-tables, column: option, while: { rows: can-share } }
+    - { element: acc-share-with, reads: share-targets, column: option, while: { rows: can-share } }
+    - { element: acc-share, while: { rows: can-share } }
+    - element: acc-shared-in
+      reads: shares-in
+      empty: Nothing is shared with this project
+      columns: [{ column: table }, { column: from }]
+      while: { rows: shares-in }
+  steps:
+    - shows: acc-about

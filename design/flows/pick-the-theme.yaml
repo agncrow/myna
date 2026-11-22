@@ -1,0 +1,22 @@
+# Settings' theme: the reader's own (the system's, light or dark), the one
+# kept first, which the frame keeps as it is picked: the select's change
+# runs the frame's own handler (workbench.shell_set_theme), the sidebar's
+# switch the same. The select is then emptied, so it shows the theme kept.
+flow:
+  id: pick-the-theme
+  label: The reader's theme is picked and kept by the frame
+  page: settings
+  takes:
+    - { element: set-theme }
+  asks:
+    - { id: themes, label: 'The themes, the one kept first', custom: settings.themes, with: [reader], columns: [option] }
+  does:
+    - { id: keep-theme, label: Keep the theme, trigger: { change: set-theme }, frame: shell_set_theme, with: [set-theme], clears: [set-theme], again: [themes] }
+  gives:
+    - { id: themes, shape: rows, reach: flow }
+  shows:
+    - { element: set-theme, reads: themes, column: option }
+  steps:
+    - shows: set-theme
+    - enter: set-theme
+    - shows: set-theme

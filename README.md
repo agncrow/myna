@@ -347,6 +347,15 @@ model trained, served and evaluated in Myna to the same model trained in
 Python (`tests/mlflow/house_prices.py`, which needs scikit-learn). The
 tests make and remove a workspace of their own, `test_data/`, and refuse
 to run in `myna_data/`. `./test.sh path/to/crow` tests another crow.
+Then every page is held to its design and every flow played on Web, Phone,
+VR and AR (Lory Studio's `conform.py` and `play.py`), on a copy of this
+checkout served on a scratch workspace where `CONFORM_AT` names no running
+Myna, a made-up experiment, two runs and a model logged in it first
+(`tests/play_runs.co`; the model is taken back once the pages are held,
+so the flows begin on a registry with none).
+A flow marked `reader: admin` or `reader: member` is played signed in
+as a made-up user that `tests/play_readers.co` adds to that scratch
+workspace, its password made up there and kept in the scratch folder alone.
 `tests/mlflow/client_check.py` drives MLflow's own Python client against
 a running Myna.
 
@@ -357,8 +366,9 @@ a running Myna.
   its projects share, and the open project's files and logs.
 - `myna/projects.co` is the workspace's registry of projects (each known
   by its name), where each one's server answers, an app joining a
-  workspace, and a project's programs: compiled, stamped and run;
-  `myna/project.co` is the Projects page.
+  workspace, and a project's programs: compiled, stamped and run. The
+  Projects page is written by Build from `design/`
+  (`generated/projects.co`), its own code in `custom/project.co`.
 - `myna/tally.co` answers a table's size and its columns off its files,
   a row never read, for the pages that list every table.
 - `myna/engine.co` makes a notebook into one program, runs it, and reads
@@ -374,9 +384,10 @@ a running Myna.
   roles, the grants, the sign-in, and the derivations every page reads
   (the reader, and whether they may read, write or grant);
   `myna/tokens.co` is who calls a route: a user's token made, checked and
-  taken back; `myna/users.co` and `myna/grants.co` are their pages, the
-  first also where tokens are made, the second where a project's tables
-  are shared.
+  taken back. Their pages, Users (also where tokens are made) and Access
+  (also where a project's tables are shared), are written by Build from
+  `design/` (`generated/users.co`, `generated/access.co`), their own code
+  in `custom/users.co` and `custom/grants.co`.
 - `myna/queries.co` runs a query, writes it as a cell's Crow and says
   it in a line; the dashboards read saved queries through it, as Ask
   is to.
@@ -386,13 +397,24 @@ a running Myna.
   models: the store, the registry, MLflow's search grammar, traces, and
   serving and evaluation. `myna/mlapi.co` answers MLflow's HTTP API over
   them, and `myna/charts.co` draws their charts.
-- `myna/experiments.co`, `myna/runs.co` and `myna/models.co` are their
-  pages.
-- `myna/query.co`, `myna/code.co`, `myna/catalog.co`,
-  `myna/dashboards.co`, `myna/jobs.co` and
-  `myna/settings.co` are the pages; `myna/soon.co` holds the pages not
-  built yet.
+- `myna/experiments.co` is their page written by hand; a run's own page,
+  the comparison of runs (Compare), Models and a model's page are Build's.
+- Code, Ask, Catalog, Query, Jobs, Settings, Users, Access, Projects,
+  Experiments, Runs, Compare, Models, a model's page and Dashboards are
+  written by Build from `design/` (`generated/`, over their own code in
+  `custom/`).
 - `scheduler.co` is the scheduler.
+- `design/` is the workbench's definition, as Lory's design package
+  reads one: `app.yaml` (Myna, the shell: its pages in the navigation's
+  order and the frame's own elements), `pages/` (each page's groups, tabs
+  and elements, with the ids its HTML carries), `flows/` and `journeys/`
+  (what a person does on a page and what must then be so, played by
+  Lory's `studio/play.py`; none yet: the one old step-only flow,
+  `journeys/shell/close-sidebar.yaml`, waits for the frame's Open sidebar,
+  shown only once the sidebar is closed, to have an element in the
+  design). Every page is marked `by-hand: true`, its code written by hand.
+  `myna/design.co` holds a page's HTML to its file in a unit test, and
+  Lory's `studio/conform.py` holds the running pages to it in a browser.
 - `docs/book/` is the Myna Book and `site/` the article;
   `.github/workflows/pages.yml` publishes them.
 

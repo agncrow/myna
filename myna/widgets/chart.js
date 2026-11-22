@@ -1,0 +1,1 @@
+../../../lory/packages/kit/widgets/chart.js

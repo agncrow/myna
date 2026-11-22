@@ -1,0 +1,710 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page query, "Query".
+--- Its flows: ask-a-query.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use kit.charts
+use custom.query as custom_query
+
+--- ---- what the flows take: each input, bound to its control ----
+
+qry_table = ''
+qry_verb = 'Summary'
+qry_by = ''
+qry_of = ''
+qry_how = 'sum'
+qry_where = ''
+qry_op = 'eq'
+qry_value = ''
+qry_column = ''
+qry_words = ''
+qry_columns = ''
+qry_rows = '10'
+qry_save_name = ''
+qry_pin_to = ''
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+qry_saved_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+saved_rounds = 0
+
+--- ---- what the flows give ----
+
+--- answered: rows, to its flow (flow ask-a-query)
+answered = frame.new[]
+
+--- notebook-made: one row, to its flow (flow ask-a-query)
+notebook_made = frame.new[]
+
+--- opening: one row, to its flow (flow ask-a-query)
+opening = frame.new[]
+
+--- ---- flow ask-a-query: A query is asked of a table, saved, pinned and made a notebook ----
+
+--- asks tables: custom code query.tables, handed nothing
+derive tables
+    asked_at = now[]
+    return custom_query.tables[]
+
+--- asks verbs: custom code query.verbs, handed nothing
+derive verbs
+    return custom_query.verbs[]
+
+--- asks hows: custom code query.hows, handed nothing
+derive hows
+    return custom_query.hows[]
+
+--- asks ops: custom code query.ops, handed nothing
+derive ops
+    return custom_query.ops[]
+
+--- asks where-columns: custom code query.columns_of, handed qry-table
+derive where_columns
+    asked_at = now[]
+    return custom_query.columns_of[qry_table]
+
+--- asks text-columns: custom code query.columns_of, handed qry-table
+derive text_columns
+    asked_at = now[]
+    return custom_query.columns_of[qry_table]
+
+--- asks hint: custom code query.hint, handed qry-table
+derive hint
+    asked_at = now[]
+    return custom_query.hint[qry_table]
+
+--- asks counted: custom code query.counted, handed qry-verb
+derive counted
+    return custom_query.counted[qry_verb]
+
+--- asks listing: custom code query.listing, handed qry-verb
+derive listing
+    return custom_query.listing[qry_verb]
+
+--- asks said: custom code query.said, handed answered
+derive said
+    return custom_query.said[answered]
+
+--- asks bars: custom code query.bars, handed answered, qry-verb, qry-by, qry-of, qry-how
+derive bars
+    return custom_query.bars[answered, qry_verb, qry_by, qry_of, qry_how]
+
+--- asks saved: custom code query.saved, handed nothing
+derive saved
+    asked_at = now[]
+    rounds = saved_rounds
+    return custom_query.saved[]
+
+--- asks boards: custom code query.boards, handed nothing
+derive boards
+    asked_at = now[]
+    return custom_query.boards[]
+
+--- asks no-boards: custom code query.no_boards, handed nothing
+derive no_boards
+    asked_at = now[]
+    return custom_query.no_boards[]
+
+--- does run: custom code query.run, when qry-run is pressed
+fn qry_run_pressed[]
+    done_words = ''
+    got = custom_query.run[qry_table, qry_verb, qry_by, qry_of, qry_how, qry_where, qry_op, qry_value, qry_column, qry_words, qry_columns, qry_rows, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Run: `got.reason`']
+        return
+    answered = got
+
+--- does to-notebook: custom code query.to_notebook, when qry-to-notebook is pressed
+fn qry_to_notebook_pressed[]
+    done_words = ''
+    got = custom_query.to_notebook[qry_save_name, qry_table, qry_verb, qry_by, qry_of, qry_how, qry_where, qry_op, qry_value, qry_column, qry_words, qry_columns, qry_rows, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Open as notebook: `got.reason`']
+        return
+    notebook_made = got
+
+--- does keep: custom code query.keep, when qry-save is pressed
+fn qry_save_pressed[]
+    done_words = ''
+    got = custom_query.keep[qry_save_name, qry_table, qry_verb, qry_by, qry_of, qry_how, qry_where, qry_op, qry_value, qry_column, qry_words, qry_columns, qry_rows, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Save: `got.reason`']
+        return
+    saved_rounds = saved_rounds + 1
+    done_words = 'Saved'
+    done_for = done_reader
+
+--- does open: custom code query.opened, when qry-open is pressed
+fn qry_open_pressed[]
+    done_words = ''
+    if qry_saved_picked eq ''
+        notice['Open: pick a row of Saved queries first']
+        return
+    got = custom_query.opened[qry_saved_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Open: `got.reason`']
+        return
+    opening = got
+    if len[got] gt 0
+        qry_table = '`got.table[0]`'
+        qry_verb = '`got.verb[0]`'
+        qry_by = '`got.by[0]`'
+        qry_of = '`got.of[0]`'
+        qry_how = '`got.how[0]`'
+        qry_where = '`got.on[0]`'
+        qry_op = '`got.op[0]`'
+        qry_value = '`got.value[0]`'
+        qry_words = '`got.words[0]`'
+        qry_column = '`got.column[0]`'
+        qry_rows = '`got.k[0]`'
+        qry_columns = '`got.columns[0]`'
+        qry_save_name = '`got.name[0]`'
+
+--- does pin: custom code query.pin, when qry-pin is pressed
+fn qry_pin_pressed[]
+    done_words = ''
+    if qry_saved_picked eq ''
+        notice['Pin: pick a row of Saved queries first']
+        return
+    got = custom_query.pin[qry_saved_picked, qry_pin_to, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Pin: `got.reason`']
+        return
+    done_words = 'Pinned'
+    done_for = done_reader
+
+--- does remove: custom code query.remove, when qry-remove is pressed
+fn qry_remove_pressed[]
+    done_words = ''
+    if qry_saved_picked eq ''
+        notice['Remove: pick a row of Saved queries first']
+        return
+    got = custom_query.remove[qry_saved_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Remove: `got.reason`']
+        return
+    saved_rounds = saved_rounds + 1
+    done_words = 'Removed; its versions stay in _queries'
+    done_for = done_reader
+
+--- the choices of qry-table: the option of tables
+fn qry_table_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of qry-verb: the option of verbs
+fn qry_verb_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows qry-columns-hint: the line of hint
+view _qry_columns_hint[r]
+    if len[r] eq 0
+        return views.words['qry-columns-hint', 'columns']
+    return views.words['qry-columns-hint', '`r.line[0]`']
+
+--- the choices of qry-how: the option of hows
+fn qry_how_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of qry-where: the option of where-columns
+fn qry_where_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of qry-op: the option of ops
+fn qry_op_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of qry-column: the option of text-columns
+fn qry_column_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows qry-made: the name of notebook-made
+view _qry_made[r]
+    if len[r] eq 0
+        return views.labelled['qry-made', 'The query is the first cell of', '—']
+    return views.labelled['qry-made', 'The query is the first cell of', '`r.name[0]`']
+
+--- shows qry-said: the line of said
+view _qry_said[r]
+    if len[r] eq 0
+        return views.words['qry-said', 'Query · rows']
+    return views.words['qry-said', '`r.line[0]`']
+
+--- shows qry-bars: bars as a chart of bars, label across
+view _qry_bars[]
+    asked = bars
+    if not asked.ok
+        return stack[p['Summary bars', color = 'muted', size = 'xs'], views.refused['bars could not be asked', '`asked.reason`'], id = 'qry-bars', gap = 'xs', class = 'kit-chart']
+    if len[asked] eq 0
+        return stack[p['Summary bars', color = 'muted', size = 'xs'], views.blank['Nothing to show yet'], id = 'qry-bars', gap = 'xs', class = 'kit-chart']
+    across = charts.texts_of[asked.label]
+    made = slice[[''], 0, 0]
+    made = push[made, charts.of_rows['qry-bars-amount', 'Summary bars', 'bars', across, charts.numbers_of[asked.amount], 'sign']]
+    return charts.chart_box['qry-bars', 'Summary bars', charts.chart_group[250, 0, 250, made]]
+
+--- shows qry-answer: answered as the design names and formats its columns
+fn qry_answer_shown[f]
+    g = f
+    return g
+
+view _qry_answer[]
+    asked = answered
+    if not asked.ok
+        return views.refused['answered could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['The query answered no rows']
+    return table[qry_answer_shown[asked], page = 50]
+
+--- shows qry-saved: saved as the design names and formats its columns
+--- (and marks the row picked: its name is qry_saved_picked)
+fn qry_saved_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.name[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _qry_saved[]
+    asked = saved
+    if not asked.ok
+        return views.refused['saved could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['none yet: name the query and Save']
+    return table[qry_saved_shown[asked, qry_saved_picked], click = qry_saved_chose, key = 'name', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of qry-saved pressed: it is the row picked
+fn qry_saved_chose[k]
+    qry_saved_picked = '`k`'
+
+--- the row picked in qry-saved, none where none is
+fn qry_saved_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.name[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive qry_saved_row
+    f = saved
+    if not f.ok
+        return f
+    return qry_saved_row_of[f, qry_saved_picked]
+
+--- the choices of qry-pin-to: the option of boards
+fn qry_pin_to_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- ---- the page's groups ----
+
+view _qry_query[]
+    r_tables = tables
+    r_verbs = verbs
+    r_hint = hint
+    r_hows = hows
+    r_where_columns = where_columns
+    r_ops = ops
+    r_text_columns = text_columns
+    r_notebook_made = notebook_made
+    return views.card['qry-query', 'Query', stack[
+        row[
+            label['Table', select[qry_table_choices[r_tables], qry_table, id = 'qry-table', class = 'ctl']],
+            tabs[qry_verb_choices[r_verbs], qry_verb, id = 'qry-verb', class = 'ctl', tip = 'Verb'],
+            gap = 's', align = 'end', wrap = true],
+        _qry_columns_hint[r_hint],
+        row[
+            _qry_by_while[],
+            _qry_of_while[],
+            _qry_how_while[r_hows],
+            _qry_where_while[r_where_columns],
+            _qry_op_while[r_ops],
+            _qry_value_while[],
+            _qry_column_while[r_text_columns],
+            _qry_words_while[],
+            _qry_columns_while[],
+            _qry_rows_while[],
+            button['Run', click = qry_run_pressed, id = 'qry-run', class = 'primary'],
+            button['Open as notebook', click = qry_to_notebook_pressed, id = 'qry-to-notebook'],
+            gap = 's', align = 'end', wrap = true],
+        _qry_made_while[r_notebook_made],
+        row[
+            _qry_open_made_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- qry-by: shown while qry-verb holds Summary
+derive qry_by_showing
+    return qry_verb eq 'Summary'
+
+view _qry_by_while[]
+    if not qry_by_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Group by', qry_by, type = 'text', id = 'qry-by', class = 'ctl kit-wide-phone']
+
+--- qry-of: shown while qry-verb holds Summary
+derive qry_of_showing
+    return qry_verb eq 'Summary'
+
+view _qry_of_while[]
+    if not qry_of_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Of', qry_of, type = 'text', id = 'qry-of', class = 'ctl kit-wide-phone']
+
+--- qry-how: shown while qry-verb holds Summary
+derive qry_how_showing
+    return qry_verb eq 'Summary'
+
+view _qry_how_while[r_hows]
+    if not qry_how_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['How', select[qry_how_choices[r_hows], qry_how, id = 'qry-how', class = 'ctl']]
+
+--- qry-where: shown while qry-verb holds Summary
+derive qry_where_showing
+    return qry_verb eq 'Summary'
+
+view _qry_where_while[r_where_columns]
+    if not qry_where_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Where', select[qry_where_choices[r_where_columns], qry_where, id = 'qry-where', class = 'ctl']]
+
+--- qry-op: shown while qry-verb holds Summary
+derive qry_op_showing
+    return qry_verb eq 'Summary'
+
+view _qry_op_while[r_ops]
+    if not qry_op_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['is', select[qry_op_choices[r_ops], qry_op, id = 'qry-op', class = 'ctl']]
+
+--- qry-value: shown while qry-verb holds Summary
+derive qry_value_showing
+    return qry_verb eq 'Summary'
+
+view _qry_value_while[]
+    if not qry_value_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Value', qry_value, type = 'text', id = 'qry-value', class = 'ctl kit-wide-phone']
+
+--- qry-column: shown while qry-verb holds Search
+derive qry_column_showing
+    return qry_verb eq 'Search'
+
+view _qry_column_while[r_text_columns]
+    if not qry_column_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Text column', select[qry_column_choices[r_text_columns], qry_column, id = 'qry-column', class = 'ctl']]
+
+--- qry-words: shown while qry-verb holds Search
+derive qry_words_showing
+    return qry_verb eq 'Search'
+
+view _qry_words_while[]
+    if not qry_words_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Words', qry_words, type = 'text', id = 'qry-words', class = 'ctl kit-wide-phone']
+
+--- qry-columns: shown while listing has rows
+derive qry_columns_showing
+    asked = listing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_columns_while[]
+    if not qry_columns_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Columns', qry_columns, type = 'text', id = 'qry-columns', class = 'ctl kit-wide-phone']
+
+--- qry-rows: shown while counted has rows
+derive qry_rows_showing
+    asked = counted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_rows_while[]
+    if not qry_rows_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Rows', qry_rows, type = 'text', id = 'qry-rows', class = 'ctl kit-wide-phone']
+
+--- qry-made: shown while notebook-made has rows
+derive qry_made_showing
+    asked = notebook_made
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_made_while[r_notebook_made]
+    if not qry_made_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _qry_made[r_notebook_made]
+
+--- what qry-open-made hands as current: the path of notebook-made
+derive qry_open_made_hands_current
+    asked = notebook_made
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.path[0]`'
+
+--- qry-open-made: shown while notebook-made has rows
+derive qry_open_made_showing
+    asked = notebook_made
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_open_made_while[]
+    if not qry_open_made_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Open the notebook', href = '/?current=`qry_open_made_hands_current`', id = 'qry-open-made', class = 'button kit-go']
+
+view _qry_answer_group[]
+    if not (qry_answer_hint_showing or qry_said_showing or qry_bars_showing or qry_answer_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_said = said
+    return views.card['qry-answer-group', 'Answer', stack[
+        _qry_answer_hint_while[],
+        _qry_said_while[r_said],
+        _qry_bars_while[],
+        _qry_answer_while[],
+        gap = 's']]
+
+--- qry-answer-hint: shown while answered has none
+derive qry_answer_hint_showing
+    asked = answered
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _qry_answer_hint_while[]
+    if not qry_answer_hint_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['qry-answer-hint', 'Pick a table and a verb, then Run']
+
+--- qry-said: shown while answered has rows
+derive qry_said_showing
+    asked = answered
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_said_while[r_said]
+    if not qry_said_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _qry_said[r_said]
+
+--- qry-bars: shown while bars has rows
+derive qry_bars_showing
+    asked = bars
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_bars_while[]
+    if not qry_bars_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _qry_bars[]
+
+--- qry-answer: shown while answered has rows
+derive qry_answer_showing
+    asked = answered
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_answer_while[]
+    if not qry_answer_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_qry_answer[], id = 'qry-answer']
+
+view _qry_saved_queries[]
+    r_boards = boards
+    return views.card['qry-saved-queries', 'Saved queries', stack[
+        row[
+            field['Name', qry_save_name, type = 'text', id = 'qry-save-name', class = 'ctl kit-wide-phone'],
+            button['Save', click = qry_save_pressed, id = 'qry-save'],
+            gap = 's', align = 'end', wrap = true],
+        div[_qry_saved[], id = 'qry-saved'],
+        row[
+            _qry_open_while[],
+            _qry_pin_while[],
+            _qry_remove_while[],
+            _qry_pin_to_while[r_boards],
+            gap = 's', align = 'end', wrap = true],
+        _qry_pin_hint_while[],
+        row[
+            _qry_done_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- qry-open: shown while saved has rows
+derive qry_open_showing
+    asked = saved
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_open_while[]
+    if not qry_open_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Open', click = qry_open_pressed, disabled = qry_saved_picked eq '', id = 'qry-open']
+
+--- qry-pin: shown while saved has rows
+derive qry_pin_showing
+    asked = saved
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_pin_while[]
+    if not qry_pin_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Pin', click = qry_pin_pressed, disabled = qry_saved_picked eq '', id = 'qry-pin']
+
+--- qry-remove: shown while saved has rows
+derive qry_remove_showing
+    asked = saved
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_remove_while[]
+    if not qry_remove_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Remove', click = qry_remove_pressed, disabled = qry_saved_picked eq '', confirm = 'Remove this saved query?', id = 'qry-remove']
+
+--- qry-pin-to: shown while no-boards has none
+derive qry_pin_to_showing
+    asked = no_boards
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _qry_pin_to_while[r_boards]
+    if not qry_pin_to_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Pin to', select[qry_pin_to_choices[r_boards], qry_pin_to, id = 'qry-pin-to', class = 'ctl']]
+
+--- qry-pin-hint: shown while no-boards has rows
+derive qry_pin_hint_showing
+    asked = no_boards
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _qry_pin_hint_while[]
+    if not qry_pin_hint_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['qry-pin-hint', 'Pin puts a query on a dashboard: make one on the Dashboards page first']
+
+--- qry-done: shown while the page tells what was done
+derive qry_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _qry_done_while[]
+    if not qry_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['qry-done', done_words, 'success']
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _qry_query[],
+        _qry_answer_group[],
+        _qry_saved_queries[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        a['New notebook', href = '/?naming=true', id = 'qry-new-notebook', class = 'button kit-go'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Query', 'Query', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/query.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_ask_a_query_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="qry-answer-hint"' in html[a], 'qry-answer-hint is shown']
+    assert['id="qry-by"' in html[a], 'qry-by is shown']
+    change[a, 'qry_verb', 'Latest']
+    assert['id="qry-rows"' in html[a], 'qry-rows is shown']

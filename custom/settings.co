@@ -1,0 +1,91 @@
+--- The Settings page's own reading and doing (design/flows/keep-the-settings.yaml
+--- and pick-the-theme.yaml): the workspace's name, kept in the workspace's
+--- folder (`workspace.json`: every server of the workspace shows the same
+--- one), and, the open project's own, kept in its manifest, how long a run
+--- may take before it is stopped; and the reader's theme, kept first among
+--- the three. Saving is an admin's alone, refused here on the server
+--- whatever the page sends. Build writes the page (generated/settings.co);
+--- this is what no query says.
+use frame
+use myna.workspace
+
+--- whose runs the limit is for: the open project, by its name
+fn _whose[]
+    n = workspace.current_name[]
+    if n eq ''
+        return 'the scratch project'
+    return n
+
+--- what is kept, one row: the workspace's name and folder, how long a run
+--- may take, and what runs the cells
+fn kept[]
+    limit = workspace.setting['limit', '60']
+    return frame.new[workspace = [workspace.ws_name[]], folder = [workspace.ws_path[]], limit = ['`limit` seconds, in `_whose[]`'], runner = ['the crow on the PATH, in `workspace.home[]`']]
+
+--- the form's fields, from what is kept: the name and the limit
+fn editing[]
+    return frame.new[name = [workspace.ws_name[]], limit = [workspace.setting['limit', '60']]]
+
+--- the settings kept: the workspace's name and the time limit, an admin's
+--- alone (`role` is the reader's role in the workspace)
+fn save[place, limit, role]
+    if role ne 'admin'
+        return error['only an admin saves the settings']
+    name = trim[place]
+    if name eq ''
+        return error['the workspace needs a name']
+    if limit lt 1 or limit gt 3600
+        return error['the time limit is between 1 and 3600 seconds']
+    a = workspace.put_ws_name[name]
+    if not a.ok
+        return error['the settings were not saved: `a.reason`']
+    b = workspace.put_setting['limit', str[limit]]
+    if not b.ok
+        return error['the time limit was not saved: `b.reason`']
+    return 1
+
+fn _theme_name[t]
+    if t eq 'dark'
+        return 'Dark'
+    if t eq 'light'
+        return 'Light'
+    return 'System'
+
+--- the three themes, the one kept for the reader first (`who`: whose
+--- preferences the frame keeps, `*` where nobody signs in), so a select
+--- that holds no pick shows the theme the page is drawn in
+fn themes[who]
+    prefs = workspace.prefs_of[who]
+    kept_one = 'system'
+    if 'theme' in prefs
+        kept_one = prefs['theme']
+    first = _theme_name[kept_one]
+    out = [first]
+    for t in ['System', 'Light', 'Dark']
+        if t ne first
+            out = push[out, t]
+    return frame.new[option = out]
+
+--- what is kept is read, an admin's save is kept and a member's refused,
+--- a name or a limit out of bounds is refused, the theme kept comes first
+test the_settings_are_read_kept_and_refused[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[kept[].workspace[0] eq 'Myna']
+    assert['60 seconds' in kept[].limit[0]]
+    assert[editing[].limit[0] eq '60']
+    assert[not save['Research', 90, 'member'].ok]
+    assert[not save['Research', 90, ''].ok]
+    assert[workspace.ws_name[] eq 'Myna']
+    assert[not save['  ', 90, 'admin'].ok]
+    assert[not save['Research', 0, 'admin'].ok]
+    assert[not save['Research', 4000, 'admin'].ok]
+    assert[save['Research', 90, 'admin'].ok]
+    assert[workspace.ws_name[] eq 'Research']
+    assert[workspace.setting['limit', '60'] eq '90']
+    assert[themes['*'].option[0] eq 'System']
+    assert[workspace.put_pref['*', 'theme', 'dark'].ok]
+    assert[themes['*'].option[0] eq 'Dark']
+    assert[len[themes['*']] eq 3]
+    gone = rm[workspace.base[]]

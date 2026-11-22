@@ -1,0 +1,1149 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page runs, "Runs".
+--- Its flows: read-a-run.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use kit.charts
+use kit.cells
+use custom.runs as custom_runs
+
+--- ---- what the flows take: each input, bound to its control ----
+
+run_tab = 'Overview'
+run_note_field = ''
+run_axis = 'Step'
+
+--- ---- what the page's address names (its route's path) ----
+
+run = ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+run_file_list_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+described_rounds = 0
+undescribed_rounds = 0
+
+--- ---- what the flows give ----
+
+--- editing: one row, to its flow (flow read-a-run)
+editing = frame.new[]
+
+--- system: one row, to its flow (flow read-a-run)
+system = frame.new[]
+
+--- ---- flow read-a-run: A run's page shows what the run logged, its charts and its files ----
+
+--- asks run-info: custom code runs.run_info, handed run
+derive run_info
+    asked_at = now[]
+    return custom_runs.run_info[run]
+
+--- asks missing: custom code runs.missing, handed run
+derive missing
+    return custom_runs.missing[run]
+
+--- asks parent: custom code runs.parent, handed run
+derive parent
+    return custom_runs.parent[run]
+
+--- asks tab-names: custom code runs.tabs, handed nothing
+derive tab_names
+    return custom_runs.tabs[]
+
+--- asks overview: custom code runs.overview, handed run, run-tab
+derive overview
+    return custom_runs.overview[run, run_tab]
+
+--- asks described: custom code runs.described, handed run, run-tab, editing
+derive described
+    asked_at = now[]
+    rounds = described_rounds
+    return custom_runs.described[run, run_tab, editing]
+
+--- asks undescribed: custom code runs.undescribed, handed run, run-tab, editing
+derive undescribed
+    asked_at = now[]
+    rounds = undescribed_rounds
+    return custom_runs.undescribed[run, run_tab, editing]
+
+--- asks writing: custom code runs.writing, handed run-tab, editing
+derive writing
+    return custom_runs.writing[run_tab, editing]
+
+--- asks params: custom code runs.params, handed run
+derive params
+    asked_at = now[]
+    return custom_runs.params[run]
+
+--- asks latest: custom code runs.latest, handed run
+derive latest
+    asked_at = now[]
+    return custom_runs.latest[run]
+
+--- asks own-tags: custom code runs.own_tags, handed run
+derive own_tags
+    asked_at = now[]
+    return custom_runs.own_tags[run]
+
+--- asks system-tags: custom code runs.system_tags, handed run
+derive system_tags
+    asked_at = now[]
+    return custom_runs.system_tags[run]
+
+--- asks system-on: custom code runs.system_on, handed run, run-tab, system
+derive system_on
+    return custom_runs.system_on[run, run_tab, system]
+
+--- asks system-off: custom code runs.system_off, handed run, run-tab, system
+derive system_off
+    return custom_runs.system_off[run, run_tab, system]
+
+--- asks datasets: custom code runs.datasets, handed run
+derive datasets
+    asked_at = now[]
+    return custom_runs.datasets[run]
+
+--- asks models: custom code runs.models, handed run
+derive models
+    asked_at = now[]
+    return custom_runs.models[run]
+
+--- asks axes: custom code runs.axes, handed nothing
+derive axes
+    return custom_runs.axes[]
+
+--- asks no-metrics: custom code runs.no_metrics, handed run, run-tab
+derive no_metrics
+    asked_at = now[]
+    return custom_runs.no_metrics[run, run_tab]
+
+--- asks charted: custom code runs.charted, handed run, run-tab
+derive charted
+    asked_at = now[]
+    return custom_runs.charted[run, run_tab]
+
+--- asks points: custom code runs.points, handed run, run-axis, run-tab
+derive points
+    asked_at = now[]
+    return custom_runs.points[run, run_axis, run_tab]
+
+--- asks folder: custom code runs.folder, handed run, run-tab, run-file-list
+derive folder
+    return custom_runs.folder[run, run_tab, run_file_list_picked]
+
+--- asks deeper: custom code runs.deeper, handed run, run-tab, run-file-list
+derive deeper
+    return custom_runs.deeper[run, run_tab, run_file_list_picked]
+
+--- asks entries: custom code runs.entries, handed run, run-tab, run-file-list
+derive entries
+    asked_at = now[]
+    return custom_runs.entries[run, run_tab, run_file_list_picked]
+
+--- asks no-entries: custom code runs.no_entries, handed run, run-tab, run-file-list
+derive no_entries
+    asked_at = now[]
+    return custom_runs.no_entries[run, run_tab, run_file_list_picked]
+
+--- asks opened: custom code runs.opened, handed run, run-tab, run-file-list
+derive opened
+    return custom_runs.opened[run, run_tab, run_file_list_picked]
+
+--- asks unopened: custom code runs.unopened, handed run, run-tab, run-file-list
+derive unopened
+    return custom_runs.unopened[run, run_tab, run_file_list_picked]
+
+--- asks opened-text: custom code runs.opened_text, handed run, run-tab, run-file-list
+derive opened_text
+    return custom_runs.opened_text[run, run_tab, run_file_list_picked]
+
+--- asks not-shown: custom code runs.not_shown, handed run, run-tab, run-file-list
+derive not_shown
+    return custom_runs.not_shown[run, run_tab, run_file_list_picked]
+
+--- does add-note: custom code runs.editing, when run-note-add is pressed
+fn run_note_add_pressed[]
+    got = custom_runs.editing[run]
+    if not got.ok
+        notice['Add: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        run_note_field = '`got.note[0]`'
+
+--- does edit-note: custom code runs.editing, when run-note-edit is pressed
+fn run_note_edit_pressed[]
+    got = custom_runs.editing[run]
+    if not got.ok
+        notice['Edit: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        run_note_field = '`got.note[0]`'
+
+--- does save-note: custom code runs.save_note, when run-note-save is pressed
+fn run_note_save_pressed[]
+    got = custom_runs.save_note[run, run_note_field, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Save: `got.reason`']
+        return
+    editing = frame.new[]
+    described_rounds = described_rounds + 1
+    undescribed_rounds = undescribed_rounds + 1
+
+--- does cancel-note: custom code runs.closed, when run-note-cancel is pressed
+fn run_note_cancel_pressed[]
+    got = custom_runs.closed[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    editing = frame.new[]
+
+--- does show-system: custom code runs.showing, when run-system-show is pressed
+fn run_system_show_pressed[]
+    got = custom_runs.showing[]
+    if not got.ok
+        notice['Show MLflow\'s tags: `got.reason`']
+        return
+    system = got
+
+--- does hide-system: custom code runs.closed, when run-system-hide is pressed
+fn run_system_hide_pressed[]
+    got = custom_runs.closed[]
+    if not got.ok
+        notice['Hide MLflow\'s tags: `got.reason`']
+        return
+    system = frame.new[]
+
+--- does up: sets run-file-list, when run-up is pressed
+fn run_up_pressed[]
+    run_file_list_picked = ''
+
+--- shows run-missing: the line of missing
+view _run_missing[r]
+    if len[r] eq 0
+        return views.words['run-missing', 'No such run']
+    return views.words['run-missing', '`r.line[0]`']
+
+--- shows run-name: the name of run-info
+view _run_name[r]
+    if len[r] eq 0
+        return views.words['run-name', 'Run']
+    return views.words['run-name', '`r.name[0]`']
+
+--- shows run-where: the where of run-info
+view _run_where[r]
+    if len[r] eq 0
+        return views.words['run-where', 'Experiment and run id']
+    return views.words['run-where', '`r.where[0]`']
+
+--- shows run-status: the status of run-info
+view _run_status[r]
+    if len[r] eq 0
+        return views.stat['run-status', 'Status', '—']
+    return views.toned_stat['run-status', 'Status', '`r.status[0]`', cells.tone_named['`r.status_tone[0]`']]
+
+--- shows run-started: the started of run-info
+view _run_started[r]
+    if len[r] eq 0
+        return views.stat['run-started', 'Started', '—']
+    return views.stat['run-started', 'Started', '`r.started[0]`']
+
+--- shows run-duration: the duration of run-info
+view _run_duration[r]
+    if len[r] eq 0
+        return views.stat['run-duration', 'Duration', '—']
+    return views.stat['run-duration', 'Duration', '`r.duration[0]`']
+
+--- shows run-user: the user of run-info
+view _run_user[r]
+    if len[r] eq 0
+        return views.stat['run-user', 'User', '—']
+    return views.stat['run-user', 'User', '`r.user[0]`']
+
+--- shows run-source: the source of run-info
+view _run_source[r]
+    if len[r] eq 0
+        return views.stat['run-source', 'Source', '—']
+    return views.stat['run-source', 'Source', '`r.source[0]`']
+
+--- shows run-lifecycle: the lifecycle of run-info
+view _run_lifecycle[r]
+    if len[r] eq 0
+        return views.stat['run-lifecycle', 'Lifecycle', '—']
+    return views.stat['run-lifecycle', 'Lifecycle', '`r.lifecycle[0]`']
+
+--- shows run-files: the files of run-info
+view _run_files[r]
+    if len[r] eq 0
+        return views.stat['run-files', 'Files', '—']
+    return views.stat['run-files', 'Files', '`r.files[0]`']
+
+--- the choices of run-tab: the option of tab-names
+fn run_tab_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows run-note: the note of described
+view _run_note[r]
+    if len[r] eq 0
+        return views.words['run-note', 'Description']
+    return views.words['run-note', '`r.note[0]`']
+
+--- shows run-params: params as the design names and formats its columns
+fn run_params_shown[f]
+    g = f
+    g = rename[g, 'key', 'Name']
+    g = rename[g, 'value', 'Value']
+    return g
+
+view _run_params[]
+    asked = params
+    if not asked.ok
+        return views.refused['params could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['None']
+    return table[run_params_shown[asked], page = 50]
+
+--- shows run-metrics: latest as the design names and formats its columns
+fn run_metrics_shown[f]
+    g = f
+    g = rename[g, 'metric', 'Metric']
+    g = rename[g, 'latest', 'Latest']
+    g = rename[g, 'step', 'Step']
+    return g
+
+view _run_metrics[]
+    asked = latest
+    if not asked.ok
+        return views.refused['latest could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['None']
+    return table[run_metrics_shown[asked], page = 50]
+
+--- shows run-tags: own-tags as the design names and formats its columns
+fn run_tags_shown[f]
+    g = f
+    g = rename[g, 'key', 'Name']
+    g = rename[g, 'value', 'Value']
+    return g
+
+view _run_tags[]
+    asked = own_tags
+    if not asked.ok
+        return views.refused['own-tags could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['None']
+    return table[run_tags_shown[asked], page = 50]
+
+--- shows run-system-tags: system-tags as the design names and formats its columns
+fn run_system_tags_shown[f]
+    g = f
+    g = rename[g, 'key', 'Name']
+    g = rename[g, 'value', 'Value']
+    return g
+
+view _run_system_tags[]
+    asked = system_tags
+    if not asked.ok
+        return views.refused['system-tags could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['None']
+    return table[run_system_tags_shown[asked], page = 50]
+
+--- shows run-datasets: datasets as the design names and formats its columns
+fn run_datasets_shown[f]
+    g = f
+    g = rename[g, 'name', 'Name']
+    g = rename[g, 'digest', 'Digest']
+    g = rename[g, 'source', 'Source']
+    g = rename[g, 'context', 'Context']
+    return g
+
+view _run_datasets[]
+    asked = datasets
+    if not asked.ok
+        return views.refused['datasets could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['None']
+    return table[run_datasets_shown[asked], page = 50]
+
+--- shows run-models: models as the design names and formats its columns
+fn run_models_shown[f]
+    g = f
+    g = rename[g, 'name', 'Name']
+    g = rename[g, 'id', 'Id']
+    g = rename[g, 'status', 'Status']
+    return g
+
+view _run_models[]
+    asked = models
+    if not asked.ok
+        return views.refused['models could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['None']
+    return table[run_models_shown[asked], page = 50]
+
+--- the choices of run-axis: the option of axes
+fn run_axis_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows run-charts: points as a chart of line, x across
+view _run_charts[]
+    asked = points
+    if not asked.ok
+        return stack[p['Metric charts', color = 'muted', size = 'xs'], views.refused['points could not be asked', '`asked.reason`'], id = 'run-charts', gap = 'xs', class = 'kit-chart']
+    if len[asked] eq 0
+        return stack[p['Metric charts', color = 'muted', size = 'xs'], views.blank['Nothing to show yet'], id = 'run-charts', gap = 'xs', class = 'kit-chart']
+    across = charts.texts_of[asked.x]
+    made = slice[[''], 0, 0]
+    made = concat[made, charts.of_series['run-charts-value', 'Metric charts', 'line', across, charts.numbers_of[asked.value], charts.texts_of[asked.metric], 'sign']]
+    return charts.chart_box['run-charts', 'Metric charts', charts.chart_group[250, 0, 250, made]]
+
+--- shows run-folder: the folder of folder
+view _run_folder[r]
+    if len[r] eq 0
+        return views.labelled['run-folder', 'Folder', '—']
+    return views.labelled['run-folder', 'Folder', '`r.folder[0]`']
+
+--- shows run-file-list: entries as the design names and formats its columns
+--- (and marks the row picked: its path is run_file_list_picked)
+fn run_file_list_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.path[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'entry', 'Name']
+    g = rename[g, 'size', 'Size']
+    return g
+
+view _run_file_list[]
+    asked = entries
+    if not asked.ok
+        return views.refused['entries could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No files here.']
+    return table[run_file_list_shown[asked, run_file_list_picked], click = run_file_list_chose, key = 'path', mark = '_picked', hide = ['path', '_picked'], page = 50]
+
+--- a row of run-file-list pressed: it is the row picked
+fn run_file_list_chose[k]
+    run_file_list_picked = '`k`'
+
+--- the row picked in run-file-list, none where none is
+fn run_file_list_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.path[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive run_file_list_row
+    f = entries
+    if not f.ok
+        return f
+    return run_file_list_row_of[f, run_file_list_picked]
+
+--- shows run-file-name: the file of opened
+view _run_file_name[r]
+    if len[r] eq 0
+        return views.labelled['run-file-name', 'File', '—']
+    return views.labelled['run-file-name', 'File', '`r.file[0]`']
+
+--- shows run-file-text: the text of opened-text
+view _run_file_text[r]
+    if len[r] eq 0
+        return views.block['run-file-text', 'File text', '']
+    return views.block['run-file-text', 'File text', '`r.text[0]`']
+
+--- ---- the page's groups ----
+
+view _run_no_such_run[]
+    if not (run_missing_showing or run_missing_experiments_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_missing = missing
+    return views.card['run-no-such-run', 'No such run', stack[
+        _run_missing_while[r_missing],
+        row[
+            _run_missing_experiments_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- run-missing: shown while missing has rows
+derive run_missing_showing
+    asked = missing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_missing_while[r_missing]
+    if not run_missing_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_missing[r_missing]
+
+--- run-missing-experiments: shown while missing has rows
+derive run_missing_experiments_showing
+    asked = missing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_missing_experiments_while[]
+    if not run_missing_experiments_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Experiments', href = '/experiments', id = 'run-missing-experiments', class = 'button kit-go']
+
+view _run_run[]
+    if not (run_name_showing or run_where_showing or run_compare_with_showing or run_status_showing or run_started_showing or run_duration_showing or run_user_showing or run_source_showing or run_parent_showing or run_lifecycle_showing or run_files_showing or run_tab_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_run_info = run_info
+    r_tab_names = tab_names
+    return views.card['run-run', 'Run', stack[
+        _run_name_while[r_run_info],
+        _run_where_while[r_run_info],
+        row[
+            _run_compare_with_while[],
+            _run_status_while[r_run_info],
+            _run_started_while[r_run_info],
+            _run_duration_while[r_run_info],
+            _run_user_while[r_run_info],
+            _run_source_while[r_run_info],
+            _run_parent_while[],
+            _run_lifecycle_while[r_run_info],
+            _run_files_while[r_run_info],
+            _run_tab_while[r_tab_names],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- run-name: shown while run-info has rows
+derive run_name_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_name_while[r_run_info]
+    if not run_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_name[r_run_info]
+
+--- run-where: shown while run-info has rows
+derive run_where_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_where_while[r_run_info]
+    if not run_where_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_where[r_run_info]
+
+--- what run-compare-with hands as exp-list: the experiment of run-info
+derive run_compare_with_hands_exp_list
+    asked = run_info
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.experiment[0]`'
+
+--- run-compare-with: shown while run-info has rows
+derive run_compare_with_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_compare_with_while[]
+    if not run_compare_with_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Compare with…', href = '/experiments?exp_list_picked=`run_compare_with_hands_exp_list`', id = 'run-compare-with', class = 'button kit-go']
+
+--- run-status: shown while run-info has rows
+derive run_status_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_status_while[r_run_info]
+    if not run_status_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_status[r_run_info]
+
+--- run-started: shown while run-info has rows
+derive run_started_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_started_while[r_run_info]
+    if not run_started_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_started[r_run_info]
+
+--- run-duration: shown while run-info has rows
+derive run_duration_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_duration_while[r_run_info]
+    if not run_duration_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_duration[r_run_info]
+
+--- run-user: shown while run-info has rows
+derive run_user_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_user_while[r_run_info]
+    if not run_user_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_user[r_run_info]
+
+--- run-source: shown while run-info has rows
+derive run_source_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_source_while[r_run_info]
+    if not run_source_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_source[r_run_info]
+
+--- what run-parent hands as run: the parent of run-info
+derive run_parent_hands_run
+    asked = run_info
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.parent[0]`'
+
+--- run-parent: shown while parent has rows
+derive run_parent_showing
+    asked = parent
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_parent_while[]
+    if not run_parent_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Parent run', href = '/runs/`run_parent_hands_run`', id = 'run-parent', class = 'button kit-go']
+
+--- run-lifecycle: shown while run-info has rows
+derive run_lifecycle_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_lifecycle_while[r_run_info]
+    if not run_lifecycle_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_lifecycle[r_run_info]
+
+--- run-files: shown while run-info has rows
+derive run_files_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_files_while[r_run_info]
+    if not run_files_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_files[r_run_info]
+
+--- run-tab: shown while run-info has rows
+derive run_tab_showing
+    asked = run_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_tab_while[r_tab_names]
+    if not run_tab_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return tabs[run_tab_choices[r_tab_names], run_tab, id = 'run-tab', class = 'ctl', tip = 'Run']
+
+view _run_description[]
+    if not (run_note_empty_showing or run_note_add_showing or run_note_showing or run_note_edit_showing or run_note_field_showing or run_note_save_showing or run_note_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_described = described
+    return views.card['run-description', 'Description', stack[
+        _run_note_empty_while[],
+        row[
+            _run_note_add_while[],
+            gap = 's', align = 'end', wrap = true],
+        _run_note_while[r_described],
+        row[
+            _run_note_edit_while[],
+            _run_note_field_while[],
+            _run_note_save_while[],
+            _run_note_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- run-note-empty: shown while undescribed has rows
+derive run_note_empty_showing
+    asked = undescribed
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_note_empty_while[]
+    if not run_note_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['run-note-empty', 'No description']
+
+--- run-note-add: shown while undescribed has rows
+derive run_note_add_showing
+    asked = undescribed
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_note_add_while[]
+    if not run_note_add_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Add', click = run_note_add_pressed, id = 'run-note-add']
+
+--- run-note: shown while described has rows
+derive run_note_showing
+    asked = described
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_note_while[r_described]
+    if not run_note_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_note[r_described]
+
+--- run-note-edit: shown while described has rows
+derive run_note_edit_showing
+    asked = described
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_note_edit_while[]
+    if not run_note_edit_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Edit', click = run_note_edit_pressed, id = 'run-note-edit']
+
+--- run-note-field: shown while writing has rows
+derive run_note_field_showing
+    asked = writing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_note_field_while[]
+    if not run_note_field_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Description', run_note_field, type = 'text', id = 'run-note-field', class = 'ctl']
+
+--- run-note-save: shown while writing has rows
+derive run_note_save_showing
+    asked = writing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_note_save_while[]
+    if not run_note_save_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Save', click = run_note_save_pressed, id = 'run-note-save', class = 'primary']
+
+--- run-note-cancel: shown while writing has rows
+derive run_note_cancel_showing
+    asked = writing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_note_cancel_while[]
+    if not run_note_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = run_note_cancel_pressed, id = 'run-note-cancel']
+
+view _run_parameters[]
+    if not (run_params_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['run-parameters', 'Parameters', _run_params_while[]]
+
+--- run-params: shown while overview has rows
+derive run_params_showing
+    asked = overview
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_params_while[]
+    if not run_params_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_run_params[], id = 'run-params']
+
+view _run_metrics_group[]
+    if not (run_metrics_showing or run_metrics_empty_showing or run_axis_showing or run_charts_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_axes = axes
+    return views.card['run-metrics-group', 'Metrics', stack[
+        _run_metrics_while[],
+        _run_metrics_empty_while[],
+        row[
+            _run_axis_while[r_axes],
+            gap = 's', align = 'end', wrap = true],
+        _run_charts_while[],
+        gap = 's']]
+
+--- run-metrics: shown while overview has rows
+derive run_metrics_showing
+    asked = overview
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_metrics_while[]
+    if not run_metrics_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_run_metrics[], id = 'run-metrics']
+
+--- run-metrics-empty: shown while no-metrics has rows
+derive run_metrics_empty_showing
+    asked = no_metrics
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_metrics_empty_while[]
+    if not run_metrics_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['run-metrics-empty', 'This run logged no metrics.']
+
+--- run-axis: shown while charted has rows
+derive run_axis_showing
+    asked = charted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_axis_while[r_axes]
+    if not run_axis_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['x axis', select[run_axis_choices[r_axes], run_axis, id = 'run-axis', class = 'ctl']]
+
+--- run-charts: shown while charted has rows
+derive run_charts_showing
+    asked = charted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_charts_while[]
+    if not run_charts_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_charts[]
+
+view _run_tags_group[]
+    if not (run_tags_showing or run_system_show_showing or run_system_hide_showing or run_system_tags_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['run-tags-group', 'Tags', stack[
+        _run_tags_while[],
+        row[
+            _run_system_show_while[],
+            _run_system_hide_while[],
+            gap = 's', align = 'end', wrap = true],
+        _run_system_tags_while[],
+        gap = 's']]
+
+--- run-tags: shown while overview has rows
+derive run_tags_showing
+    asked = overview
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_tags_while[]
+    if not run_tags_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_run_tags[], id = 'run-tags']
+
+--- run-system-show: shown while system-off has rows
+derive run_system_show_showing
+    asked = system_off
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_system_show_while[]
+    if not run_system_show_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Show MLflow\'s tags', click = run_system_show_pressed, id = 'run-system-show']
+
+--- run-system-hide: shown while system-on has rows
+derive run_system_hide_showing
+    asked = system_on
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_system_hide_while[]
+    if not run_system_hide_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Hide MLflow\'s tags', click = run_system_hide_pressed, id = 'run-system-hide']
+
+--- run-system-tags: shown while system-on has rows
+derive run_system_tags_showing
+    asked = system_on
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_system_tags_while[]
+    if not run_system_tags_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['run-system-tags', 'MLflow\'s tags', _run_system_tags[]]
+
+view _run_datasets_group[]
+    if not (run_datasets_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['run-datasets-group', 'Datasets', _run_datasets_while[]]
+
+--- run-datasets: shown while overview has rows
+derive run_datasets_showing
+    asked = overview
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_datasets_while[]
+    if not run_datasets_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_run_datasets[], id = 'run-datasets']
+
+view _run_logged_models[]
+    if not (run_models_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['run-logged-models', 'Logged models', _run_models_while[]]
+
+--- run-models: shown while overview has rows
+derive run_models_showing
+    asked = overview
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_models_while[]
+    if not run_models_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_run_models[], id = 'run-models']
+
+view _run_files_group[]
+    if not (run_folder_showing or run_up_showing or run_file_list_showing or run_files_empty_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_folder = folder
+    return views.card['run-files-group', 'Files', stack[
+        _run_folder_while[r_folder],
+        row[
+            _run_up_while[],
+            gap = 's', align = 'end', wrap = true],
+        _run_file_list_while[],
+        _run_files_empty_while[],
+        gap = 's']]
+
+--- run-folder: shown while folder has rows
+derive run_folder_showing
+    asked = folder
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_folder_while[r_folder]
+    if not run_folder_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_folder[r_folder]
+
+--- run-up: shown while deeper has rows
+derive run_up_showing
+    asked = deeper
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_up_while[]
+    if not run_up_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['up', click = run_up_pressed, disabled = run_file_list_picked eq '', id = 'run-up']
+
+--- run-file-list: shown while entries has rows
+derive run_file_list_showing
+    asked = entries
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_file_list_while[]
+    if not run_file_list_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_run_file_list[], id = 'run-file-list']
+
+--- run-files-empty: shown while no-entries has rows
+derive run_files_empty_showing
+    asked = no_entries
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_files_empty_while[]
+    if not run_files_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['run-files-empty', 'No files here.']
+
+view _run_preview[]
+    if not (run_preview_hint_showing or run_file_name_showing or run_file_not_shown_showing or run_file_text_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_opened = opened
+    r_opened_text = opened_text
+    return views.card['run-preview', 'Preview', stack[
+        _run_preview_hint_while[],
+        _run_file_name_while[r_opened],
+        _run_file_not_shown_while[],
+        _run_file_text_while[r_opened_text],
+        gap = 's']]
+
+--- run-preview-hint: shown while unopened has rows
+derive run_preview_hint_showing
+    asked = unopened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_preview_hint_while[]
+    if not run_preview_hint_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['run-preview-hint', 'Pick a file to read it.']
+
+--- run-file-name: shown while opened has rows
+derive run_file_name_showing
+    asked = opened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_file_name_while[r_opened]
+    if not run_file_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_file_name[r_opened]
+
+--- run-file-not-shown: shown while not-shown has rows
+derive run_file_not_shown_showing
+    asked = not_shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_file_not_shown_while[]
+    if not run_file_not_shown_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['run-file-not-shown', 'Not shown']
+
+--- run-file-text: shown while opened-text has rows
+derive run_file_text_showing
+    asked = opened_text
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_file_text_while[r_opened_text]
+    if not run_file_text_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_file_text[r_opened_text]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _run_no_such_run[],
+        _run_run[],
+        _run_description[],
+        _run_parameters[],
+        _run_metrics_group[],
+        _run_tags_group[],
+        _run_datasets_group[],
+        _run_logged_models[],
+        _run_files_group[],
+        _run_preview[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        a['All runs', href = '/experiments?exp_list_picked=`run_all_runs_hands_exp_list`', id = 'run-all-runs', class = 'button kit-go'],
+        gap = 's', align = 'center']
+
+--- what run-all-runs hands as exp-list: the experiment of run-info
+derive run_all_runs_hands_exp_list
+    asked = run_info
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.experiment[0]`'
+
+view render[]
+    return workbench.screen['Runs', 'Runs', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/runs.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_read_a_run_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="run-missing"' in html[a], 'run-missing is shown']

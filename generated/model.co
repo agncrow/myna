@@ -1,0 +1,1054 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page model, "Model".
+--- Its flows: read-a-model.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use custom.models as custom_models
+
+--- ---- what the flows take: each input, bound to its control ----
+
+mdl_about_field = ''
+mdl_stage = ''
+mdl_alias_new = ''
+mdl_input = ''
+mdl_values = ''
+
+--- ---- what the page's address names (its route's path) ----
+
+model_name = ''
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+mdl_versions_picked = ''
+mdl_aliases_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+info_rounds = 0
+missing_rounds = 0
+versions_rounds = 0
+no_versions_rounds = 0
+described_rounds = 0
+undescribed_rounds = 0
+opened_rounds = 0
+aliases_rounds = 0
+
+--- ---- what the flows give ----
+
+--- editing: one row, to its flow (flow read-a-model)
+editing = frame.new[]
+
+--- deleted: one row, to its flow (flow read-a-model)
+deleted = frame.new[]
+
+--- tried: one row, to its flow (flow read-a-model)
+tried = frame.new[]
+
+--- ---- flow read-a-model: A model's page shows its versions, moves and aliases the one picked, and asks it ----
+
+--- asks info: custom code models.info, handed model_name
+derive info
+    asked_at = now[]
+    rounds = info_rounds
+    return custom_models.info[model_name]
+
+--- asks missing: custom code models.missing, handed model_name
+derive missing
+    asked_at = now[]
+    rounds = missing_rounds
+    return custom_models.missing[model_name]
+
+--- asks described: custom code models.described, handed model_name, editing
+derive described
+    asked_at = now[]
+    rounds = described_rounds
+    return custom_models.described[model_name, editing]
+
+--- asks undescribed: custom code models.undescribed, handed model_name, editing
+derive undescribed
+    asked_at = now[]
+    rounds = undescribed_rounds
+    return custom_models.undescribed[model_name, editing]
+
+--- asks not-writing: custom code models.not_writing, handed model_name, editing
+derive not_writing
+    asked_at = now[]
+    return custom_models.not_writing[model_name, editing]
+
+--- asks writing: custom code models.writing, handed model_name, editing
+derive writing
+    return custom_models.writing[model_name, editing]
+
+--- asks versions: custom code models.versions, handed model_name
+derive versions
+    asked_at = now[]
+    rounds = versions_rounds
+    return custom_models.versions[model_name]
+
+--- asks no-versions: custom code models.no_versions, handed model_name
+derive no_versions
+    asked_at = now[]
+    rounds = no_versions_rounds
+    return custom_models.no_versions[model_name]
+
+--- asks unopened: custom code models.unopened, handed model_name, mdl-versions
+derive unopened
+    return custom_models.unopened[model_name, mdl_versions_picked]
+
+--- asks version-missing: custom code models.version_missing, handed model_name, mdl-versions
+derive version_missing
+    asked_at = now[]
+    return custom_models.version_missing[model_name, mdl_versions_picked]
+
+--- asks opened: custom code models.opened, handed model_name, mdl-versions
+derive opened
+    asked_at = now[]
+    rounds = opened_rounds
+    return custom_models.opened[model_name, mdl_versions_picked]
+
+--- asks from-run: custom code models.from_run, handed model_name, mdl-versions
+derive from_run
+    asked_at = now[]
+    return custom_models.from_run[model_name, mdl_versions_picked]
+
+--- asks stages: custom code models.stages, handed nothing
+derive stages
+    return custom_models.stages[]
+
+--- asks aliases: custom code models.aliases, handed model_name, mdl-versions
+derive aliases
+    asked_at = now[]
+    rounds = aliases_rounds
+    return custom_models.aliases[model_name, mdl_versions_picked]
+
+--- asks mlmodel: custom code models.mlmodel, handed model_name, mdl-versions
+derive mlmodel
+    asked_at = now[]
+    return custom_models.mlmodel[model_name, mdl_versions_picked]
+
+--- asks servable: custom code models.servable, handed model_name, mdl-versions
+derive servable
+    asked_at = now[]
+    return custom_models.servable[model_name, mdl_versions_picked]
+
+--- asks not-servable: custom code models.not_servable, handed model_name, mdl-versions
+derive not_servable
+    asked_at = now[]
+    return custom_models.not_servable[model_name, mdl_versions_picked]
+
+--- asks prompt: custom code models.prompt, handed model_name, mdl-versions
+derive prompt
+    asked_at = now[]
+    return custom_models.prompt[model_name, mdl_versions_picked]
+
+--- asks answered: custom code models.answered, handed tried, mdl-versions
+derive answered
+    return custom_models.answered[tried, mdl_versions_picked]
+
+--- asks unanswered: custom code models.unanswered, handed tried, mdl-versions
+derive unanswered
+    return custom_models.unanswered[tried, mdl_versions_picked]
+
+--- does delete-model: custom code models.delete_model, when mdl-delete is pressed
+fn mdl_delete_pressed[]
+    done_words = ''
+    got = custom_models.delete_model[model_name, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Delete: `got.reason`']
+        return
+    info_rounds = info_rounds + 1
+    missing_rounds = missing_rounds + 1
+    versions_rounds = versions_rounds + 1
+    no_versions_rounds = no_versions_rounds + 1
+    done_words = 'Deleted, with every version and alias'
+    done_for = done_reader
+
+--- does edit-about: custom code models.editing, when mdl-about-edit is pressed
+fn mdl_about_edit_pressed[]
+    done_words = ''
+    got = custom_models.editing[model_name]
+    if not got.ok
+        notice['Edit: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        mdl_about_field = '`got.note[0]`'
+
+--- does save-about: custom code models.save_about, when mdl-about-save is pressed
+fn mdl_about_save_pressed[]
+    done_words = ''
+    got = custom_models.save_about[model_name, mdl_about_field, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Save: `got.reason`']
+        return
+    editing = frame.new[]
+    described_rounds = described_rounds + 1
+    undescribed_rounds = undescribed_rounds + 1
+
+--- does cancel-about: custom code models.closed, when mdl-about-cancel is pressed
+fn mdl_about_cancel_pressed[]
+    done_words = ''
+    got = custom_models.closed[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    editing = frame.new[]
+
+--- does delete-version: custom code models.delete_version, when mdl-delete-version is pressed
+fn mdl_delete_version_pressed[]
+    done_words = ''
+    if mdl_versions_picked eq ''
+        notice['Delete version: pick a row of Versions first']
+        return
+    got = custom_models.delete_version[model_name, mdl_versions_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Delete version: `got.reason`']
+        return
+    deleted = got
+    if len[got] gt 0
+        mdl_versions_picked = '`got.version[0]`'
+    info_rounds = info_rounds + 1
+    versions_rounds = versions_rounds + 1
+    no_versions_rounds = no_versions_rounds + 1
+
+--- does move: custom code models.move_stage, when mdl-stage is changed
+fn mdl_stage_changed[]
+    done_words = ''
+    got = custom_models.move_stage[model_name, mdl_versions_picked, mdl_stage, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Stage: `got.reason`']
+        return
+    mdl_stage = ''
+    versions_rounds = versions_rounds + 1
+    opened_rounds = opened_rounds + 1
+
+--- does set-alias: custom code models.set_alias, when mdl-alias-set is pressed
+fn mdl_alias_set_pressed[]
+    done_words = ''
+    if mdl_versions_picked eq ''
+        notice['Set: pick a row of Versions first']
+        return
+    got = custom_models.set_alias[model_name, mdl_versions_picked, mdl_alias_new, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Set: `got.reason`']
+        return
+    mdl_alias_new = ''
+    versions_rounds = versions_rounds + 1
+    aliases_rounds = aliases_rounds + 1
+
+--- does drop-alias: custom code models.drop_alias, when mdl-alias-remove is pressed
+fn mdl_alias_remove_pressed[]
+    done_words = ''
+    if mdl_aliases_picked eq ''
+        notice['Remove: pick a row of Aliases first']
+        return
+    got = custom_models.drop_alias[model_name, mdl_aliases_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Remove: `got.reason`']
+        return
+    versions_rounds = versions_rounds + 1
+    aliases_rounds = aliases_rounds + 1
+
+--- does try: custom code models.predict, when mdl-predict is pressed
+fn mdl_predict_pressed[]
+    done_words = ''
+    if mdl_versions_picked eq ''
+        notice['Predict: pick a row of Versions first']
+        return
+    got = custom_models.predict[model_name, mdl_versions_picked, mdl_input]
+    if not got.ok
+        notice['Predict: `got.reason`']
+        return
+    tried = got
+
+--- does fill: custom code models.fill_prompt, when mdl-fill is pressed
+fn mdl_fill_pressed[]
+    done_words = ''
+    if mdl_versions_picked eq ''
+        notice['Fill: pick a row of Versions first']
+        return
+    got = custom_models.fill_prompt[model_name, mdl_versions_picked, mdl_values]
+    if not got.ok
+        notice['Fill: `got.reason`']
+        return
+    tried = got
+
+--- shows mdl-missing: the line of missing
+view _mdl_missing[r]
+    if len[r] eq 0
+        return views.words['mdl-missing', 'No such model']
+    return views.words['mdl-missing', '`r.line[0]`']
+
+--- shows mdl-name: the name of info
+view _mdl_name[r]
+    if len[r] eq 0
+        return views.words['mdl-name', 'Model']
+    return views.words['mdl-name', '`r.name[0]`']
+
+--- shows mdl-kind: the line of info
+view _mdl_kind[r]
+    if len[r] eq 0
+        return views.words['mdl-kind', 'Kind and versions']
+    return views.words['mdl-kind', '`r.line[0]`']
+
+--- shows mdl-about: the note of described
+view _mdl_about[r]
+    if len[r] eq 0
+        return views.labelled['mdl-about', 'Description', '—']
+    return views.labelled['mdl-about', 'Description', '`r.note[0]`']
+
+--- shows mdl-versions: versions as the design names and formats its columns
+--- (and marks the row picked: its version is mdl_versions_picked)
+fn mdl_versions_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.version[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'version', 'Version']
+    g = rename[g, 'registered', 'Registered']
+    g = rename[g, 'aliases', 'Aliases']
+    g = rename[g, 'stage', 'Stage']
+    g = rename[g, 'run', 'Run']
+    g = rename[g, 'description', 'Description']
+    return g
+
+view _mdl_versions[]
+    asked = versions
+    if not asked.ok
+        return views.refused['versions could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No versions yet.']
+    return table[mdl_versions_shown[asked, mdl_versions_picked], click = mdl_versions_chose, key = 'Version', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of mdl-versions pressed: it is the row picked
+fn mdl_versions_chose[k]
+    mdl_versions_picked = '`k`'
+
+--- the row picked in mdl-versions, none where none is
+fn mdl_versions_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.version[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive mdl_versions_row
+    f = versions
+    if not f.ok
+        return f
+    return mdl_versions_row_of[f, mdl_versions_picked]
+
+--- shows mdl-version-missing: the line of version-missing
+view _mdl_version_missing[r]
+    if len[r] eq 0
+        return views.words['mdl-version-missing', 'No such version']
+    return views.words['mdl-version-missing', '`r.line[0]`']
+
+--- shows mdl-stage-now: the stage of opened
+view _mdl_stage_now[r]
+    if len[r] eq 0
+        return views.stat['mdl-stage-now', 'Stage now', '—']
+    return views.stat['mdl-stage-now', 'Stage now', '`r.stage[0]`']
+
+--- the choices of mdl-stage: the option of stages
+fn mdl_stage_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows mdl-aliases: aliases as the design names and formats its columns
+--- (and marks the row picked: its alias is mdl_aliases_picked)
+fn mdl_aliases_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.alias[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'alias', 'Alias']
+    return g
+
+view _mdl_aliases[]
+    asked = aliases
+    if not asked.ok
+        return views.refused['aliases could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['None']
+    return table[mdl_aliases_shown[asked, mdl_aliases_picked], click = mdl_aliases_chose, key = 'Alias', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of mdl-aliases pressed: it is the row picked
+fn mdl_aliases_chose[k]
+    mdl_aliases_picked = '`k`'
+
+--- the row picked in mdl-aliases, none where none is
+fn mdl_aliases_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.alias[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive mdl_aliases_row
+    f = aliases
+    if not f.ok
+        return f
+    return mdl_aliases_row_of[f, mdl_aliases_picked]
+
+--- shows mdl-source: the source of opened
+view _mdl_source[r]
+    if len[r] eq 0
+        return views.labelled['mdl-source', 'Source', '—']
+    return views.labelled['mdl-source', 'Source', '`r.source[0]`']
+
+--- shows mdl-mlmodel: the text of mlmodel
+view _mdl_mlmodel[r]
+    if len[r] eq 0
+        return views.block['mdl-mlmodel', 'MLmodel', '']
+    return views.block['mdl-mlmodel', 'MLmodel', '`r.text[0]`']
+
+--- shows mdl-not-servable: the line of not-servable
+view _mdl_not_servable[r]
+    if len[r] eq 0
+        return views.words['mdl-not-servable', 'This version holds no Crow model']
+    return views.words['mdl-not-servable', '`r.line[0]`']
+
+--- shows mdl-serve-route: the route of servable
+view _mdl_serve_route[r]
+    if len[r] eq 0
+        return views.words['mdl-serve-route', 'Serving route']
+    return views.words['mdl-serve-route', '`r.route[0]`']
+
+--- shows mdl-input-hint: the hint of servable
+view _mdl_input_hint[r]
+    if len[r] eq 0
+        return views.words['mdl-input-hint', 'Empty asks one row of the signature\'s columns']
+    return views.words['mdl-input-hint', '`r.hint[0]`']
+
+--- shows mdl-template: the template of prompt
+view _mdl_template[r]
+    if len[r] eq 0
+        return views.block['mdl-template', 'Template', '']
+    return views.block['mdl-template', 'Template', '`r.template[0]`']
+
+--- shows mdl-variables: the variables of prompt
+view _mdl_variables[r]
+    if len[r] eq 0
+        return views.words['mdl-variables', 'Variables']
+    return views.words['mdl-variables', '`r.variables[0]`']
+
+--- shows mdl-answer: the text of answered
+view _mdl_answer[r]
+    if len[r] eq 0
+        return views.block['mdl-answer', 'Answer', '']
+    return views.block['mdl-answer', 'Answer', '`r.text[0]`']
+
+--- shows mdl-not-answered: the text of unanswered
+view _mdl_not_answered[r]
+    if len[r] eq 0
+        return views.block['mdl-not-answered', 'Not answered', '']
+    return views.block['mdl-not-answered', 'Not answered', '`r.text[0]`']
+
+--- ---- the page's groups ----
+
+view _mdl_model[]
+    if not (mdl_name_showing or mdl_kind_showing or mdl_delete_showing or mdl_model_done_showing or mdl_about_empty_showing or mdl_about_showing or mdl_about_edit_showing or mdl_about_field_showing or mdl_about_cancel_showing or mdl_about_save_showing or mdl_versions_empty_showing or mdl_versions_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_info = info
+    r_described = described
+    return views.card['mdl-model', 'Model', stack[
+        _mdl_name_while[r_info],
+        _mdl_kind_while[r_info],
+        row[
+            _mdl_delete_while[],
+            _mdl_model_done_while[],
+            gap = 's', align = 'end', wrap = true],
+        _mdl_about_empty_while[],
+        _mdl_about_while[r_described],
+        row[
+            _mdl_about_edit_while[],
+            _mdl_about_field_while[],
+            _mdl_about_cancel_while[],
+            _mdl_about_save_while[],
+            gap = 's', align = 'end', wrap = true],
+        _mdl_versions_empty_while[],
+        _mdl_versions_while[],
+        gap = 's']]
+
+--- mdl-name: shown while info has rows
+derive mdl_name_showing
+    asked = info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_name_while[r_info]
+    if not mdl_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_name[r_info]
+
+--- mdl-kind: shown while info has rows
+derive mdl_kind_showing
+    asked = info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_kind_while[r_info]
+    if not mdl_kind_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_kind[r_info]
+
+--- mdl-delete: shown while info has rows
+derive mdl_delete_showing
+    asked = info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_delete_while[]
+    if not mdl_delete_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Delete', click = mdl_delete_pressed, confirm = 'Delete this model with every version and alias?', id = 'mdl-delete']
+
+--- mdl-model-done: shown while the page tells what was done
+derive mdl_model_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _mdl_model_done_while[]
+    if not mdl_model_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['mdl-model-done', done_words, 'success']
+
+--- mdl-about-empty: shown while undescribed has rows
+derive mdl_about_empty_showing
+    asked = undescribed
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_about_empty_while[]
+    if not mdl_about_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['mdl-about-empty', 'No description']
+
+--- mdl-about: shown while described has rows
+derive mdl_about_showing
+    asked = described
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_about_while[r_described]
+    if not mdl_about_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_about[r_described]
+
+--- mdl-about-edit: shown while not-writing has rows
+derive mdl_about_edit_showing
+    asked = not_writing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_about_edit_while[]
+    if not mdl_about_edit_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Edit', click = mdl_about_edit_pressed, id = 'mdl-about-edit']
+
+--- mdl-about-field: shown while writing has rows
+derive mdl_about_field_showing
+    asked = writing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_about_field_while[]
+    if not mdl_about_field_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Description', mdl_about_field, type = 'text', id = 'mdl-about-field', class = 'ctl']
+
+--- mdl-about-cancel: shown while writing has rows
+derive mdl_about_cancel_showing
+    asked = writing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_about_cancel_while[]
+    if not mdl_about_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = mdl_about_cancel_pressed, id = 'mdl-about-cancel']
+
+--- mdl-about-save: shown while writing has rows
+derive mdl_about_save_showing
+    asked = writing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_about_save_while[]
+    if not mdl_about_save_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Save', click = mdl_about_save_pressed, id = 'mdl-about-save', class = 'primary']
+
+--- mdl-versions-empty: shown while no-versions has rows
+derive mdl_versions_empty_showing
+    asked = no_versions
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_versions_empty_while[]
+    if not mdl_versions_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['mdl-versions-empty', 'No versions yet.']
+
+--- mdl-versions: shown while versions has rows
+derive mdl_versions_showing
+    asked = versions
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_versions_while[]
+    if not mdl_versions_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['mdl-versions', 'Versions', _mdl_versions[]]
+
+view _mdl_no_such_model[]
+    if not (mdl_missing_showing or mdl_missing_models_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_missing = missing
+    return views.card['mdl-no-such-model', 'No such model', stack[
+        _mdl_missing_while[r_missing],
+        row[
+            _mdl_missing_models_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- mdl-missing: shown while missing has rows
+derive mdl_missing_showing
+    asked = missing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_missing_while[r_missing]
+    if not mdl_missing_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_missing[r_missing]
+
+--- mdl-missing-models: shown while missing has rows
+derive mdl_missing_models_showing
+    asked = missing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_missing_models_while[]
+    if not mdl_missing_models_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Models', href = '/models', id = 'mdl-missing-models', class = 'button kit-go']
+
+view _mdl_version[]
+    if not (mdl_version_hint_showing or mdl_version_missing_showing or mdl_delete_version_showing or mdl_version_run_showing or mdl_stage_now_showing or mdl_stage_showing or mdl_aliases_showing or mdl_alias_remove_showing or mdl_alias_new_showing or mdl_alias_set_showing or mdl_source_showing or mdl_mlmodel_showing or mdl_not_servable_showing or mdl_serve_route_showing or mdl_input_showing or mdl_predict_showing or mdl_input_hint_showing or mdl_template_showing or mdl_variables_showing or mdl_values_showing or mdl_fill_showing or mdl_answer_showing or mdl_not_answered_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_version_missing = version_missing
+    r_opened = opened
+    r_stages = stages
+    r_mlmodel = mlmodel
+    r_not_servable = not_servable
+    r_servable = servable
+    r_prompt = prompt
+    r_answered = answered
+    r_unanswered = unanswered
+    return views.card['mdl-version', 'Version', stack[
+        _mdl_version_hint_while[],
+        _mdl_version_missing_while[r_version_missing],
+        row[
+            _mdl_delete_version_while[],
+            _mdl_version_run_while[],
+            _mdl_stage_now_while[r_opened],
+            _mdl_stage_while[r_stages],
+            gap = 's', align = 'end', wrap = true],
+        _mdl_aliases_while[],
+        row[
+            _mdl_alias_remove_while[],
+            _mdl_alias_new_while[],
+            _mdl_alias_set_while[],
+            gap = 's', align = 'end', wrap = true],
+        _mdl_source_while[r_opened],
+        _mdl_mlmodel_while[r_mlmodel],
+        _mdl_not_servable_while[r_not_servable],
+        _mdl_serve_route_while[r_servable],
+        row[
+            _mdl_input_while[],
+            _mdl_predict_while[],
+            gap = 's', align = 'end', wrap = true],
+        _mdl_input_hint_while[r_servable],
+        _mdl_template_while[r_prompt],
+        _mdl_variables_while[r_prompt],
+        row[
+            _mdl_values_while[],
+            _mdl_fill_while[],
+            gap = 's', align = 'end', wrap = true],
+        _mdl_answer_while[r_answered],
+        _mdl_not_answered_while[r_unanswered],
+        gap = 's']]
+
+--- mdl-version-hint: shown while unopened has rows
+derive mdl_version_hint_showing
+    asked = unopened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_version_hint_while[]
+    if not mdl_version_hint_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['mdl-version-hint', 'Open a version for its stage, aliases, files and a try.']
+
+--- mdl-version-missing: shown while version-missing has rows
+derive mdl_version_missing_showing
+    asked = version_missing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_version_missing_while[r_version_missing]
+    if not mdl_version_missing_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_version_missing[r_version_missing]
+
+--- mdl-delete-version: shown while opened has rows
+derive mdl_delete_version_showing
+    asked = opened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_delete_version_while[]
+    if not mdl_delete_version_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Delete version', click = mdl_delete_version_pressed, disabled = mdl_versions_picked eq '', confirm = 'Delete this version? Its aliases go with it.', id = 'mdl-delete-version']
+
+--- what mdl-version-run hands as run: the run of opened
+derive mdl_version_run_hands_run
+    asked = opened
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.run[0]`'
+
+--- mdl-version-run: shown while from-run has rows
+derive mdl_version_run_showing
+    asked = from_run
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_version_run_while[]
+    if not mdl_version_run_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Its run', href = '/runs/`mdl_version_run_hands_run`', id = 'mdl-version-run', class = 'button kit-go']
+
+--- mdl-stage-now: shown while opened has rows
+derive mdl_stage_now_showing
+    asked = opened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_stage_now_while[r_opened]
+    if not mdl_stage_now_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_stage_now[r_opened]
+
+--- mdl-stage: shown while opened has rows
+derive mdl_stage_showing
+    asked = opened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_stage_while[r_stages]
+    if not mdl_stage_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return radio[mdl_stage_choices[r_stages], mdl_stage, id = 'mdl-stage', class = 'ctl', change = mdl_stage_changed, tip = 'Stage']
+
+--- mdl-aliases: shown while opened has rows
+derive mdl_aliases_showing
+    asked = opened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_aliases_while[]
+    if not mdl_aliases_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['mdl-aliases', 'Aliases', _mdl_aliases[]]
+
+--- mdl-alias-remove: shown while aliases has rows
+derive mdl_alias_remove_showing
+    asked = aliases
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_alias_remove_while[]
+    if not mdl_alias_remove_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Remove', click = mdl_alias_remove_pressed, disabled = mdl_aliases_picked eq '', id = 'mdl-alias-remove']
+
+--- mdl-alias-new: shown while opened has rows
+derive mdl_alias_new_showing
+    asked = opened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_alias_new_while[]
+    if not mdl_alias_new_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['New alias', mdl_alias_new, type = 'text', id = 'mdl-alias-new', class = 'ctl']
+
+--- mdl-alias-set: shown while opened has rows
+derive mdl_alias_set_showing
+    asked = opened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_alias_set_while[]
+    if not mdl_alias_set_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Set', click = mdl_alias_set_pressed, disabled = mdl_versions_picked eq '', id = 'mdl-alias-set', class = 'primary']
+
+--- mdl-source: shown while opened has rows
+derive mdl_source_showing
+    asked = opened
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_source_while[r_opened]
+    if not mdl_source_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_source[r_opened]
+
+--- mdl-mlmodel: shown while mlmodel has rows
+derive mdl_mlmodel_showing
+    asked = mlmodel
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_mlmodel_while[r_mlmodel]
+    if not mdl_mlmodel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_mlmodel[r_mlmodel]
+
+--- mdl-not-servable: shown while not-servable has rows
+derive mdl_not_servable_showing
+    asked = not_servable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_not_servable_while[r_not_servable]
+    if not mdl_not_servable_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_not_servable[r_not_servable]
+
+--- mdl-serve-route: shown while servable has rows
+derive mdl_serve_route_showing
+    asked = servable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_serve_route_while[r_servable]
+    if not mdl_serve_route_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_serve_route[r_servable]
+
+--- mdl-input: shown while servable has rows
+derive mdl_input_showing
+    asked = servable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_input_while[]
+    if not mdl_input_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Input (JSON)', mdl_input, type = 'text', id = 'mdl-input', class = 'ctl']
+
+--- mdl-predict: shown while servable has rows
+derive mdl_predict_showing
+    asked = servable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_predict_while[]
+    if not mdl_predict_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Predict', click = mdl_predict_pressed, disabled = mdl_versions_picked eq '', id = 'mdl-predict', class = 'primary']
+
+--- mdl-input-hint: shown while servable has rows
+derive mdl_input_hint_showing
+    asked = servable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_input_hint_while[r_servable]
+    if not mdl_input_hint_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_input_hint[r_servable]
+
+--- mdl-template: shown while prompt has rows
+derive mdl_template_showing
+    asked = prompt
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_template_while[r_prompt]
+    if not mdl_template_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_template[r_prompt]
+
+--- mdl-variables: shown while prompt has rows
+derive mdl_variables_showing
+    asked = prompt
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_variables_while[r_prompt]
+    if not mdl_variables_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_variables[r_prompt]
+
+--- mdl-values: shown while prompt has rows
+derive mdl_values_showing
+    asked = prompt
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_values_while[]
+    if not mdl_values_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Values (JSON)', mdl_values, type = 'text', id = 'mdl-values', class = 'ctl']
+
+--- mdl-fill: shown while prompt has rows
+derive mdl_fill_showing
+    asked = prompt
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_fill_while[]
+    if not mdl_fill_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Fill', click = mdl_fill_pressed, disabled = mdl_versions_picked eq '', id = 'mdl-fill', class = 'primary']
+
+--- mdl-answer: shown while answered has rows
+derive mdl_answer_showing
+    asked = answered
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_answer_while[r_answered]
+    if not mdl_answer_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_answer[r_answered]
+
+--- mdl-not-answered: shown while unanswered has rows
+derive mdl_not_answered_showing
+    asked = unanswered
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_not_answered_while[r_unanswered]
+    if not mdl_not_answered_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_not_answered[r_unanswered]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _mdl_model[],
+        _mdl_no_such_model[],
+        _mdl_version[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        a['All models', href = '/models', id = 'mdl-all-models', class = 'button kit-go'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Model', 'Model', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/model.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_read_a_model_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="mdl-missing"' in html[a], 'mdl-missing is shown']

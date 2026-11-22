@@ -1,0 +1,205 @@
+# Drafted from the current page (myna/runs.co, 2026-11-18); since
+# 2026-11-20 Build writes it (flows/read-a-run.yaml): its tabs are the
+# kit's tabs `run-tab`, each part shown while its tab is picked. The
+# comparison of runs is a page of its own, by hand (pages/compare.yaml).
+page:
+  id: runs
+  groups:
+    - id: run-no-such-run
+      label: No such run
+    - id: run-run
+      label: Run
+    - id: run-description
+      label: Description
+    - id: run-parameters
+      label: Parameters
+    - id: run-metrics-group
+      label: Metrics
+    - id: run-tags-group
+      label: Tags
+    - id: run-datasets-group
+      label: Datasets
+    - id: run-logged-models
+      label: Logged models
+    - id: run-files-group
+      label: Files
+    - id: run-preview
+      label: Preview
+  elements:
+    - id: run-all-runs
+      type: button
+      label: All runs
+      place: top
+
+    - id: run-missing
+      type: text
+      label: No such run
+      group: run-no-such-run
+    - id: run-missing-experiments
+      type: button
+      label: Experiments
+      group: run-no-such-run
+    - id: run-name
+      type: text
+      label: Run
+      group: run-run
+    - id: run-where
+      type: text
+      label: Experiment and run id
+      caption: false
+      group: run-run
+    - id: run-compare-with
+      type: button
+      label: Compare with…
+      group: run-run
+    - id: run-status
+      type: stat
+      label: Status
+      group: run-run
+    - id: run-started
+      type: stat
+      label: Started
+      group: run-run
+    - id: run-duration
+      type: stat
+      label: Duration
+      group: run-run
+    - id: run-user
+      type: stat
+      label: User
+      group: run-run
+    - id: run-source
+      type: stat
+      label: Source
+      group: run-run
+    - id: run-parent
+      type: button
+      label: Parent run
+      group: run-run
+    - id: run-lifecycle
+      type: stat
+      label: Lifecycle
+      group: run-run
+    - id: run-files
+      type: stat
+      label: Files
+      group: run-run
+    - id: run-tab
+      type: tabs
+      label: Run
+      group: run-run
+
+    # Overview
+    - id: run-note-empty
+      type: text
+      label: No description
+      group: run-description
+    - id: run-note-add
+      type: button
+      label: Add
+      group: run-description
+    - id: run-note
+      type: text
+      label: Description
+      group: run-description
+    - id: run-note-edit
+      type: button
+      label: Edit
+      group: run-description
+    - id: run-note-field
+      type: textfield
+      label: Description
+      group: run-description
+    - id: run-note-save
+      type: button
+      label: Save
+      group: run-description
+      primary: true
+    - id: run-note-cancel
+      type: button
+      label: Cancel
+      group: run-description
+    - id: run-params
+      type: table
+      label: Parameters
+      group: run-parameters
+    - id: run-metrics
+      type: table
+      label: Metrics
+      group: run-metrics-group
+    - id: run-tags
+      type: table
+      label: Tags
+      group: run-tags-group
+    - id: run-system-show
+      type: button
+      label: Show MLflow's tags
+      group: run-tags-group
+    - id: run-system-hide
+      type: button
+      label: Hide MLflow's tags
+      group: run-tags-group
+    - id: run-system-tags
+      type: table
+      label: MLflow's tags
+      group: run-tags-group
+    - id: run-datasets
+      type: table
+      label: Datasets
+      group: run-datasets-group
+    - id: run-models
+      type: table
+      label: Logged models
+      group: run-logged-models
+
+    # Metrics
+    - id: run-metrics-empty
+      type: text
+      label: This run logged no metrics.
+      group: run-metrics-group
+    - id: run-axis
+      type: select
+      label: x axis
+      group: run-metrics-group
+    - id: run-charts
+      type: chart
+      label: Metric charts
+      group: run-metrics-group
+
+    # Artifacts
+    - id: run-folder
+      type: text
+      label: Folder
+      group: run-files-group
+      look: { lays: labelled }
+    - id: run-up
+      type: button
+      label: up
+      group: run-files-group
+    - id: run-file-list
+      type: table
+      label: Files
+      group: run-files-group
+    - id: run-files-empty
+      type: text
+      label: No files here.
+      group: run-files-group
+    - id: run-preview-hint
+      type: text
+      label: Pick a file to read it.
+      group: run-preview
+    - id: run-file-name
+      type: text
+      label: File
+      group: run-preview
+      look: { lays: labelled }
+    - id: run-file-not-shown
+      type: text
+      label: Not shown
+      group: run-preview
+    - id: run-file-text
+      type: text
+      label: File text
+      caption: false
+      group: run-preview
+      look: { lays: block }

@@ -1,0 +1,163 @@
+--- The Jobs page's own reading and doing (design/flows/run-the-jobs.yaml):
+--- the scheduler, the notebooks it runs and every run. The scheduler is a
+--- process of its own (myna/scheduler.co): Start starts it, handing it the
+--- page's port so it ends when the page stops answering, and Stop asks it
+--- to stop by a file it looks for; it says it is alive by writing the
+--- moment of its last round (_scheduler.beat in the open project's data
+--- folder). Starting and stopping it is an admin's alone, refused here on
+--- the server whatever the page sends. Build writes the page
+--- (generated/jobs.co); this is what no query says.
+use frame
+use myna.workspace
+use myna.engine
+
+fn _beat_age[beat, at]
+    if beat eq ''
+        return -1.0
+    t = moment[trim[beat]]
+    if not t.ok
+        return -1.0
+    return at - t
+
+fn _beat[]
+    if not exists['`workspace.home[]`/_scheduler.beat']
+        return ''
+    beat = read['`workspace.home[]`/_scheduler.beat']
+    if not beat.ok
+        return ''
+    return beat
+
+--- how long since the scheduler's last round, in seconds; -1 where it
+--- never ran or has stopped
+fn beat_age[]
+    return _beat_age[_beat[], now[]]
+
+--- the scheduler's state, one line under its label
+fn state[]
+    age = beat_age[]
+    if age lt 0.0
+        return frame.new[line = ['not running: scheduled notebooks wait until it runs']]
+    if age gt 60.0
+        return frame.new[line = ['silent for `round[age]` s: it stopped without saying so']]
+    return frame.new[line = ['running · last round `round[age]` s ago · every 15 s']]
+
+--- one row while the scheduler runs (its last round within a minute),
+--- none while it does not: Stop is drawn then, else Start
+fn scheduler_on[]
+    age = beat_age[]
+    if age lt 0.0 or age gt 60.0
+        return frame.new[age = slice[[0.0], 0, 0]]
+    return frame.new[age = [age]]
+
+fn _every_words[seconds]
+    if seconds eq 900
+        return 'every 15 minutes'
+    if seconds eq 3600
+        return 'every hour'
+    if seconds eq 86400
+        return 'every day'
+    return 'every `seconds` seconds'
+
+fn _when[at]
+    if at eq ''
+        return ''
+    t = moment[at]
+    if not t.ok
+        return at
+    told = fmt[t, style = 'datetime']
+    if not told.ok
+        return at
+    plain = told
+    return '`plain` UTC'
+
+--- the notebooks run on a schedule: notebook, runs, next, last
+fn schedules[]
+    listed = workspace.scheduled[]
+    gaps = for n in listed
+        _every_words[workspace.every[n]]
+    dues = for n in listed
+        _when[workspace.due[n]]
+    lasts = for n in listed
+        _when[workspace.last_scheduled[n]]
+    return frame.new[notebook = listed, runs = gaps, next = dues, last = lasts]
+
+--- every run of the workspace, the newest first
+fn runs[]
+    return workspace.runs['']
+
+--- what the run picked printed, cleaned of the engine's marks; none
+--- where none is picked
+fn output[picked]
+    if picked eq ''
+        return frame.new[output = slice[[''], 0, 0]]
+    run = int[picked]
+    if not run.ok
+        return frame.new[output = slice[[''], 0, 0]]
+    said = engine.cleaned[workspace.run_output[run]]
+    if not said.ok
+        return frame.new[output = ['(its output could not be read: `said.reason`)']]
+    return _printed[said]
+
+fn _printed[said]
+    return frame.new[output = [said]]
+
+--- the scheduler's program: the package's (crow_modules/myna in an app,
+--- myna/ in Myna's own checkout)
+fn _scheduler_path[]
+    if exists['crow_modules/myna/scheduler.co']
+        return 'crow_modules/myna/scheduler.co'
+    return 'myna/scheduler.co'
+
+--- the port the page serves on, as myna/main.co noted it (3800 unless noted)
+fn _port[]
+    p = read['`workspace.base[]`/.port']
+    if not p.ok
+        return '3800'
+    return trim[p]
+
+--- the scheduler started in the background, the page's port handed to
+--- it: an admin's alone (`role` is the reader's role in the workspace)
+fn start[role]
+    if role ne 'admin'
+        return error['only an admin starts the scheduler']
+    home = workspace.home[]
+    if exists['`home`/_scheduler.stop']
+        gone = rm['`home`/_scheduler.stop']
+    r = shell['nohup crow run -i `_scheduler_path[]` `_port[]` >> \'`home`/_scheduler.log\' 2>&1 < /dev/null &']
+    if not r.ok
+        return error['the scheduler did not start: `r.reason`']
+    return 1
+
+--- the scheduler asked to stop at the end of its round: an admin's alone
+fn stop[role]
+    if role ne 'admin'
+        return error['only an admin stops the scheduler']
+    w = write['`workspace.home[]`/_scheduler.stop', str[now[]]]
+    if not w.ok
+        return error['the scheduler was not asked to stop: `w.reason`']
+    return 1
+
+--- the runs and schedules are read, a run's output is cleaned, and a
+--- member may neither start nor stop the scheduler
+test the_runs_and_schedules_are_read[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    assert[len[scheduler_on[]] eq 0]
+    assert['not running' in state[].line[0]]
+    w = workspace.put_cell['daily', 0, 'log[1]', true, '2026-11-04T10:00:00Z']
+    s = workspace.put_schedule['daily', 86400, '2026-11-04T10:00:00Z']
+    r = workspace.put_run['daily', '2026-11-04T10:01:00Z', 'you', 1, 'ok', 12, '@@cell 0 1.0\n1\n@@end 1.1']
+    assert[len[runs[]] eq 1]
+    assert['`schedules[].runs[0]`' eq 'every day']
+    assert['── cell [1] ──' in '`output[str[r]].output[0]`']
+    assert[len[output['']] eq 0]
+    assert[not start['member'].ok]
+    assert[not stop[''].ok]
+    assert[not exists['`workspace.home[]`/_scheduler.stop']]
+    assert[stop['admin'].ok]
+    assert[exists['`workspace.home[]`/_scheduler.stop']]
+    w2 = write['`workspace.home[]`/_scheduler.beat', fmt[now[], style = 'iso']]
+    assert[len[scheduler_on[]] eq 1]
+    assert['running' in state[].line[0]]
+    gone = rm[workspace.code[]]

@@ -1,0 +1,11 @@
+# Access, played as a made-up member (`reader: member`) with no grant on
+# the project: they read who may do what, and are told that granting and
+# sharing are an admin's or the project's owner's (custom/grants.co refuses
+# a member's grant and share on the server; its test holds it).
+flow:
+  id: refuse-a-member-grants
+  label: A member is shown that grants are an admin's or the owner's
+  page: access
+  reader: member
+  steps:
+    - shows: acc-may-not-grant

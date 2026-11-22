@@ -1,0 +1,414 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page compare, "Compare".
+--- Its flows: compare-runs.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use kit.views
+use kit.charts
+use custom.compare as custom_compare
+
+--- ---- what the flows take: each input, bound to its control ----
+
+run_cmp_x = ''
+run_cmp_y = ''
+
+--- ---- what the page's address names (its route's path) ----
+
+runs = ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+run_cmp_runs_picked = ''
+
+--- ---- flow compare-runs: Compare lays runs side by side, one value against another and each metric's lines ----
+
+--- asks too-few: custom code compare.too_few, handed runs
+derive too_few
+    asked_at = now[]
+    return custom_compare.too_few[runs]
+
+--- asks counted: custom code compare.counted, handed runs
+derive counted
+    asked_at = now[]
+    return custom_compare.counted[runs]
+
+--- asks listed: custom code compare.listed, handed runs
+derive listed
+    asked_at = now[]
+    return custom_compare.listed[runs]
+
+--- asks side-by-side: custom code compare.side_by_side, handed runs
+derive side_by_side
+    asked_at = now[]
+    return custom_compare.side_by_side[runs]
+
+--- asks x-axes: custom code compare.x_axes, handed runs, run-cmp-x
+derive x_axes
+    asked_at = now[]
+    return custom_compare.x_axes[runs, run_cmp_x]
+
+--- asks y-axes: custom code compare.y_axes, handed runs, run-cmp-y
+derive y_axes
+    asked_at = now[]
+    return custom_compare.y_axes[runs, run_cmp_y]
+
+--- asks scatter: custom code compare.scatter, handed runs, run-cmp-x, run-cmp-y
+derive scatter
+    asked_at = now[]
+    return custom_compare.scatter[runs, run_cmp_x, run_cmp_y]
+
+--- asks unplotted: custom code compare.unplotted, handed runs, run-cmp-x, run-cmp-y
+derive unplotted
+    asked_at = now[]
+    return custom_compare.unplotted[runs, run_cmp_x, run_cmp_y]
+
+--- asks metric-lines: custom code compare.metric_lines, handed runs
+derive metric_lines
+    asked_at = now[]
+    return custom_compare.metric_lines[runs]
+
+--- shows run-cmp-none: the line of too-few
+view _run_cmp_none[r]
+    if len[r] eq 0
+        return views.words['run-cmp-none', 'Pick two runs or more']
+    return views.words['run-cmp-none', '`r.line[0]`']
+
+--- shows run-cmp-count: the line of counted
+view _run_cmp_count[r]
+    if len[r] eq 0
+        return views.words['run-cmp-count', 'runs compared']
+    return views.words['run-cmp-count', '`r.line[0]`']
+
+--- shows run-cmp-table: side-by-side as the design names and formats its columns
+fn run_cmp_table_shown[f]
+    g = f
+    return g
+
+view _run_cmp_table[]
+    asked = side_by_side
+    if not asked.ok
+        return views.refused['side-by-side could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    return table[run_cmp_table_shown[asked], page = 50]
+
+--- shows run-cmp-runs: listed as the design names and formats its columns
+--- (and marks the row picked: its id is run_cmp_runs_picked)
+fn run_cmp_runs_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'run', 'Run']
+    g = rename[g, 'id', 'Id']
+    return g
+
+view _run_cmp_runs[]
+    asked = listed
+    if not asked.ok
+        return views.refused['listed could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    return table[run_cmp_runs_shown[asked, run_cmp_runs_picked], click = run_cmp_runs_chose, key = 'Id', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of run-cmp-runs pressed: it is the row picked
+fn run_cmp_runs_chose[k]
+    run_cmp_runs_picked = '`k`'
+
+--- the row picked in run-cmp-runs, none where none is
+fn run_cmp_runs_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive run_cmp_runs_row
+    f = listed
+    if not f.ok
+        return f
+    return run_cmp_runs_row_of[f, run_cmp_runs_picked]
+
+--- the choices of run-cmp-x: the option of x-axes
+fn run_cmp_x_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of run-cmp-y: the option of y-axes
+fn run_cmp_y_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows run-cmp-scatter-empty: the line of unplotted
+view _run_cmp_scatter_empty[r]
+    if len[r] eq 0
+        return views.words['run-cmp-scatter-empty', 'No values to plot.']
+    return views.words['run-cmp-scatter-empty', '`r.line[0]`']
+
+--- shows run-cmp-scatter: scatter as a chart of points, x across
+view _run_cmp_scatter[]
+    asked = scatter
+    if not asked.ok
+        return stack[p['One value against another', color = 'muted', size = 'xs'], views.refused['scatter could not be asked', '`asked.reason`'], id = 'run-cmp-scatter', gap = 'xs', class = 'kit-chart']
+    if len[asked] eq 0
+        return stack[p['One value against another', color = 'muted', size = 'xs'], views.blank['Nothing to show yet'], id = 'run-cmp-scatter', gap = 'xs', class = 'kit-chart']
+    across = charts.numbers_of[asked.x]
+    made = slice[[''], 0, 0]
+    made = push[made, charts.of_points['run-cmp-scatter-y', 'One value against another', across, charts.numbers_of[asked.y], charts.texts_of[asked.run], 'sign', charts.note_of[asked.axes]]]
+    return charts.chart_box['run-cmp-scatter', 'One value against another', charts.chart_group[250, 0, 250, made]]
+
+--- shows run-cmp-charts: metric-lines as a chart of lines, step across
+view _run_cmp_charts[]
+    asked = metric_lines
+    if not asked.ok
+        return stack[p['Metric charts', color = 'muted', size = 'xs'], views.refused['metric-lines could not be asked', '`asked.reason`'], id = 'run-cmp-charts', gap = 'xs', class = 'kit-chart']
+    if len[asked] eq 0
+        return stack[p['Metric charts', color = 'muted', size = 'xs'], views.blank['Nothing to show yet'], id = 'run-cmp-charts', gap = 'xs', class = 'kit-chart']
+    across = charts.numbers_of[asked.step]
+    made = slice[[''], 0, 0]
+    made = concat[made, charts.of_lines_apart['run-cmp-charts-value', 'Metric charts', across, charts.numbers_of[asked.value], charts.texts_of[asked.run], charts.texts_of[asked.metric], '']]
+    return charts.chart_box['run-cmp-charts', 'Metric charts', charts.chart_group[250, 0, 250, made]]
+
+--- ---- the page's groups ----
+
+view _run_compare_pick_two_runs_or_more[]
+    if not (run_cmp_none_showing or run_cmp_none_experiments_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_too_few = too_few
+    return views.card['run-compare-pick-two-runs-or-more', 'Compare · Pick two runs or more', stack[
+        _run_cmp_none_while[r_too_few],
+        row[
+            _run_cmp_none_experiments_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- run-cmp-none: shown while too-few has rows
+derive run_cmp_none_showing
+    asked = too_few
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_none_while[r_too_few]
+    if not run_cmp_none_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_cmp_none[r_too_few]
+
+--- run-cmp-none-experiments: shown while too-few has rows
+derive run_cmp_none_experiments_showing
+    asked = too_few
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_none_experiments_while[]
+    if not run_cmp_none_experiments_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Experiments', href = '/experiments', id = 'run-cmp-none-experiments', class = 'button kit-go']
+
+view _run_compare_runs_compared[]
+    if not (run_cmp_count_showing or run_cmp_differs_showing or run_cmp_table_showing or run_cmp_runs_showing or run_cmp_open_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_counted = counted
+    return views.card['run-compare-runs-compared', 'Compare · runs compared', stack[
+        _run_cmp_count_while[r_counted],
+        _run_cmp_differs_while[],
+        _run_cmp_table_while[],
+        _run_cmp_runs_while[],
+        row[
+            _run_cmp_open_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- run-cmp-count: shown while counted has rows
+derive run_cmp_count_showing
+    asked = counted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_count_while[r_counted]
+    if not run_cmp_count_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_cmp_count[r_counted]
+
+--- run-cmp-differs: shown while counted has rows
+derive run_cmp_differs_showing
+    asked = counted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_differs_while[]
+    if not run_cmp_differs_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['run-cmp-differs', 'marks a parameter whose value differs between the runs']
+
+--- run-cmp-table: shown while counted has rows
+derive run_cmp_table_showing
+    asked = counted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_table_while[]
+    if not run_cmp_table_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['run-cmp-table', 'Run', _run_cmp_table[]]
+
+--- run-cmp-runs: shown while counted has rows
+derive run_cmp_runs_showing
+    asked = counted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_runs_while[]
+    if not run_cmp_runs_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['run-cmp-runs', 'Runs compared', _run_cmp_runs[]]
+
+--- run-cmp-open: shown while a row of run-cmp-runs is picked
+derive run_cmp_open_showing
+    return run_cmp_runs_picked ne ''
+
+view _run_cmp_open_while[]
+    if not run_cmp_open_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Open run', href = '/runs/`run_cmp_runs_picked`', id = 'run-cmp-open', class = 'button kit-go']
+
+view _run_compare_one_value_against_another[]
+    if not (run_cmp_x_showing or run_cmp_y_showing or run_cmp_scatter_empty_showing or run_cmp_scatter_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_x_axes = x_axes
+    r_y_axes = y_axes
+    r_unplotted = unplotted
+    return views.card['run-compare-one-value-against-another', 'Compare · One value against another', stack[
+        row[
+            _run_cmp_x_while[r_x_axes],
+            _run_cmp_y_while[r_y_axes],
+            gap = 's', align = 'end', wrap = true],
+        _run_cmp_scatter_empty_while[r_unplotted],
+        _run_cmp_scatter_while[],
+        gap = 's']]
+
+--- run-cmp-x: shown while counted has rows
+derive run_cmp_x_showing
+    asked = counted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_x_while[r_x_axes]
+    if not run_cmp_x_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['x', select[run_cmp_x_choices[r_x_axes], run_cmp_x, id = 'run-cmp-x', class = 'ctl']]
+
+--- run-cmp-y: shown while counted has rows
+derive run_cmp_y_showing
+    asked = counted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_y_while[r_y_axes]
+    if not run_cmp_y_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['y', select[run_cmp_y_choices[r_y_axes], run_cmp_y, id = 'run-cmp-y', class = 'ctl']]
+
+--- run-cmp-scatter-empty: shown while unplotted has rows
+derive run_cmp_scatter_empty_showing
+    asked = unplotted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_scatter_empty_while[r_unplotted]
+    if not run_cmp_scatter_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_cmp_scatter_empty[r_unplotted]
+
+--- run-cmp-scatter: shown while scatter has rows
+derive run_cmp_scatter_showing
+    asked = scatter
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_scatter_while[]
+    if not run_cmp_scatter_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_cmp_scatter[]
+
+view _run_compare_metric_charts[]
+    if not (run_cmp_charts_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['run-compare-metric-charts', 'Compare · Metric charts', _run_cmp_charts_while[]]
+
+--- run-cmp-charts: shown while metric-lines has rows
+derive run_cmp_charts_showing
+    asked = metric_lines
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _run_cmp_charts_while[]
+    if not run_cmp_charts_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _run_cmp_charts[]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _run_compare_pick_two_runs_or_more[],
+        _run_compare_runs_compared[],
+        _run_compare_one_value_against_another[],
+        _run_compare_metric_charts[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        a['Experiments', href = '/experiments', id = 'run-cmp-experiments', class = 'button kit-go'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Compare', 'Compare', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/compare.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_compare_runs_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="run-cmp-none"' in html[a], 'run-cmp-none is shown']

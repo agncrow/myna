@@ -319,6 +319,26 @@ derive may_grant
         return false
     return allowed[reader_role, granted, projects.current_name[], 'grant']
 
+--- the reader's role in an app, as a page the design package's Build
+--- writes asks it (who may see the page, who may run a flow: its grants,
+--- the roles of a grant on a project): an admin is its owner, a member the
+--- role their grant on the app's project gives; in Myna's own folder (no
+--- project) a member is an editor, as they read and write there; '' for a
+--- reader with no grant, or one who must sign in first
+fn role_of[role, grant_role, project]
+    if role eq 'admin'
+        return 'owner'
+    if role eq ''
+        return ''
+    if project eq ''
+        return 'editor'
+    return grant_role
+
+derive app_role
+    if reader_id eq ''
+        return ''
+    return role_of[reader_role, granted, projects.current_name[]]
+
 --- ---- signing in and out ----
 
 sign_user = ''
@@ -477,6 +497,29 @@ test the_reader_is_known_per_session[]
     assert[not c.signed_in]
     assert[c.reader_id eq '']
     gone = rm[workspace.base[]]
+
+--- the reader's role in an app: an admin is its owner, a member their
+--- grant's role on the app's project, none without a grant, an editor in
+--- Myna's own folder; nobody's before a sign-in
+test the_readers_role_in_an_app_is_their_grant[]
+    assert[role_of['admin', '', '/p/one'] eq 'owner']
+    assert[role_of['member', 'viewer', '/p/one'] eq 'viewer']
+    assert[role_of['member', 'owner', '/p/one'] eq 'owner']
+    assert[role_of['member', '', '/p/one'] eq '']
+    assert[role_of['member', '', ''] eq 'editor']
+    assert[role_of['', '', '/p/one'] eq '']
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[sign_in_form]
+    assert[a.app_role eq 'owner', 'one person\'s own machine: its admin, an owner']
+    assert[add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[add_user['vi', 'Vi', '', 'longenough', 'member'].ok]
+    b = app[sign_in_form]
+    assert[b.app_role eq '', 'a sign-in first']
+    change[b, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    assert[b.reader_role eq 'member']
+    gone2 = rm[workspace.base[]]
 
 --- the users and the grants are the workspace's: a program that joined
 --- another workspace reads that one's, and its own are left as they were

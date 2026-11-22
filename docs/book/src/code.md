@@ -7,7 +7,7 @@ Myna is a Crow program of parts, laid out as Magpie's repository is.
 | `main.co` | Serves the pages |
 | `myna/workspace.co` | The storage: the workspace's folder and what its projects share, the open project's files and logs |
 | `myna/projects.co`, `project.co` | The workspace's registry of projects, an app joining a workspace, a project's programs compiled and run; the Projects page |
-| `myna/access.co`, `users.co`, `grants.co` | The workspace's users, their grants and the sign-in; the Users and Access pages |
+| `myna/access.co`, `tokens.co` | The workspace's users, their grants, the sign-in and the tokens |
 | `myna/tokens.co` | Who calls a route: a user's token made, checked and taken back |
 | `myna/tally.co` | A table's size and its columns, read off its files and never off its rows |
 | `myna/engine.co` | Makes a notebook into one program, runs it, and reads its output back cell by cell |
@@ -21,9 +21,9 @@ Myna is a Crow program of parts, laid out as Magpie's repository is.
 | `myna/serving.co` | A model's folder, serving and evaluation |
 | `myna/mlapi.co` | MLflow's HTTP API over the store, the registry, the search and the traces |
 | `myna/charts.co` | The experiments' charts, as SVG |
-| `myna/code.co`, `query.co`, `catalog.co`, `dashboards.co`, `jobs.co`, `settings.co` | The workbench's pages |
+| `myna/query.co`, `dashboards.co` | The workbench's pages written by hand |
+| `generated/`, `custom/` | The pages Build writes from `design/` (Ask, Catalog, Jobs, Settings, Users, Access), and their own code |
 | `myna/experiments.co`, `runs.co`, `models.co` | The experiments' and models' pages |
-| `myna/soon.co` | The page not built yet |
 | `scheduler.co` | The scheduler |
 
 Nothing in Myna changes Crow's compiler. A bug Myna met in Crow was fixed

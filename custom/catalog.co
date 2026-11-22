@@ -1,0 +1,113 @@
+--- The Catalog's own reading of the workspace, which the questions of its
+--- flow (design/flows/read-the-catalog.yaml) ask: every table of the open
+--- project (the ones its programs and notebooks' cells write, then Myna's
+--- own, an underscore first) with its rows and columns, the tables other
+--- projects of the workspace share with it (each `project:table`), and
+--- the one picked with its newest rows. A table is a Magpie log in the
+--- project's data folder (a shared one, in its own project's), so its rows
+--- are its newest version of each key. Build writes the page
+--- (generated/catalog.co); this is what no query says.
+use frame
+use myna.workspace
+use myna.projects
+
+--- a table's columns as the reader wrote them: _pos is Magpie's own,
+--- each row's place in the log
+fn _shown_columns[names]
+    found = slice[[''], 0, 0]
+    for c in names
+        if c ne '_pos'
+            found = push[found, c]
+    return found
+
+--- who writes a table: Myna (an underscore first), else `owner`: the
+--- open project (its programs and notebooks), or the notebooks
+fn _kind_of[name, owner]
+    if starts[name, '_']
+        return 'Myna'
+    return owner
+
+--- the open project's tables: table, rows, columns, origin
+fn tables[]
+    listed = workspace.tables[]
+    counts = for n in listed
+        workspace.table_count[n]
+    cols = for n in listed
+        join[_shown_columns[workspace.table_columns[n]], ', ']
+    opened = projects.current[]
+    owner = 'notebooks'
+    if opened ne ''
+        owner = projects.project_of[opened].name
+    kinds = for n in listed
+        _kind_of[n, owner]
+    return frame.new[table = listed, rows = counts, columns = cols, origin = kinds]
+
+--- the project a shared table is of: the name before the colon
+fn _source_of[name]
+    cut = split[name, ':']
+    return cut[0]
+
+--- the tables other projects of the workspace share with this one:
+--- table, rows, columns, project
+fn shared[]
+    listed = workspace.shared_tables[]
+    counts = for n in listed
+        workspace.table_count[n]
+    cols = for n in listed
+        join[_shown_columns[workspace.table_columns[n]], ', ']
+    sources = for n in listed
+        _source_of[n]
+    return frame.new[table = listed, rows = counts, columns = cols, project = sources]
+
+--- whose tables these are, and where they lie: one line
+fn whose[]
+    n = workspace.current_name[]
+    if n eq ''
+        n = 'the scratch project'
+    place = workspace.home[]
+    return frame.new[line = ['the tables of `n`, each a Magpie log in `place`']]
+
+fn _rows_word[n]
+    if n eq 1
+        return '1 row'
+    return '`n` rows'
+
+--- the table picked, of the project's own (`own`) or of those shared
+--- with it (`others`): one row (its name, and a line saying what is
+--- shown), none where none is picked or it is no longer there
+fn _picked_name[own, others]
+    if others ne ''
+        if others in workspace.shared_tables[]
+            return others
+        return ''
+    if own ne '' and own in workspace.tables[]
+        return own
+    return ''
+
+fn chosen[own, others]
+    name = _picked_name[own, others]
+    if name eq ''
+        return frame.new[table = slice[[''], 0, 0], line = slice[[''], 0, 0]]
+    count = _rows_word[workspace.table_count[name]]
+    return frame.new[table = [name], line = ['`name` · `count` · newest version of each key']]
+
+--- the newest rows of the table picked, at most a thousand, without
+--- Magpie's own _pos; none where none is picked
+fn rows[own, others]
+    name = _picked_name[own, others]
+    if name eq ''
+        return frame.new[]
+    f = workspace.table_rows[name, 1000]
+    if len[f] eq 0
+        return f
+    return frame.select[f, _shown_columns[workspace.table_columns[name]]]
+
+--- whose tables are listed, and a table picked shows its rows
+test the_catalog_reads_the_workspace[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    assert[len[tables[]] eq 0]
+    assert['the scratch project' in whose[].line[0]]
+    assert[len[chosen['', '']] eq 0]
+    gone = rm[workspace.code[]]

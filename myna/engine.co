@@ -9,6 +9,12 @@
 --- ended, and the names it left. A refusal or a stop names the program's
 --- line; it is shown under the cell holding that line, as the cell's own.
 
+---
+--- A generated app runs a notebook too (`kept_run`): an action of a flow
+--- written as a notebook hands its inputs to the first cell, and the last
+--- cell's answer is kept as a table a question of the flow reads after.
+use myna.workspace
+
 --- a count of cells as a loop walks it: none below zero, and a notebook
 --- holds far fewer than ten thousand cells; never more than `most`
 fn _cells[upto, most]
@@ -356,6 +362,106 @@ fn cleaned[out]
             if not starts[line, '@@end ']
                 kept = push[kept, _clean_line[line]]
     return join[kept, '\n']
+
+--- ---- a notebook a generated app runs, its answer kept as a table ----
+
+--- a value handed to a notebook, as the literal of its kind: a number or a
+--- tick as it is (0, false where it is none), text quoted
+fn handed_literal[v, kind]
+    if kind eq 'whole' or kind eq 'number' or kind eq 'money'
+        n = float[v]
+        if n.ok and trim[v] ne ''
+            return trim[v]
+        return '0'
+    if kind eq 'yes-no'
+        if v eq 'true'
+            return 'true'
+        return 'false'
+    sq = '\''
+    bs = '\\'
+    bt = '\`'
+    inner = replace[replace[replace[v, bs, '`bs``bs`'], sq, '`bs``sq`'], bt, '`bs``bt`']
+    return '`sq``inner``sq`'
+
+--- the first cell with the given_values handed in: each line that gives a name
+--- handed (`name = …`) gives it the value the flow hands
+fn handed_cell[cell, handed, given_values, given_kinds]
+    out = []
+    for line in split[cell, '\n']
+        said = line
+        given = _assigns[line]
+        if len[given] eq 1
+            i = 0
+            while i lt len[handed]
+                if handed[i] eq given[0]
+                    said = '`handed[i]` = `handed_literal[given_values[i], given_kinds[i]]`'
+                i = i + 1
+        out = push[out, said]
+    return join[out, '\n']
+
+--- the program a generated app runs for a notebook: its cells in order,
+--- the first given the given_values handed in, then the answer (the last cell's
+--- `answer`) kept as the table named, written whole by its key
+fn kept_program[cells, handed, given_values, given_kinds, table, key_cols]
+    parts = []
+    i = 0
+    while i lt len[cells]
+        if i eq 0
+            parts = push[parts, handed_cell[cells[0], handed, given_values, given_kinds]]
+        else
+            parts = push[parts, cells[i]]
+        i = i + 1
+    quoted = for k in key_cols
+        '\'`k`\''
+    parts = push[parts, 'if not answer.ok']
+    parts = push[parts, '    log[\'@@answer \`answer.reason\`\']']
+    parts = push[parts, '    exit[1]']
+    parts = push[parts, 'gone_kept = rm[\'`table`\']']
+    parts = push[parts, 'kept_answer = magpie.batch[\'`table`\', answer, by = [`join[quoted, \', \']`]]']
+    parts = push[parts, 'if not kept_answer.ok']
+    parts = push[parts, '    log[\'@@answer \`kept_answer.reason\`\']']
+    parts = push[parts, '    exit[1]']
+    parts = push[parts, 'log[\'@@kept \`len[answer]\`\']']
+    return join[parts, '\n']
+
+--- why a run did not keep its answer: what the program said of it, else
+--- the last lines it printed
+fn _why_not[out]
+    for line in split[out, '\n']
+        if starts[line, '@@answer ']
+            return slice[line, 9, len[line]]
+    lines = split[trim[out], '\n']
+    n = len[lines]
+    if n gt 3
+        lines = slice[lines, n - 3, n]
+    return join[lines, ' ']
+
+--- a notebook (its file, by its whole path) run in the data folder given
+--- with the given_values a flow hands in, its answer kept as the table named:
+--- the count of rows kept, or why it was not
+fn kept_run[home, path, handed, given_values, given_kinds, table, key_cols, limit, base]
+    text = read[path]
+    if not text.ok
+        return error['the notebook `path` could not be read', 'myna']
+    src = kept_program[workspace.cells_of[text], handed, given_values, given_kinds, table, key_cols]
+    r = run[home, 'kept_`slug[table]`', src, limit, base]
+    if not r.ok
+        return r
+    for line in split[r.stdout, '\n']
+        if starts[line, '@@kept ']
+            return int[slice[line, 7, len[line]]]
+    return error[_why_not[r.stdout], 'myna']
+
+test a_notebook_an_app_runs_is_handed_its_values_and_keeps_its_answer[]
+    cells = ['use frame, magpie\nleast = 0\nname = \'\'', 'f = magpie.latest[\'things\']', 'answer = f']
+    src = kept_program[cells, ['least', 'name'], ['3', 'it\'s'], ['whole', 'text'], 'heavy', ['id']]
+    lines = split[src, '\n']
+    assert[lines[1] eq 'least = 3']
+    assert[lines[2] eq 'name = \'it\\\'s\'']
+    assert['kept_answer = magpie.batch[\'heavy\', answer, by = [\'id\']]' in lines]
+    assert[handed_literal['x', 'whole'] eq '0']
+    assert[handed_literal['true', 'yes-no'] eq 'true']
+    assert[_why_not['a\n@@answer heavy is not written yet\n'] eq 'heavy is not written yet']
 
 test a_name_is_a_files[]
     assert[slug['Price triage'] eq 'price_triage']

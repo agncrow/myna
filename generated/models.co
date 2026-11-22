@@ -1,0 +1,474 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page models, "Models".
+--- Its flows: keep-the-models.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use custom.models as custom_models
+
+--- ---- what the flows take: each input, bound to its control ----
+
+mdl_new_name = ''
+mdl_new_description = ''
+mdl_tab = 'Models'
+mdl_filter = ''
+mdl_prompt_filter = ''
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+mdl_list_picked = ''
+mdl_prompts_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+models_listed_rounds = 0
+no_models_rounds = 0
+
+--- ---- what the flows give ----
+
+--- registering: one row, to its flow (flow keep-the-models)
+registering = frame.new[]
+
+--- ---- flow keep-the-models: The registered models and the prompts are listed, filtered, opened and registered ----
+
+--- asks tab-names: custom code models.tabs, handed nothing
+derive tab_names
+    return custom_models.tabs[]
+
+--- asks on-models: custom code models.on_models, handed mdl-tab
+derive on_models
+    return custom_models.on_models[mdl_tab]
+
+--- asks on-prompts: custom code models.on_prompts, handed mdl-tab
+derive on_prompts
+    return custom_models.on_prompts[mdl_tab]
+
+--- asks models-listed: custom code models.models_listed, handed mdl-filter, mdl-tab
+derive models_listed
+    asked_at = now[]
+    rounds = models_listed_rounds
+    return custom_models.models_listed[mdl_filter, mdl_tab]
+
+--- asks prompts-listed: custom code models.prompts_listed, handed mdl-prompt-filter, mdl-tab
+derive prompts_listed
+    asked_at = now[]
+    return custom_models.prompts_listed[mdl_prompt_filter, mdl_tab]
+
+--- asks no-models: custom code models.no_models, handed mdl-filter, mdl-tab
+derive no_models
+    asked_at = now[]
+    rounds = no_models_rounds
+    return custom_models.no_models[mdl_filter, mdl_tab]
+
+--- asks no-prompts: custom code models.no_prompts, handed mdl-prompt-filter, mdl-tab
+derive no_prompts
+    asked_at = now[]
+    return custom_models.no_prompts[mdl_prompt_filter, mdl_tab]
+
+--- does register: custom code models.registering, when mdl-register is pressed
+fn mdl_register_pressed[]
+    done_words = ''
+    got = custom_models.registering[]
+    if not got.ok
+        notice['Register a model: `got.reason`']
+        return
+    registering = got
+
+--- does register-now: custom code models.register_model, when mdl-new-register is pressed
+fn mdl_new_register_pressed[]
+    done_words = ''
+    got = custom_models.register_model[mdl_new_name, mdl_new_description, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Register: `got.reason`']
+        return
+    registering = frame.new[]
+    mdl_new_name = ''
+    mdl_new_description = ''
+    models_listed_rounds = models_listed_rounds + 1
+    no_models_rounds = no_models_rounds + 1
+    done_words = 'Registered: pick it in the list and open it for its versions'
+    done_for = done_reader
+
+--- does cancel: custom code models.closed, when mdl-new-cancel is pressed
+fn mdl_new_cancel_pressed[]
+    done_words = ''
+    got = custom_models.closed[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    registering = frame.new[]
+
+--- the choices of mdl-tab: the option of tab-names
+fn mdl_tab_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows mdl-models-empty: the line of no-models
+view _mdl_models_empty[r]
+    if len[r] eq 0
+        return views.words['mdl-models-empty', 'No registered models yet.']
+    return views.words['mdl-models-empty', '`r.line[0]`']
+
+--- shows mdl-list: models-listed as the design names and formats its columns
+--- (and marks the row picked: its name is mdl_list_picked)
+fn mdl_list_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.name[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'name', 'Name']
+    g = rename[g, 'latest', 'Latest']
+    g = rename[g, 'aliases', 'Aliases']
+    g = rename[g, 'updated', 'Updated']
+    g = rename[g, 'description', 'Description']
+    return g
+
+view _mdl_list[]
+    asked = models_listed
+    if not asked.ok
+        return views.refused['models-listed could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No registered models yet.']
+    return table[mdl_list_shown[asked, mdl_list_picked], click = mdl_list_chose, key = 'Name', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of mdl-list pressed: it is the row picked
+fn mdl_list_chose[k]
+    mdl_list_picked = '`k`'
+
+--- the row picked in mdl-list, none where none is
+fn mdl_list_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.name[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive mdl_list_row
+    f = models_listed
+    if not f.ok
+        return f
+    return mdl_list_row_of[f, mdl_list_picked]
+
+--- shows mdl-prompts-empty: the line of no-prompts
+view _mdl_prompts_empty[r]
+    if len[r] eq 0
+        return views.words['mdl-prompts-empty', 'No prompts yet.']
+    return views.words['mdl-prompts-empty', '`r.line[0]`']
+
+--- shows mdl-prompts: prompts-listed as the design names and formats its columns
+--- (and marks the row picked: its name is mdl_prompts_picked)
+fn mdl_prompts_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.name[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'name', 'Name']
+    g = rename[g, 'latest', 'Latest']
+    g = rename[g, 'aliases', 'Aliases']
+    g = rename[g, 'updated', 'Updated']
+    g = rename[g, 'description', 'Description']
+    return g
+
+view _mdl_prompts[]
+    asked = prompts_listed
+    if not asked.ok
+        return views.refused['prompts-listed could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No prompts yet.']
+    return table[mdl_prompts_shown[asked, mdl_prompts_picked], click = mdl_prompts_chose, key = 'Name', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of mdl-prompts pressed: it is the row picked
+fn mdl_prompts_chose[k]
+    mdl_prompts_picked = '`k`'
+
+--- the row picked in mdl-prompts, none where none is
+fn mdl_prompts_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.name[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive mdl_prompts_row
+    f = prompts_listed
+    if not f.ok
+        return f
+    return mdl_prompts_row_of[f, mdl_prompts_picked]
+
+--- ---- the page's groups ----
+
+view _mdl_register_a_model[]
+    if not (mdl_new_name_showing or mdl_new_description_showing or mdl_new_cancel_showing or mdl_new_register_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['mdl-register-a-model', 'Register a model', form[
+        row[
+            _mdl_new_name_while[],
+            _mdl_new_description_while[],
+            _mdl_new_cancel_while[],
+            _mdl_new_register_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = mdl_new_register_pressed]]
+
+--- mdl-new-name: shown while registering has rows
+derive mdl_new_name_showing
+    asked = registering
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_new_name_while[]
+    if not mdl_new_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Name', mdl_new_name, type = 'text', id = 'mdl-new-name', class = 'ctl']
+
+--- mdl-new-description: shown while registering has rows
+derive mdl_new_description_showing
+    asked = registering
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_new_description_while[]
+    if not mdl_new_description_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Description', mdl_new_description, type = 'text', id = 'mdl-new-description', class = 'ctl']
+
+--- mdl-new-cancel: shown while registering has rows
+derive mdl_new_cancel_showing
+    asked = registering
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_new_cancel_while[]
+    if not mdl_new_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = mdl_new_cancel_pressed, id = 'mdl-new-cancel']
+
+--- mdl-new-register: shown while registering has rows
+derive mdl_new_register_showing
+    asked = registering
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_new_register_while[]
+    if not mdl_new_register_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Register', click = mdl_new_register_pressed, id = 'mdl-new-register', class = 'primary']
+
+view _mdl_registry[]
+    r_tab_names = tab_names
+    return views.card['mdl-registry', 'Registry', row[
+        tabs[mdl_tab_choices[r_tab_names], mdl_tab, id = 'mdl-tab', class = 'ctl', tip = 'Registry'],
+        _mdl_done_while[],
+        gap = 's', align = 'end', wrap = true]]
+
+--- mdl-done: shown while the page tells what was done
+derive mdl_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _mdl_done_while[]
+    if not mdl_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['mdl-done', done_words, 'success']
+
+view _mdl_models[]
+    if not (mdl_filter_showing or mdl_models_empty_showing or mdl_list_showing or mdl_open_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_no_models = no_models
+    return views.card['mdl-models', 'Models', stack[
+        row[
+            _mdl_filter_while[],
+            gap = 's', align = 'end', wrap = true],
+        _mdl_models_empty_while[r_no_models],
+        _mdl_list_while[],
+        row[
+            _mdl_open_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- mdl-filter: shown while on-models has rows
+derive mdl_filter_showing
+    asked = on_models
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_filter_while[]
+    if not mdl_filter_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Filter by name', mdl_filter, type = 'text', id = 'mdl-filter', class = 'ctl']
+
+--- mdl-models-empty: shown while no-models has rows
+derive mdl_models_empty_showing
+    asked = no_models
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_models_empty_while[r_no_models]
+    if not mdl_models_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_models_empty[r_no_models]
+
+--- mdl-list: shown while models-listed has rows
+derive mdl_list_showing
+    asked = models_listed
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_list_while[]
+    if not mdl_list_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_mdl_list[], id = 'mdl-list']
+
+--- mdl-open: shown while a row of mdl-list is picked
+derive mdl_open_showing
+    return mdl_list_picked ne ''
+
+view _mdl_open_while[]
+    if not mdl_open_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Open', href = '/models/`mdl_list_picked`', id = 'mdl-open', class = 'button kit-go']
+
+view _mdl_prompts_group[]
+    if not (mdl_prompt_filter_showing or mdl_prompts_empty_showing or mdl_prompts_showing or mdl_prompt_open_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_no_prompts = no_prompts
+    return views.card['mdl-prompts-group', 'Prompts', stack[
+        row[
+            _mdl_prompt_filter_while[],
+            gap = 's', align = 'end', wrap = true],
+        _mdl_prompts_empty_while[r_no_prompts],
+        _mdl_prompts_while[],
+        row[
+            _mdl_prompt_open_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- mdl-prompt-filter: shown while on-prompts has rows
+derive mdl_prompt_filter_showing
+    asked = on_prompts
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_prompt_filter_while[]
+    if not mdl_prompt_filter_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Filter by name', mdl_prompt_filter, type = 'text', id = 'mdl-prompt-filter', class = 'ctl']
+
+--- mdl-prompts-empty: shown while no-prompts has rows
+derive mdl_prompts_empty_showing
+    asked = no_prompts
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_prompts_empty_while[r_no_prompts]
+    if not mdl_prompts_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _mdl_prompts_empty[r_no_prompts]
+
+--- mdl-prompts: shown while prompts-listed has rows
+derive mdl_prompts_showing
+    asked = prompts_listed
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _mdl_prompts_while[]
+    if not mdl_prompts_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_mdl_prompts[], id = 'mdl-prompts']
+
+--- mdl-prompt-open: shown while a row of mdl-prompts is picked
+derive mdl_prompt_open_showing
+    return mdl_prompts_picked ne ''
+
+view _mdl_prompt_open_while[]
+    if not mdl_prompt_open_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Open', href = '/models/`mdl_prompts_picked`', id = 'mdl-prompt-open', class = 'button kit-go']
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _mdl_register_a_model[],
+        _mdl_registry[],
+        _mdl_models[],
+        _mdl_prompts_group[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        button['Register a model', click = mdl_register_pressed, id = 'mdl-register'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Models', 'Models', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/models.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_keep_the_models_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="mdl-models-empty"' in html[a], 'mdl-models-empty is shown']
+    click[a, mdl_register_pressed]
+    assert['id="mdl-new-name"' in html[a], 'mdl-new-name is shown']
+    change[a, 'mdl_new_name', 'a-made-up-model']
+    click[a, mdl_new_cancel_pressed]
+    assert['id="mdl-models-empty"' in html[a], 'mdl-models-empty is shown']

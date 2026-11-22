@@ -1,0 +1,11 @@
+# Users, played as a made-up member of a scratch workspace (`reader:
+# member`): the page is an admin's, so a member is told so and shown no
+# user, no token and nothing to press (custom/users.co answers a member no
+# rows and refuses every action on the server; its test holds those).
+flow:
+  id: refuse-a-member-users
+  label: A member is shown that the users are an admin's
+  page: users
+  reader: member
+  steps:
+    - shows: usr-admins-only

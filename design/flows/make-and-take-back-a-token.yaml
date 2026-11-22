@@ -1,0 +1,21 @@
+# Users' tokens, played as a made-up admin (`reader: admin`, as in
+# change-a-users-role): a token made for a purpose, shown once until Done,
+# then taken back (asked first, answered yes): the workspace is left with
+# no token that calls. The actions are keep-the-users'.
+flow:
+  id: make-and-take-back-a-token
+  label: An admin makes a token, puts it away and takes it back
+  page: users
+  reader: admin
+  takes:
+    - { row: usr-tokens }
+  steps:
+    - shows: usr-tokens-empty
+    - enter: usr-token-for
+    - press: usr-make-token
+    - shows: usr-token-made
+    - press: usr-token-done
+    - shows: usr-tokens
+    - pick: usr-tokens
+    - press: usr-take-back
+    - shows: usr-done

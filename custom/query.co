@@ -1,0 +1,340 @@
+--- The Query page's own reading and doing (design/flows/ask-a-query.yaml):
+--- one of Magpie's reading verbs over a table of the open project, or one
+--- another project of the workspace shares with it (`project:table`),
+--- asked as a form: the latest rows, a summary grouped and reduced with a
+--- predicate, a search of a text column, or the newest run's rows. The
+--- verbs run in a handler (Run), since a summary and a search write the
+--- rows a log still holds in memory to its files first, so the answer is
+--- what Run gives. A query is saved by name as a file of the project
+--- (queries/<name>.json), put back in the form, pinned to a dashboard,
+--- removed, or written as the first cell of a new notebook. The query's
+--- logic is myna/queries.co. Every guard is here, on the server: `role`
+--- is the reader's role in the workspace (access.reader_role), `who` the
+--- reader the frame knows (workbench.shell_who). Asking needs a grant to
+--- read the open project; saving, removing, pinning and a notebook an
+--- editor's grant. Build writes the page (generated/query.co); this is
+--- what no query of the design's says.
+use frame
+use myna.workspace
+use myna.access
+use myna.projects
+use myna.queries
+use myna.tiles
+use magpie
+
+fn _none[]
+    return frame.new[line = slice[[''], 0, 0]]
+
+fn _one[words]
+    return frame.new[line = [words]]
+
+fn _options[xs]
+    found = slice[[''], 0, 0]
+    for x in xs
+        found = push[found, '`x`']
+    return frame.new[option = found]
+
+--- the reader's grant on the open project, as access.granted reads it
+fn _granted[role, who]
+    if role eq '' or role eq 'admin'
+        return ''
+    name = projects.current_name[]
+    if name ne '' and not projects.holds[name, projects.current[]]
+        return ''
+    return access.role_in[who, name]
+
+--- whether the reader may do a verb (`read`, `write`) in the open project
+fn _may[role, who, verb]
+    if role eq ''
+        return false
+    return access.allowed[role, _granted[role, who], projects.current_name[], verb]
+
+--- ---- the form ----
+
+--- the tables to ask: the open project's own, then the ones other
+--- projects of the workspace share with it, then none picked
+fn tables[]
+    return _options[push[concat[workspace.tables[], workspace.shared_tables[]], '']]
+
+--- Magpie's four reading verbs, as the tabs name them
+fn verbs[]
+    return frame.new[option = ['Summary', 'Latest', 'Search', 'Newest run']]
+
+--- a verb named as the tabs name it, as a query says it
+fn verb_of[shown]
+    if shown eq 'Latest'
+        return 'latest'
+    if shown eq 'Search'
+        return 'search'
+    if shown eq 'Newest run'
+        return 'run'
+    return 'summary'
+
+--- a verb as a query says it, named as the tabs name it
+fn shown_verb[verb]
+    if verb eq 'latest'
+        return 'Latest'
+    if verb eq 'search'
+        return 'Search'
+    if verb eq 'run'
+        return 'Newest run'
+    return 'Summary'
+
+fn hows[]
+    return _options[['sum', 'count', 'mean', 'min', 'max', 'std', 'var', 'first', 'last']]
+
+fn ops[]
+    return _options[['eq', 'ne', 'lt', 'le', 'gt', 'ge']]
+
+fn _shown_columns[name]
+    found = slice[[''], 0, 0]
+    if name eq ''
+        return found
+    for c in workspace.table_columns[name]
+        if c ne '_pos'
+            found = push[found, c]
+    return found
+
+--- the columns of the table picked, then none: a predicate's or a
+--- search's column
+fn columns_of[name]
+    return _options[push[_shown_columns[name], '']]
+
+--- the columns of the table picked, in words, and how several are given
+fn hint[name]
+    cols = _shown_columns[name]
+    if len[cols] eq 0
+        return _one['pick a table to see its columns']
+    listed = join[cols, ', ']
+    return _one['columns: `listed` · several columns go by commas · a search takes a prefix (kit*) or a fuzzy word (kitchn~)']
+
+--- one row while the verb asks how many rows (all but a summary)
+fn counted[shown]
+    if verb_of[shown] eq 'summary'
+        return _none[]
+    return _one['rows']
+
+--- one row while the verb names the columns it gives (the latest rows and
+--- the newest run's)
+fn listing[shown]
+    v = verb_of[shown]
+    if v eq 'latest' or v eq 'run'
+        return _one['columns']
+    return _none[]
+
+--- the form's fields as a query
+fn _query[tbl, shown, by, of, how, on, op, value, column, words, columns, k]
+    return map[verb = verb_of[shown], table = tbl, by = by, of = of, how = how, on = on, op = op, value = value, words = words, column = column, k = k, columns = columns]
+
+--- ---- asking ----
+
+--- the query asked, in a handler (a summary and a search write first):
+--- its answer, every column but `_pos`, or why it could not be asked. A
+--- grant to read the open project
+fn run[tbl, shown, by, of, how, on, op, value, column, words, columns, k, role, who]
+    if not _may[role, who, 'read']
+        return error['this needs a grant to read the open project']
+    q = _query[tbl, shown, by, of, how, on, op, value, column, words, columns, k]
+    f = queries.answer[q]
+    if not f.ok
+        return error[f.reason]
+    if '_pos' not in f.columns
+        return f
+    kept = slice[[''], 0, 0]
+    for c in f.columns
+        if c ne '_pos'
+            kept = push[kept, c]
+    return frame.select[f, kept]
+
+--- the answer's rows counted, in words
+fn said[f]
+    if not f.ok
+        return _none[]
+    n = len[f]
+    if n eq 1
+        return _one['1 row']
+    return _one['`n` rows']
+
+--- a number a cell holds, 0 where it holds none
+fn _number[c]
+    n = float[c]
+    if not n.ok
+        return 0.0
+    return n
+
+fn _cell_text[c]
+    s = str[c]
+    if not s.ok
+        return ''
+    return s
+
+--- a summary's first aggregate as bars, a bar for each group of its first
+--- column: no rows for any other answer, or one of more than 40 groups
+fn bars[f, shown, by, of, how]
+    labels = slice[[''], 0, 0]
+    amounts = slice[[0.0], 0, 0]
+    none = frame.new[label = labels, amount = amounts]
+    if not f.ok or verb_of[shown] ne 'summary'
+        return none
+    bys = queries.listed[by]
+    ofs = queries.listed[of]
+    if len[bys] eq 0 or len[ofs] eq 0 or len[f] eq 0 or len[f] gt 40
+        return none
+    label_col = bys[0]
+    value_col = '`ofs[0]`_`how`'
+    if label_col not in f.columns or value_col not in f.columns
+        return none
+    for c in f.`label_col`
+        labels = push[labels, _cell_text[c]]
+    for c in f.`value_col`
+        amounts = push[amounts, _number[c]]
+    return frame.new[label = labels, amount = amounts]
+
+--- ---- saved queries ----
+
+--- the queries saved in the open project, by name
+fn saved[]
+    s = workspace.saved_queries[]
+    return frame.new[name = s.name, verb = s.verb, table = s.table]
+
+--- a query saved by name: an editor's grant on the open project
+fn keep[name, tbl, shown, by, of, how, on, op, value, column, words, columns, k, role, who]
+    if not _may[role, who, 'write']
+        return error['this needs an editor\'s grant on the open project']
+    named = trim[name]
+    if named eq ''
+        return error['name the query to save it']
+    if trim[tbl] eq ''
+        return error['pick a table first']
+    q = _query[tbl, shown, by, of, how, on, op, value, column, words, columns, k]
+    w = workspace.put_query[named, q, str[now[]], true]
+    if not w.ok
+        return error['the query was not saved: `w.reason`']
+    return 1
+
+--- a saved query's fields, to put back in the form: a grant to read
+fn opened[picked, role, who]
+    if not _may[role, who, 'read']
+        return error['this needs a grant to read the open project']
+    if picked eq ''
+        return error['pick a saved query first']
+    q = workspace.saved_query[picked]
+    if queries.field_of[q, 'verb'] eq ''
+        return error['there is no saved query called `picked`']
+    return frame.new[table = [queries.field_of[q, 'table']], verb = [shown_verb[queries.field_of[q, 'verb']]], by = [queries.field_of[q, 'by']], of = [queries.field_of[q, 'of']], how = [queries.field_of[q, 'how']], on = [queries.field_of[q, 'on']], op = [queries.field_of[q, 'op']], value = [queries.field_of[q, 'value']], words = [queries.field_of[q, 'words']], column = [queries.field_of[q, 'column']], k = [queries.field_of[q, 'k']], columns = [queries.field_of[q, 'columns']], name = [picked]]
+
+--- a saved query removed (its versions stay in _queries): an editor's
+--- grant
+fn remove[picked, role, who]
+    if not _may[role, who, 'write']
+        return error['this needs an editor\'s grant on the open project']
+    if picked eq ''
+        return error['pick a saved query first']
+    w = workspace.put_query[picked, map[verb = ''], str[now[]], false]
+    if not w.ok
+        return error['the query was not removed: `w.reason`']
+    return 1
+
+--- the dashboards a saved query is pinned to
+fn boards[]
+    return _options[workspace.dashboards[]]
+
+--- one row while the open project has no dashboard
+fn no_boards[]
+    if len[workspace.dashboards[]] gt 0
+        return _none[]
+    return _one['no dashboards']
+
+--- a saved query pinned to a dashboard (the one picked, else the first)
+--- as its last tile, a summary as bars and any other as a table: an
+--- editor's grant
+fn pin[picked, board, role, who]
+    if not _may[role, who, 'write']
+        return error['this needs an editor\'s grant on the open project']
+    if picked eq ''
+        return error['pick a saved query first']
+    dash = board
+    all_boards = workspace.dashboards[]
+    if dash eq '' and len[all_boards] gt 0
+        dash = all_boards[0]
+    if dash eq ''
+        return error['make a dashboard first, on the Dashboards page']
+    q = workspace.saved_query[picked]
+    draw = 'table'
+    if queries.field_of[q, 'verb'] eq 'summary'
+        draw = 'bars'
+    t = tiles.add_tile[dash, picked, draw, picked]
+    if not t.ok
+        return error['the query was not pinned: `t.reason`']
+    return 1
+
+--- ---- a notebook ----
+
+--- a name no notebook has: the one asked, or it with a number after it
+fn _free_name[base, taken]
+    name = base
+    n = 2
+    while name in taken
+        name = '`base` `n`'
+        n = n + 1
+    return name
+
+--- the query written as the first cell of a new notebook, named as the
+--- query is (or after its table): an editor's grant. Its name and path
+fn to_notebook[name, tbl, shown, by, of, how, on, op, value, column, words, columns, k, role, who]
+    if not _may[role, who, 'write']
+        return error['this needs an editor\'s grant on the open project']
+    if trim[tbl] eq ''
+        return error['pick a table first']
+    base = trim[name]
+    if base eq ''
+        base = '`tbl` query'
+    made = _free_name[base, workspace.names[]]
+    q = _query[tbl, shown, by, of, how, on, op, value, column, words, columns, k]
+    w = workspace.put_cell[made, 0, queries.code[q], true, str[now[]]]
+    if not w.ok
+        return error['the notebook was not made: `w.reason`']
+    return frame.new[name = [made], path = [workspace.notebook_path[made]]]
+
+--- every refusal holds whatever the page sends: nobody signed in asks
+--- nothing, a viewer asks and opens but saves, removes, pins and makes no
+--- notebook; an editor does each
+test every_guard_of_a_query_holds[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    assert[projects.open_folder[folder].ok]
+    name = projects.current_name[]
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'made-up-pass', 'member'].ok]
+    w = magpie_rows[]
+    assert[not run['orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', '', '*'].ok, 'nobody signed in']
+    assert[not run['orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi'].ok, 'no grant']
+    assert[access.grant['vi', name, 'viewer'].ok]
+    got = run['orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi']
+    assert[got.ok and len[got] eq 2, '`got`']
+    assert[not keep['kept', 'orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi'].ok]
+    assert[len[saved[]] eq 0, 'a viewer saves nothing']
+    assert[keep['kept', 'orders', 'Summary', 'shop', 'qty', 'sum', '', 'eq', '', '', '', '', '10', 'admin', 'ann'].ok]
+    assert[len[saved[]] eq 1]
+    back = opened['kept', 'member', 'vi']
+    assert[back.ok and '`back.verb[0]`' eq 'Summary' and '`back.by[0]`' eq 'shop', 'a viewer opens it']
+    assert[not remove['kept', 'member', 'vi'].ok and len[saved[]] eq 1]
+    d = tiles.make_board['Sales', 0]
+    assert[not pin['kept', 'Sales', 'member', 'vi'].ok and len[workspace.board_tiles['Sales']] eq 0]
+    assert[not to_notebook['', 'orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi'].ok]
+    assert[len[workspace.names[]] eq 0, 'a viewer makes no notebook']
+    assert[access.grant['vi', name, 'editor'].ok]
+    assert[pin['kept', 'Sales', 'member', 'vi'].ok and len[workspace.board_tiles['Sales']] eq 1]
+    nb = to_notebook['', 'orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi']
+    assert[nb.ok and '`nb.name[0]`' eq 'orders query']
+    assert[remove['kept', 'member', 'vi'].ok and len[saved[]] eq 0]
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+fn magpie_rows[]
+    return magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]

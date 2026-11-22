@@ -1,0 +1,140 @@
+# Query: one of Magpie's reading verbs over a table of the open project
+# (or one another project shares with it, project:table), asked as a
+# form. The verb is a tab: a summary's fields (group by, of, how, and a
+# predicate: where, is, value), a search's (its text column and words),
+# the latest rows' and the newest run's (their columns); every verb but a
+# summary asks how many rows. Run asks it in a handler (custom/query.co:
+# a summary and a search write first), and its answer is the table, its
+# rows counted, and for a summary bars of its first aggregate; a query
+# that cannot be asked says why as the page's notice. A query is saved by
+# name, and a saved one picked is put back in the form (Open), pinned to
+# a dashboard, or removed; Open as notebook writes it as the first cell
+# of a new notebook, which the link opens. Every guard is the custom
+# code's, on the server: a grant to read the open project to ask or
+# open, an editor's grant to save, remove, pin or make a notebook.
+flow:
+  id: ask-a-query
+  label: A query is asked of a table, saved, pinned and made a notebook
+  page: query
+  takes:
+    - { element: qry-table, default: '' }
+    - { element: qry-verb, default: Summary }
+    - { element: qry-by }
+    - { element: qry-of }
+    - { element: qry-how, default: sum }
+    - { element: qry-where }
+    - { element: qry-op, default: eq }
+    - { element: qry-value }
+    - { element: qry-column }
+    - { element: qry-words }
+    - { element: qry-columns }
+    - { element: qry-rows, default: '10' }
+    - { element: qry-save-name }
+    - { element: qry-pin-to }
+    - { row: qry-saved }
+    - { press: qry-new-notebook }
+    - { press: qry-run }
+    - { press: qry-to-notebook }
+    - { press: qry-open-made }
+    - { press: qry-save }
+    - { press: qry-open }
+    - { press: qry-pin }
+    - { press: qry-remove }
+  asks:
+    - { id: tables, label: The tables to ask, custom: query.tables, with: [], columns: [option], fresh: true }
+    - { id: verbs, label: Magpie's reading verbs, custom: query.verbs, with: [], columns: [option] }
+    - { id: hows, label: How a summary reduces, custom: query.hows, with: [], columns: [option] }
+    - { id: ops, label: How a predicate compares, custom: query.ops, with: [], columns: [option] }
+    - { id: where-columns, label: The columns a predicate is on, custom: query.columns_of, with: [qry-table], columns: [option], fresh: true }
+    - { id: text-columns, label: The columns a search reads, custom: query.columns_of, with: [qry-table], columns: [option], fresh: true }
+    - { id: hint, label: The table's columns in words, custom: query.hint, with: [qry-table], columns: [line], fresh: true }
+    - { id: counted, label: One row while the verb asks how many rows, custom: query.counted, with: [qry-verb], columns: [line] }
+    - { id: listing, label: One row while the verb names its columns, custom: query.listing, with: [qry-verb], columns: [line] }
+    - { id: said, label: The answer's rows counted, custom: query.said, with: [answered], columns: [line] }
+    - { id: bars, label: A summary's first aggregate by its first group, custom: query.bars, with: [answered, qry-verb, qry-by, qry-of, qry-how], columns: [label, amount] }
+    - { id: saved, label: The queries saved, custom: query.saved, with: [], columns: [name, verb, table], key: [name], fresh: true }
+    - { id: boards, label: The dashboards to pin to, custom: query.boards, with: [], columns: [option], fresh: true }
+    - { id: no-boards, label: One row while there is no dashboard, custom: query.no_boards, with: [], columns: [line], fresh: true }
+  does:
+    - { id: run, label: Ask the query, trigger: { press: qry-run }, custom: query.run, as: function, with: [qry-table, qry-verb, qry-by, qry-of, qry-how, qry-where, qry-op, qry-value, qry-column, qry-words, qry-columns, qry-rows, reader-role, reader], gives: answered }
+    - { id: to-notebook, label: Write the query as a new notebook, trigger: { press: qry-to-notebook }, custom: query.to_notebook, as: function, with: [qry-save-name, qry-table, qry-verb, qry-by, qry-of, qry-how, qry-where, qry-op, qry-value, qry-column, qry-words, qry-columns, qry-rows, reader-role, reader], gives: notebook-made }
+    - { id: open-made, label: Open the notebook made, trigger: { press: qry-open-made }, go: code, with: [{ input: current, reads: notebook-made, column: path }] }
+    - { id: keep, label: Save the query by its name, trigger: { press: qry-save }, custom: query.keep, as: function, with: [qry-save-name, qry-table, qry-verb, qry-by, qry-of, qry-how, qry-where, qry-op, qry-value, qry-column, qry-words, qry-columns, qry-rows, reader-role, reader], again: [saved], done: Saved }
+    - id: open
+      label: Put the saved query picked back in the form
+      trigger: { press: qry-open }
+      custom: query.opened
+      as: function
+      with: [qry-saved, reader-role, reader]
+      row: qry-saved
+      gives: opening
+      fills:
+        - { input: qry-table, column: table }
+        - { input: qry-verb, column: verb }
+        - { input: qry-by, column: by }
+        - { input: qry-of, column: of }
+        - { input: qry-how, column: how }
+        - { input: qry-where, column: on }
+        - { input: qry-op, column: op }
+        - { input: qry-value, column: value }
+        - { input: qry-words, column: words }
+        - { input: qry-column, column: column }
+        - { input: qry-rows, column: k }
+        - { input: qry-columns, column: columns }
+        - { input: qry-save-name, column: name }
+    - { id: pin, label: Pin the saved query picked to a dashboard, trigger: { press: qry-pin }, custom: query.pin, as: function, with: [qry-saved, qry-pin-to, reader-role, reader], row: qry-saved, done: Pinned }
+    - { id: remove, label: Remove the saved query picked, trigger: { press: qry-remove }, custom: query.remove, as: function, with: [qry-saved, reader-role, reader], row: qry-saved, ask-first: 'Remove this saved query?', again: [saved], done: 'Removed; its versions stay in _queries' }
+    - { id: new-notebook, label: A new notebook, trigger: { press: qry-new-notebook }, go: code, with: [{ input: naming, value: 'true' }] }
+  gives:
+    - { id: tables, shape: rows, reach: flow }
+    - { id: verbs, shape: rows, reach: flow }
+    - { id: hows, shape: rows, reach: flow }
+    - { id: ops, shape: rows, reach: flow }
+    - { id: where-columns, shape: rows, reach: flow }
+    - { id: text-columns, shape: rows, reach: flow }
+    - { id: hint, shape: row, reach: flow, columns: [line] }
+    - { id: counted, shape: rows, reach: flow }
+    - { id: listing, shape: rows, reach: flow }
+    - { id: said, shape: row, reach: flow, columns: [line] }
+    - { id: bars, shape: rows, reach: flow }
+    - { id: saved, shape: rows, reach: flow }
+    - { id: boards, shape: rows, reach: flow }
+    - { id: no-boards, shape: rows, reach: flow }
+    - { id: answered, shape: rows, reach: flow }
+    - { id: notebook-made, shape: row, reach: flow, columns: [name, path] }
+    - { id: opening, shape: row, reach: flow, columns: [table, verb, by, of, how, on, op, value, words, column, k, columns, name] }
+  shows:
+    - { element: qry-table, reads: tables, column: option }
+    - { element: qry-verb, reads: verbs, column: option }
+    - { element: qry-columns-hint, reads: hint, column: line }
+    - { element: qry-by, while: { holds: qry-verb, is: Summary } }
+    - { element: qry-of, while: { holds: qry-verb, is: Summary } }
+    - { element: qry-how, reads: hows, column: option, while: { holds: qry-verb, is: Summary } }
+    - { element: qry-where, reads: where-columns, column: option, while: { holds: qry-verb, is: Summary } }
+    - { element: qry-op, reads: ops, column: option, while: { holds: qry-verb, is: Summary } }
+    - { element: qry-value, while: { holds: qry-verb, is: Summary } }
+    - { element: qry-column, reads: text-columns, column: option, while: { holds: qry-verb, is: Search } }
+    - { element: qry-words, while: { holds: qry-verb, is: Search } }
+    - { element: qry-columns, while: { rows: listing } }
+    - { element: qry-rows, while: { rows: counted } }
+    - { element: qry-made, reads: notebook-made, column: name, while: { rows: notebook-made } }
+    - { element: qry-open-made, while: { rows: notebook-made } }
+    - { element: qry-answer-hint, while: { no-rows: answered } }
+    - { element: qry-said, reads: said, column: line, while: { rows: answered } }
+    - element: qry-bars
+      reads: bars
+      chart: { kind: bars, time: label, values: [amount] }
+      while: { rows: bars }
+    - { element: qry-answer, reads: answered, empty: The query answered no rows, while: { rows: answered } }
+    - { element: qry-saved, reads: saved, empty: 'none yet: name the query and Save', columns: [{ column: name }, { column: verb }, { column: table }] }
+    - { element: qry-open, while: { rows: saved } }
+    - { element: qry-pin, while: { rows: saved } }
+    - { element: qry-remove, while: { rows: saved } }
+    - { element: qry-pin-to, reads: boards, column: option, while: { no-rows: no-boards } }
+    - { element: qry-pin-hint, while: { rows: no-boards } }
+    - { element: qry-done, tells: done }
+  steps:
+    - shows: qry-answer-hint
+    - shows: qry-by
+    - enter: qry-verb
+    - shows: qry-rows

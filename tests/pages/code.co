@@ -1,0 +1,535 @@
+--- The Code page's behaviour, the hand page's tests carried over to the
+--- page Build writes (generated/code.co): a notebook made, its cells
+--- written in the editor and run, what each printed shown under it with
+--- how it ended; a table written by one cell and read by the next; a stop
+--- and a refusal under their cells; cells picked, moved and deleted; git
+--- and a version restored; a schedule; any file made, edited as text,
+--- run and checked; several files open in the address and closed; a run
+--- logged to the project's experiments; every refusal of a viewer on the
+--- server; and the page its design on every display, in each state.
+--- Made-up names only. Run from Myna's folder with MYNA_DATA set.
+use web, ui, frame
+use myna.workspace
+use myna.workbench
+use myna.access
+use myna.projects
+use myna.design
+use generated.code as code_page
+
+--- the scratch workspace afresh, its code folder empty but for what
+--- Myna writes in a new one
+fn _fresh[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    return true
+
+--- the words of a column of a frame, in order
+fn _col[f, col]
+    found = slice[[''], 0, 0]
+    cells = f.`col`
+    i = 0
+    while i lt len[f]
+        found = push[found, '`cells[i]`']
+        i = i + 1
+    return found
+
+--- a notebook is made, its cells written and run, what each printed shown
+--- under it with how it ended, and the notebook is a file
+test a_notebook_is_made_written_run_and_kept[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    assert[not ('No files yet' in html[a]), 'the scratch project has its manifest and crowfile']
+    click[a, code_page.code_new_notebook_pressed]
+    assert[a.naming eq 'true', 'the New notebook form is open']
+    assert['id="code-notebook-name"' in html[a]]
+    change[a, 'code_page.code_notebook_name', 'scratch']
+    click[a, code_page.code_notebook_create_pressed]
+    assert[a.naming eq '', 'the form is put away']
+    assert['scratch' in workspace.names[]]
+    assert[a.current eq 'notebooks/scratch.co', a.current]
+    assert['`a.editing.cell[0]`' eq '0', 'its first cell is being edited']
+    assert['data-crow-widget="editor"' in html[a], 'in Lory\'s editor']
+    --- (the editor's Ctrl+S: its words kept, then Save pressed)
+    click[a, code_page.code_cell_editor_save['use math\nxs = [1, 2, 3]\nlog[sum[xs]]']]
+    click[a, code_page.code_add_cell_pressed]
+    assert['`a.editing.cell[0]`' eq '1', 'the cell added is being edited']
+    --- (Ctrl+Shift+Enter: its words kept, then Run all pressed)
+    click[a, code_page.code_cell_editor_whole['log[len[xs] * 100]']]
+    assert[exists[workspace.notebook_file['scratch']]]
+    shown = html[a]
+    assert['>6<' in shown, shown]
+    assert['>300<' in shown]
+    assert[_col[a.ran, 'ended'] eq ['ok', 'ok']]
+    assert[_col[a.variables, 'pair'] eq ['xs array'], join[_col[a.variables, 'pair'], ', ']]
+    assert[len[a.runs] eq 1]
+    assert[_col[a.cells_v, 'source'] eq ['use math\nxs = [1, 2, 3]\nlog[sum[xs]]', 'log[len[xs] * 100]']]
+    --- (a page opened afresh opens the notebook from the tree)
+    b = app[code_page.render, wide = true]
+    click[b, code_page.code_tree_pressed['notebooks/scratch.co']]
+    assert[_col[b.cells_v, 'at'] eq ['1', '2']]
+    gone = rm[workspace.code[]]
+
+--- a cell writes a table with Magpie and the next cell reads it: the
+--- program runs in the data folder, so the table is a log beside the
+--- others, and This file names it read and written
+test a_cell_writes_a_table_the_next_reads[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'tables']
+    click[a, code_page.code_notebook_create_pressed]
+    click[a, code_page.code_cell_editor_save['use magpie, frame\nw = magpie.batch[\'orders\', frame.new[item = [\'apples\', \'pears\'], qty = [3, 5]], by = [\'item\']]']]
+    click[a, code_page.code_add_cell_pressed]
+    click[a, code_page.code_cell_editor_whole['log[len[magpie.latest[\'orders\']]]']]
+    assert[_col[a.ran, 'ended'] eq ['ok', 'ok']]
+    assert['>2<' in html[a]]
+    assert['orders' in workspace.tables[]]
+    assert['`a.about.writes[0]`' eq 'orders', '`a.about.writes[0]`']
+    assert['`a.about.reads[0]`' eq 'orders', '`a.about.reads[0]`']
+    gone = rm[workspace.code[]]
+
+--- a cell that stops shows the stop under it, naming its own line, and
+--- the cells after it are skipped
+test a_stop_shows_under_its_cell[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'broken']
+    click[a, code_page.code_notebook_create_pressed]
+    click[a, code_page.code_cell_editor_change['xs = [1, 2, 3]']]
+    click[a, code_page.code_add_cell_pressed]
+    click[a, code_page.code_cell_editor_change['log[1]\nlog[xs[7]]']]
+    click[a, code_page.code_add_cell_pressed]
+    click[a, code_page.code_cell_editor_whole['log[2]']]
+    assert[_col[a.ran, 'ended'] eq ['ok', 'error', 'skipped'], join[_col[a.ran, 'ended'], ', ']]
+    outs = _col[a.cells_v, 'output']
+    assert['runtime error: line 2: index 7 is out of range' in outs[1], outs[1]]
+    assert['runtime error: line 2: index 7 is out of range' in html[a], 'shown under its cell']
+    gone = rm[workspace.code[]]
+
+--- a refusal is shown under the cell it names, as that cell's line
+test a_refusal_shows_under_its_cell[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'refused']
+    click[a, code_page.code_notebook_create_pressed]
+    click[a, code_page.code_cell_editor_change['log[1]']]
+    click[a, code_page.code_add_cell_pressed]
+    click[a, code_page.code_cell_editor_whole['log[nosuch[1]]']]
+    assert[_col[a.ran, 'ended'] eq ['skipped', 'refused'], join[_col[a.ran, 'ended'], ', ']]
+    outs = _col[a.cells_v, 'output']
+    assert['line 1, column 5: undefined function' in outs[1], outs[1]]
+    gone = rm[workspace.code[]]
+
+--- a cell is picked, then moved and deleted; the file's versions are its
+--- commits, made from the Git drawer, and one is restored from History
+test cells_move_are_deleted_and_restored[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'order']
+    click[a, code_page.code_notebook_create_pressed]
+    click[a, code_page.code_cell_editor_change['log[\'a\']']]
+    click[a, code_page.code_add_cell_pressed]
+    click[a, code_page.code_cell_editor_save['log[\'b\']']]
+    --- (pick a cell, then act)
+    click[a, code_page.code_cells_chose['2']]
+    assert['[2] not run · picked' in html[a], 'the cell picked is marked']
+    click[a, code_page.code_cell_up_pressed]
+    assert[_col[a.cells_v, 'source'] eq ['log[\'b\']', 'log[\'a\']']]
+    assert[a.code_cells_picked eq '1', 'the cell moved stays picked, at its new place']
+    click[a, code_page.code_cell_delete_pressed]
+    assert[_col[a.cells_v, 'source'] eq ['log[\'a\']']]
+    assert[a.code_cells_picked eq '', 'none is picked once it is deleted']
+    click[a, code_page.code_add_cell_pressed]
+    assert[len[a.cells_v] eq 2]
+    click[a, code_page.code_cell_cancel_pressed]
+    click[a, code_page.code_git_pressed]
+    assert['The code is not a git repository' in html[a]]
+    click[a, code_page.code_git_init_pressed]
+    assert[len[a.git_in] eq 1]
+    assert['notebooks/order.co' in '`a.git_in.changes[0]`', '`a.git_in.changes[0]`']
+    named = shell['cd \'`workspace.code[]`\' && git config user.name t && git config user.email t@t']
+    change[a, 'code_page.code_git_message', 'the first']
+    click[a, code_page.code_git_commit_pressed]
+    assert['`a.git_in.changes[0]`' eq 'nothing to commit', '`a.git_in.changes[0]`']
+    assert[a.code_git_message eq '', 'the message is emptied once committed']
+    click[a, code_page.code_git_close_pressed]
+    click[a, code_page.code_history_pressed]
+    assert[len[a.versions] eq 1]
+    click[a, code_page.code_history_close_pressed]
+    click[a, code_page.code_cells_chose['1']]
+    click[a, code_page.code_cell_edit_pressed]
+    click[a, code_page.code_cell_editor_save['log[\'changed\']']]
+    assert[_col[a.cells_v, 'source'] eq ['log[\'changed\']', '']]
+    click[a, code_page.code_history_pressed]
+    first = '`a.versions.version[0]`'
+    click[a, code_page.code_versions_chose[first]]
+    click[a, code_page.code_restore_pressed]
+    assert[_col[a.cells_v, 'source'] eq ['log[\'a\']', ''], join[_col[a.cells_v, 'source'], ' | ']]
+    gone = rm[workspace.code[]]
+
+--- a schedule is kept for the scheduler under the notebook's name, and a
+--- notebook deleted leaves the tree and the schedules
+test a_notebook_is_scheduled_and_deleted[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'nightly']
+    click[a, code_page.code_notebook_create_pressed]
+    click[a, code_page.code_cell_cancel_pressed]
+    click[a, code_page.code_more_pressed]
+    click[a, code_page.code_schedule_pressed['Every day']]
+    assert[workspace.every['nightly'] eq 86400]
+    assert[workspace.scheduled[] eq ['nightly']]
+    click[a, code_page.code_delete_file_pressed]
+    assert[not ('nightly' in workspace.names[])]
+    assert[workspace.scheduled[] eq []]
+    assert[not ('notebooks/nightly.co' in _col[a.tree, 'path'])]
+    gone = rm[workspace.code[]]
+
+--- a name that exists, or none, is refused with a notice, the form kept
+test a_notebook_needs_a_new_name[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_new_notebook_pressed]
+    click[a, code_page.code_notebook_create_pressed]
+    assert[len[workspace.names[]] eq 0]
+    assert[a.naming eq 'true', 'the form stays open']
+    assert['name the notebook first' in html[a]]
+    change[a, 'code_page.code_notebook_name', 'one']
+    click[a, code_page.code_notebook_create_pressed]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'one']
+    click[a, code_page.code_notebook_create_pressed]
+    assert[workspace.names[] eq ['one']]
+    assert['a notebook called one exists' in html[a]]
+    gone = rm[workspace.code[]]
+
+--- any file of the project is made, opened as text, edited and saved; a
+--- .co file outside notebooks/ is cells too, and the console runs the
+--- type check on it; the tabs hold the open files
+test files_are_made_edited_and_checked[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    assert['myna.json' in _col[a.tree, 'path']]
+    click[a, code_page.code_new_file_pressed]
+    change[a, 'code_page.code_file_path', '../escape.md']
+    click[a, code_page.code_file_create_pressed]
+    assert['id="code-file-path"' in html[a], 'a path outside the project is refused, the form kept']
+    change[a, 'code_page.code_file_path', 'docs/notes.md']
+    click[a, code_page.code_file_create_pressed]
+    assert[not ('id="code-file-path"' in html[a])]
+    assert[a.current eq 'docs/notes.md']
+    --- (the text is edited in Lory's editor, a widget: what it sends is
+    --- the text, kept as the input and saved)
+    click[a, code_page.code_text_edit_pressed]
+    assert['data-crow-widget="editor"' in html[a]]
+    click[a, code_page.code_text_editor_change['# note']]
+    assert[a.code_text_editor eq '# note']
+    click[a, code_page.code_text_editor_save['# notes\n']]
+    assert[len[a.text_editing] eq 0, 'the text is read again once saved']
+    assert[workspace.text_at['docs/notes.md'] eq '# notes\n']
+    click[a, code_page.code_new_file_pressed]
+    change[a, 'code_page.code_file_path', 'app/hello.co']
+    click[a, code_page.code_file_create_pressed]
+    assert[a.current eq 'app/hello.co']
+    assert[len[a.is_code] eq 1]
+    assert[_col[a.cells_v, 'at'] eq ['1']]
+    click[a, code_page.code_cells_chose['1']]
+    click[a, code_page.code_cell_edit_pressed]
+    click[a, code_page.code_cell_editor_change['log[\'h\']']]
+    assert[a.code_cell_editor eq 'log[\'h\']']
+    click[a, code_page.code_cell_editor_save['log[\'hi\']']]
+    assert[_col[a.cells_v, 'source'] eq ['log[\'hi\']']]
+    click[a, code_page.code_cell_cancel_pressed]
+    assert[len[a.editing] eq 0]
+    click[a, code_page.code_more_pressed]
+    click[a, code_page.code_check_file_pressed]
+    assert['crow build --ir finished' in '`a.console.said[0]`', '`a.console.said[0]`']
+    click[a, code_page.code_run_file_pressed]
+    assert['hi' in '`a.console.said[0]`', '`a.console.said[0]`']
+    click[a, code_page.code_view_switch_pressed]
+    assert[len[a.as_text] eq 1]
+    --- (the text is read with its lines numbered and its Crow coloured)
+    read_as = html[a]
+    assert['<pre class="lines">1</pre>' in read_as]
+    assert['<span class="s">\'hi\'</span>' in read_as]
+    assert[_col[a.tabs_v, 'path'] eq ['docs/notes.md', 'app/hello.co']]
+    assert[a.tabbed eq 'docs/notes.md|app/hello.co', a.tabbed]
+    click[a, code_page.code_tabs_pressed['docs/notes.md']]
+    click[a, code_page.code_tab_close_pressed]
+    assert[_col[a.tabs_v, 'path'] eq ['app/hello.co']]
+    click[a, code_page.code_tree_pressed['myna.json']]
+    assert[len[a.is_code] eq 0]
+    assert['"name"' in html[a]]
+    assert['class="lines"' in html[a]]
+    gone = rm[workspace.code[]]
+
+--- a tab's ✕ closes the file shown — the file shown at first, which the
+--- reader never opened, too — and with the last tab closed no file is
+--- open until one is picked; the tabs are kept in the address
+test a_tab_closes_and_no_file_is_open[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    --- (the file shown before any was opened is drawn as a tab)
+    first = '`a.shown.path[0]`'
+    assert[first ne '']
+    assert[a.tabbed eq '']
+    assert[_col[a.tabs_v, 'path'] eq [first]]
+    click[a, code_page.code_tab_close_pressed]
+    assert[len[a.shown] eq 0]
+    assert[a.closed eq 'true']
+    assert['No file is open' in html[a]]
+    --- (a file picked is open again, and a tab)
+    click[a, code_page.code_tree_pressed['myna.json']]
+    assert['`a.shown.path[0]`' eq 'myna.json']
+    assert[a.closed eq '']
+    assert[a.tabbed eq 'myna.json']
+    click[a, code_page.code_tree_pressed['crowfile']]
+    assert[a.tabbed eq 'myna.json|crowfile']
+    --- (the tab shown closed: the one opened before it is shown)
+    click[a, code_page.code_tab_close_pressed]
+    assert['`a.shown.path[0]`' eq 'myna.json']
+    click[a, code_page.code_tab_close_pressed]
+    assert[len[a.shown] eq 0]
+    assert[a.tabbed eq '']
+    --- (the address sets the facts a session starts from: its tabs open)
+    change[a, 'code_page.tabbed', 'myna.json|crowfile']
+    change[a, 'code_page.current', 'crowfile']
+    change[a, 'code_page.closed', '']
+    assert['`a.shown.path[0]`' eq 'crowfile']
+    assert[_col[a.tabs_v, 'path'] eq ['myna.json', 'crowfile']]
+    gone = rm[workspace.code[]]
+
+--- a cell that imports Myna logs a run, and the run is the open project's
+--- own: the cell's program is told where the server's folder is, so it
+--- writes the logs the Experiments page reads
+test a_cell_logs_a_run_to_the_projects_experiments[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'logs']
+    click[a, code_page.code_notebook_create_pressed]
+    click[a, code_page.code_cell_editor_whole['use myna.tracking\n\nrun = tracking.start_run[\'trial\', \'first\']\nm = tracking.log_metric[run, \'rmse\', 0.5, 0]\ndone = tracking.end_run[run, \'FINISHED\']\nlog[\'logged a run\']']]
+    assert[_col[a.ran, 'ended'] eq ['ok'], join[_col[a.ran, 'output'], ' | ']]
+    assert['logged a run' in _col[a.ran, 'output'][0]]
+    assert[workspace.table_count['_ml_runs'] eq 1, 'the run is in the open project\'s log']
+    assert[workspace.table_count['_ml_metrics'] eq 1]
+    assert[not exists['`workspace.home[]`/myna_data'], 'the cell made no workspace of its own in the data folder']
+    gone = rm[workspace.base[]]
+
+--- every guard holds on the server, whatever the page sends: a viewer of
+--- the open project makes, writes, moves, deletes, runs, schedules,
+--- restores and commits nothing (the 21 guards of the hand page); an
+--- editor may
+test a_viewer_changes_nothing[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    assert[projects.open_folder[folder].ok]
+    name = projects.current_name[]
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'made-up-pass', 'member'].ok]
+    assert[access.grant['vi', name, 'viewer'].ok]
+    --- (an editor's notebook, a file and a repository the viewer meets)
+    e = app[code_page.render, wide = true]
+    change[e, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    click[e, code_page.code_new_notebook_pressed]
+    change[e, 'code_page.code_notebook_name', 'kept']
+    click[e, code_page.code_notebook_create_pressed]
+    click[e, code_page.code_cell_editor_save['log[1]']]
+    click[e, code_page.code_add_cell_pressed]
+    click[e, code_page.code_cell_editor_save['log[2]']]
+    assert[workspace.put_text_at['docs/kept.md', 'kept\n'].ok]
+    before = workspace.text_at['notebooks/kept.co']
+    runs_before = len[workspace.runs['kept']]
+    m = app[code_page.render, wide = true]
+    change[m, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    --- (306: create a notebook)
+    click[m, code_page.code_new_notebook_pressed]
+    change[m, 'code_page.code_notebook_name', 'other']
+    click[m, code_page.code_notebook_create_pressed]
+    assert[not ('other' in workspace.names[]), 'a viewer makes no notebook']
+    assert['an editor\'s grant' in html[m], 'and is told why']
+    --- (341: create a file)
+    click[m, code_page.code_notebook_cancel_pressed]
+    click[m, code_page.code_new_file_pressed]
+    change[m, 'code_page.code_file_path', 'docs/other.md']
+    click[m, code_page.code_file_create_pressed]
+    assert[not ('docs/other.md' in _col[m.tree, 'path']), 'a viewer makes no file']
+    click[m, code_page.code_file_cancel_pressed]
+    click[m, code_page.code_tree_pressed['notebooks/kept.co']]
+    --- (398: add a cell)
+    click[m, code_page.code_add_cell_pressed]
+    assert[workspace.text_at['notebooks/kept.co'] eq before, 'a viewer adds no cell']
+    --- (422 and 237: save a cell, and a draft kept as the reader leaves it)
+    click[m, code_page.code_cells_chose['1']]
+    click[m, code_page.code_cell_edit_pressed]
+    click[m, code_page.code_cell_editor_save['log[\'vi\']']]
+    assert[workspace.text_at['notebooks/kept.co'] eq before, 'a viewer saves no cell']
+    click[m, code_page.code_cell_editor_change['log[\'vi again\']']]
+    click[m, code_page.code_tree_pressed['docs/kept.md']]
+    assert[workspace.text_at['notebooks/kept.co'] eq before, 'nor a draft as the cell is left']
+    m2 = app[code_page.render, wide = true]
+    change[m2, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    click[m2, code_page.code_tree_pressed['notebooks/kept.co']]
+    click[m2, code_page.code_cells_chose['1']]
+    --- (454: delete a cell)
+    click[m2, code_page.code_cell_delete_pressed]
+    --- (478, 491: move a cell up and down)
+    click[m2, code_page.code_cells_chose['2']]
+    click[m2, code_page.code_cell_up_pressed]
+    click[m2, code_page.code_cells_chose['1']]
+    click[m2, code_page.code_cell_down_pressed]
+    assert[workspace.text_at['notebooks/kept.co'] eq before, 'a viewer deletes and moves no cell']
+    --- (542, 549: run all, run to a cell)
+    click[m2, code_page.code_run_all_pressed]
+    click[m2, code_page.code_cell_run_pressed]
+    assert[len[workspace.runs['kept']] eq runs_before, 'a viewer runs no cell']
+    assert[len[m2.ran] eq 0]
+    --- (556: a schedule)
+    click[m2, code_page.code_more_pressed]
+    click[m2, code_page.code_schedule_pressed['Every day']]
+    assert[workspace.every['kept'] ne 86400, 'a viewer sets no schedule']
+    --- (667, 676, 685: run, test and check the file whole)
+    click[m2, code_page.code_run_file_pressed]
+    click[m2, code_page.code_test_file_pressed]
+    click[m2, code_page.code_check_file_pressed]
+    assert[len[m2.console] eq 0, 'a viewer runs, tests and checks nothing']
+    assert[len[workspace.runs['kept']] eq runs_before]
+    --- (625: save a text)
+    click[m2, code_page.code_tree_pressed['docs/kept.md']]
+    click[m2, code_page.code_text_edit_pressed]
+    click[m2, code_page.code_text_editor_save['changed\n']]
+    assert[workspace.text_at['docs/kept.md'] eq 'kept\n', 'a viewer saves no text']
+    click[m2, code_page.code_text_cancel_pressed]
+    --- (716: git init)
+    click[m2, code_page.code_git_pressed]
+    click[m2, code_page.code_git_init_pressed]
+    assert[not workspace.in_git[], 'a viewer makes no repository']
+    --- (an editor's repository and commit, for the viewer's commit, pull,
+    --- push and restore)
+    click[e, code_page.code_git_pressed]
+    click[e, code_page.code_git_init_pressed]
+    named = shell['cd \'`workspace.code[]`\' && git config user.name t && git config user.email t@t']
+    change[e, 'code_page.code_git_message', 'first']
+    click[e, code_page.code_git_commit_pressed]
+    assert[workspace.in_git[]]
+    log_before = shell['cd \'`workspace.code[]`\' && git log --oneline | wc -l']
+    assert[workspace.put_text_at['docs/kept.md', 'later\n'].ok]
+    --- (727: commit)
+    click[m2, code_page.code_git_refresh_pressed]
+    change[m2, 'code_page.code_git_message', 'by vi']
+    click[m2, code_page.code_git_commit_pressed]
+    assert[shell['cd \'`workspace.code[]`\' && git log --oneline | wc -l'] eq log_before, 'a viewer commits nothing']
+    --- (741, 753: pull and push are refused before git is asked)
+    click[m2, code_page.code_git_pull_pressed]
+    assert['git pull: this needs an editor\'s grant' in html[m2] or 'an editor\'s grant' in html[m2]]
+    click[m2, code_page.code_git_push_pressed]
+    assert['an editor\'s grant' in html[m2]]
+    --- (587: restore)
+    click[m2, code_page.code_git_close_pressed]
+    click[m2, code_page.code_history_pressed]
+    assert[len[m2.versions] eq 1]
+    click[m2, code_page.code_versions_chose['`m2.versions.version[0]`']]
+    click[m2, code_page.code_restore_pressed]
+    assert[workspace.text_at['docs/kept.md'] eq 'later\n', 'a viewer restores nothing']
+    --- (369: delete the file)
+    click[m2, code_page.code_history_close_pressed]
+    click[m2, code_page.code_delete_file_pressed]
+    assert[workspace.text_at['docs/kept.md'] eq 'later\n', 'a viewer deletes no file']
+    --- (an editor may)
+    assert[access.grant['vi', name, 'editor'].ok]
+    click[m2, code_page.code_text_edit_pressed]
+    click[m2, code_page.code_text_editor_save['by an editor\n']]
+    assert[workspace.text_at['docs/kept.md'] eq 'by an editor\n', 'an editor saves the text']
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+--- where a state of the page is not its design (design/pages/code.yaml) on
+--- any display: the wide render for web and the headsets, the 390-wide one
+--- for a phone
+fn _off[desk, phone]
+    spec = 'design/pages/code.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+--- the page is its design on every display in each state it has: a file
+--- read as text, no file open, the two forms, a notebook with a cell
+--- edited, its cells read, run and checked, its text read and edited,
+--- History and a run's output, Git outside a repository and in one
+test the_page_is_its_design_on_every_display[]
+    f = _fresh[]
+    a = app[code_page.render, wide = true]
+    m = app[code_page.render, width = 390, wide = true]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'a file read: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_tab_close_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'no file open: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_new_notebook_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'the New notebook form: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_notebook_cancel_pressed]
+        click[x, code_page.code_new_file_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'the New file form: `join[found, \'; \']`']
+    click[a, code_page.code_file_cancel_pressed]
+    click[m, code_page.code_file_cancel_pressed]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'ids']
+    click[a, code_page.code_notebook_create_pressed]
+    click[m, code_page.code_new_notebook_pressed]
+    change[m, 'code_page.code_notebook_name', 'ids2']
+    click[m, code_page.code_notebook_create_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'a cell edited: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_cell_editor_save['log[1]']]
+        click[x, code_page.code_add_cell_pressed]
+        click[x, code_page.code_cell_editor_save['log[2]']]
+        click[x, code_page.code_cell_cancel_pressed]
+        click[x, code_page.code_run_all_pressed]
+        click[x, code_page.code_more_pressed]
+        click[x, code_page.code_check_file_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'cells read and run: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_view_switch_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'its text read: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_text_edit_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'its text edited: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_text_cancel_pressed]
+        click[x, code_page.code_history_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'History: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_runs_chose['`x.runs.run[0]`'] ]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'a run\'s output: `join[found, \'; \']`']
+    for x in [a, m]
+        click[x, code_page.code_run_close_pressed]
+        click[x, code_page.code_history_close_pressed]
+        click[x, code_page.code_git_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'Git outside a repository: `join[found, \'; \']`']
+    click[a, code_page.code_git_init_pressed]
+    click[m, code_page.code_git_refresh_pressed]
+    found = _off[html[a], html[m]]
+    assert[len[found] eq 0, 'Git in one: `join[found, \'; \']`']
+    gone = rm[workspace.code[]]

@@ -1,0 +1,129 @@
+--- The Compare page's behaviour, the hand page's tests (myna/compare.co)
+--- carried over to the page Build writes (generated/compare.co): the
+--- parameter that differs marked, one value against another plotted by
+--- the axes picked, an axis's menu showing what is plotted first, a run
+--- picked and opened; and the page its design on every display with
+--- values, with nothing to plot and with too few runs. Made-up names only.
+--- Run from Myna's folder with MYNA_DATA set.
+use web, ui, frame
+use myna.workspace
+use myna.tracking
+use myna.design
+use generated.compare
+
+fn _faults_of[desk, phone]
+    spec = 'design/pages/compare.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+--- the design's ids the state does not show, the same on every display
+fn _missing_of[desk, phone]
+    spec = 'design/pages/compare.yaml'
+    web = design.missing[spec, desk, 'web', '']
+    assert[design.missing[spec, phone, 'mobile', ''] eq web and design.missing[spec, desk, 'vr', ''] eq web and design.missing[spec, desk, 'ar', ''] eq web, join[web, ', ']]
+    return web
+
+--- the comparison marks the parameter that differs and plots one value
+--- against another; a run picked is opened
+test a_comparison_shows_what_was_logged[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    one = tracking.start_run['made-up', 'small']
+    p1 = tracking.log_params[one, map[lr = '0.1', depth = '4']]
+    for step in range[3]
+        m = tracking.log_metric[one, 'loss', 1.0 / float[step + 1], step]
+    e1 = tracking.end_run[one, 'FINISHED']
+    two = tracking.start_run['made-up', 'large']
+    p2 = tracking.log_params[two, map[lr = '0.01', depth = '4']]
+    m2 = tracking.log_metric[two, 'loss', 0.5, 0]
+    e2 = tracking.end_run[two, 'FINISHED']
+    c = app[compare.render, wide = true]
+    change[c, 'compare.runs', '`one`,`two`,nosuch']
+    assert[c.counted.line[0] eq '2 runs compared']
+    assert['● lr' in html[c]]
+    assert[not ('● depth' in html[c])]
+    --- (unpicked, x is the parameter that differs and y the first metric,
+    --- each menu showing it first)
+    assert[c.x_axes.option[0] eq 'params.lr' and c.y_axes.option[0] eq 'metrics.loss']
+    assert[len[c.scatter] eq 2 and c.scatter.x[1] eq 0.01]
+    assert['id="run-cmp-scatter"' in html[c] and 'id="run-cmp-charts"' in html[c]]
+    change[c, '#run-cmp-x', 'params.depth']
+    assert[c.x_axes.option[0] eq 'params.depth' and c.scatter.x[0] eq 4.0]
+    assert[len[c.metric_lines] eq 4]
+    assert['id="run-cmp-open"' not in html[c], 'Open run is shown once a run is picked']
+    click[c, compare.run_cmp_runs_chose[two]]
+    assert['href="/runs/`two`"' in html[c], 'Open run goes to the run picked']
+    gone = rm[workspace.code[]]
+
+test an_axis_menu_shows_what_is_plotted_first[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    one = tracking.start_run['made-up', 'a']
+    m1 = tracking.log_metric[one, 'rmse', 1.0, 0]
+    p1 = tracking.log_params[one, map[lr = '0.1']]
+    two = tracking.start_run['made-up', 'b']
+    m2 = tracking.log_metric[two, 'rmse', 2.0, 0]
+    p2 = tracking.log_params[two, map[lr = '0.2']]
+    runs = '`one`,`two`'
+    c = app[compare.render, wide = true]
+    change[c, 'compare.runs', runs]
+    assert[c.x_axes.option eq ['params.lr', 'metrics.rmse'], '`c.x_axes.option`']
+    change[c, '#run-cmp-x', 'metrics.rmse']
+    assert[c.x_axes.option eq ['metrics.rmse', 'params.lr'], '`c.x_axes.option`']
+    gone = rm[workspace.code[]]
+
+--- the comparison of runs with values, of runs with nothing to plot, and
+--- of too few runs, held to the design in each, on every display
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    one = tracking.start_run['made-up', 'small']
+    p1 = tracking.log_params[one, map[lr = '0.1', depth = '4']]
+    m1 = tracking.log_metric[one, 'loss', 0.5, 0]
+    e1 = tracking.end_run[one, 'FINISHED']
+    two = tracking.start_run['made-up', 'large']
+    p2 = tracking.log_params[two, map[lr = '0.01', depth = '4']]
+    m2 = tracking.log_metric[two, 'loss', 0.25, 0]
+    e2 = tracking.end_run[two, 'FINISHED']
+    bare = tracking.start_run['made-up', 'bare']
+    e3 = tracking.end_run[bare, 'FINISHED']
+    bare2 = tracking.start_run['made-up', 'bare too']
+    e4 = tracking.end_run[bare2, 'FINISHED']
+    c = app[compare.render, wide = true]
+    cm = app[compare.render, width = 390, wide = true]
+    change[c, 'compare.runs', '`one`,`two`']
+    change[cm, 'compare.runs', '`one`,`two`']
+    --- (the comparison of two runs with values)
+    seen_faults = _faults_of[html[c], html[cm]]
+    assert[len[seen_faults] eq 0, join[seen_faults, '\n']]
+    gone_ids = _missing_of[html[c], html[cm]]
+    assert[gone_ids eq ['run-cmp-none', 'run-cmp-none-experiments', 'run-cmp-open', 'run-cmp-scatter-empty'], join[gone_ids, ', ']]
+    --- (a run picked: Open run shown)
+    click[c, compare.run_cmp_runs_chose[one]]
+    click[cm, compare.run_cmp_runs_chose[one]]
+    seen_faults = _faults_of[html[c], html[cm]]
+    assert[len[seen_faults] eq 0, join[seen_faults, '\n']]
+    gone_ids = _missing_of[html[c], html[cm]]
+    assert[gone_ids eq ['run-cmp-none', 'run-cmp-none-experiments', 'run-cmp-scatter-empty'], join[gone_ids, ', ']]
+    change[c, 'compare.runs', '`bare`,`bare2`']
+    change[cm, 'compare.runs', '`bare`,`bare2`']
+    click[c, compare.run_cmp_runs_chose['']]
+    click[cm, compare.run_cmp_runs_chose['']]
+    --- (the comparison of two runs with nothing to plot)
+    seen_faults = _faults_of[html[c], html[cm]]
+    assert[len[seen_faults] eq 0, join[seen_faults, '\n']]
+    gone_ids = _missing_of[html[c], html[cm]]
+    assert[gone_ids eq ['run-cmp-none', 'run-cmp-none-experiments', 'run-cmp-open', 'run-cmp-scatter', 'run-cmp-charts'], join[gone_ids, ', ']]
+    change[c, 'compare.runs', one]
+    change[cm, 'compare.runs', one]
+    --- (one run: too few to compare)
+    seen_faults = _faults_of[html[c], html[cm]]
+    assert[len[seen_faults] eq 0, join[seen_faults, '\n']]
+    gone_ids = _missing_of[html[c], html[cm]]
+    assert[gone_ids eq ['run-cmp-count', 'run-cmp-differs', 'run-cmp-table', 'run-cmp-runs', 'run-cmp-open', 'run-cmp-x', 'run-cmp-y', 'run-cmp-scatter-empty', 'run-cmp-scatter', 'run-cmp-charts'], join[gone_ids, ', ']]
+    gone = rm[workspace.code[]]

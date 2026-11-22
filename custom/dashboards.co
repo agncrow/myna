@@ -1,0 +1,597 @@
+--- The Dashboards page's own reading and doing
+--- (design/flows/keep-the-dashboards.yaml): saved queries (myna/queries.co)
+--- on one page as tiles, each drawn as bars, a number or a table from its
+--- kept answer (myna/tiles.co), refreshed by Refresh now or by the
+--- scheduler every so many minutes; and a dashboard of the open project's
+--- manifest that names a program, run with its parameters (a
+--- `name=value` line each, kept per dashboard in the settings), compiled
+--- where bin/ holds a binary built from the sources as they are and
+--- interpreted otherwise (myna/projects.co), the run kept in _runs. A
+--- dashboard and its tiles are the manifest's (myna/workspace.co). The page
+--- draws the kept answers and never asks a query while it draws.
+---
+--- `current` is the dashboard the tabs name ('' where none is picked yet:
+--- the first is shown). Every guard is here, on the server, whatever the
+--- page sends: `role` is the reader's role in the workspace
+--- (access.reader_role), `who` the reader the frame knows
+--- (workbench.shell_who). Making and removing a dashboard, adding,
+--- moving and removing a tile, the refresh's interval, saving the
+--- parameters and a run of the program need an editor's grant on the open
+--- project; reading and Refresh now need none beyond the page's. Build
+--- writes the page (generated/dashboards.co); this is what no query says.
+use frame
+use myna.workspace
+use myna.access
+use myna.projects
+use myna.queries
+use myna.tiles
+
+fn _none[]
+    return frame.new[line = slice[[''], 0, 0]]
+
+fn _one[words]
+    return frame.new[line = [words]]
+
+fn _options[xs]
+    found = slice[[''], 0, 0]
+    for x in xs
+        found = push[found, '`x`']
+    return frame.new[option = found]
+
+--- the reader's grant on the open project, as access.granted reads it
+fn _granted[role, who]
+    if role eq '' or role eq 'admin'
+        return ''
+    name = projects.current_name[]
+    if name ne '' and not projects.holds[name, projects.current[]]
+        return ''
+    return access.role_in[who, name]
+
+--- whether the reader may do a verb (`read`, `write`) in the open project
+fn _may[role, who, verb]
+    if role eq ''
+        return false
+    return access.allowed[role, _granted[role, who], projects.current_name[], verb]
+
+fn _editor_only[]
+    return error['this needs an editor\'s grant on the open project']
+
+--- ---- the dashboard shown ----
+
+--- the dashboard shown: the one the tabs name, else the first, else ''
+fn _shown[current]
+    names = workspace.dashboards[]
+    if current in names
+        return current
+    if len[names] gt 0
+        return names[0]
+    return ''
+
+--- the dashboards, as the tabs name them
+fn board_names[]
+    return _options[workspace.dashboards[]]
+
+--- one row while the workspace has no dashboard: its first New dashboard
+fn no_boards[]
+    if len[workspace.dashboards[]] gt 0
+        return _none[]
+    return _one['No dashboards yet']
+
+--- the dashboard shown, one row (none where there is none)
+fn board_shown[current]
+    name = _shown[current]
+    if name eq ''
+        return frame.new[name = slice[[''], 0, 0]]
+    return frame.new[name = [name]]
+
+--- what the manifest says the dashboard is, one row where it says it
+fn board_about[current]
+    b = workspace.board_named[_shown[current]]
+    if b.about eq ''
+        return frame.new[about = slice[[''], 0, 0]]
+    said = '`b.about`'
+    return frame.new[about = [said]]
+
+--- ---- the program ----
+
+--- the open project's folder, '' where none is open
+fn _folder[]
+    return projects.current[]
+
+--- the program the shown dashboard names, '' where it names none
+fn _program_of[name]
+    b = workspace.board_named[name]
+    return '`b.program`'
+
+--- the parameters a dashboard's program runs with: the ones saved for
+--- it, else the manifest's defaults, a `name=value` line each
+fn _defaults_text[b]
+    lines = []
+    for i in range[len[b.param_names]]
+        lines = push[lines, '`b.param_names[i]`=`b.param_defaults[i]`']
+    return join[lines, '\n']
+
+fn _params_key[dash]
+    return 'params · `dash`'
+
+fn _params_now[name]
+    if _program_of[name] eq ''
+        return ''
+    return workspace.setting[_params_key[name], _defaults_text[workspace.board_named[name]]]
+
+--- the parameters as the program is handed them, on one line
+fn _params_line[lines_text]
+    given = []
+    for one in split[lines_text, '\n']
+        t = trim[one]
+        if t ne ''
+            given = push[given, t]
+    if len[given] eq 0
+        return 'no parameters'
+    return join[given, ' · ']
+
+--- how Run runs the program now, in words
+--- (literal words only, set in a branch: a column's values may not fail)
+fn _compiled[name]
+    return projects.fresh_binary[_folder[], _program_of[name]]
+
+--- the program of the shown dashboard, one row while it names one: the
+--- program, how Run runs it, and the parameters it is handed
+fn board_program[current]
+    name = _shown[current]
+    prog = _program_of[name]
+    if prog eq ''
+        return frame.new[program = slice[[''], 0, 0], mode = slice[[''], 0, 0], params = slice[[''], 0, 0]]
+    mode = 'interpreted: bin/ holds no binary built from the sources as they are (Compile it on the Projects page)'
+    if _compiled[name]
+        mode = 'compiled: Run starts its binary in bin/'
+    said = _params_line[_params_now[name]]
+    return frame.new[program = [prog], mode = [mode], params = [said]]
+
+--- the dashboard's runs, newest first
+fn _runs_of[name]
+    return workspace.runs[name]
+
+--- the last run in words, one row while the dashboard names a program
+fn last_run[current]
+    name = _shown[current]
+    if _program_of[name] eq ''
+        return _none[]
+    r = _runs_of[name]
+    if len[r] eq 0
+        return _one['Not run from Myna yet: Run writes the tables its tiles show']
+    at = workspace.text_of[r.at[0]]
+    status = workspace.text_of[r.status[0]]
+    secs = queries.shown_number[float[workspace.small[r.ms[0]]] / 1000.0]
+    return _one['`status` · `at` · `secs` s']
+
+--- one row while a run of the dashboard's program is kept: its output
+--- may be shown
+fn has_run[current]
+    name = _shown[current]
+    if _program_of[name] eq '' or len[_runs_of[name]] eq 0
+        return _none[]
+    return _one['a run is kept']
+
+--- the last run's output, one row while it is shown (Output pressed)
+fn run_output[current, shown_open]
+    name = _shown[current]
+    if len[shown_open] eq 0 or _program_of[name] eq ''
+        return frame.new[said = slice[[''], 0, 0]]
+    r = _runs_of[name]
+    if len[r] eq 0
+        return frame.new[said = slice[[''], 0, 0]]
+    return frame.new[said = [workspace.run_output[workspace.small[r.run[0]]]]]
+
+--- ---- the refresh ----
+
+--- the scheduler's intervals, as the select names them, and in seconds
+fn _every_words[]
+    return ['off', '1 min', '15 min', '1 h', '1 d']
+
+fn _every_seconds[]
+    return [0, 60, 900, 3600, 86400]
+
+fn every_choices[]
+    return _options[_every_words[]]
+
+--- an interval in seconds as the select names it ('' for one it does not)
+fn _every_word[seconds]
+    secs = _every_seconds[]
+    words = _every_words[]
+    for i in range[len[secs]]
+        if secs[i] eq seconds
+            return words[i]
+    return ''
+
+--- ---- the tiles ----
+
+--- a number a cell holds, 0 where it holds none
+fn _number[c]
+    n = float[c]
+    if not n.ok
+        return 0.0
+    return n
+
+--- when the tile's answer was made, and from which saved query
+fn _caption[query, at]
+    if at eq ''
+        return 'from `query`'
+    return 'from `query` · `workspace.short_at[at]`'
+
+--- one tile read back from its kept answer: its labels (its first text
+--- column), its amounts (its first column of numbers), why it has none
+struct Kept [problem, at, rows, labels, amounts, value_col, answer, query]
+
+fn _kept_of[key, asked, answers]
+    q = workspace.saved_query[asked]
+    q_verb = queries.field_of[q, 'verb']
+    q_table = queries.field_of[q, 'table']
+    query = '`q_verb` of `q_table`'
+    at = ''
+    problem = ''
+    rows = 0
+    mine = answers[answers.tile eq key]
+    if mine.ok
+        for c in mine.at
+            at = workspace.text_of[c]
+        for c in mine.problem
+            problem = workspace.text_of[c]
+        for c in mine.rows
+            rows = workspace.small[c]
+    nothing = frame.new[]
+    if at eq ''
+        return Kept['Not refreshed yet', at, 0, [''], [0.0], '', nothing, query]
+    if problem ne ''
+        return Kept[problem, at, 0, [''], [0.0], '', nothing, query]
+    f = frame.load[workspace.tile_file[key]]
+    if not f.ok
+        return Kept['The answer is not kept: Refresh asks again', at, 0, [''], [0.0], '', nothing, query]
+    cols = f.columns
+    kinds = f.dtypes
+    label_col = ''
+    value_col = ''
+    for i in range[len[cols]]
+        if cols[i] ne '_pos'
+            if label_col eq '' and kinds[i] eq 'str'
+                label_col = cols[i]
+            if value_col eq '' and (kinds[i] eq 'int' or kinds[i] eq 'float')
+                value_col = cols[i]
+    labels = slice[[''], 0, 0]
+    amounts = slice[[0.0], 0, 0]
+    if label_col ne ''
+        labels = for c in f.`label_col`
+            workspace.text_of[c]
+    if value_col ne ''
+        amounts = for c in f.`value_col`
+            _number[c]
+    return Kept['', at, rows, labels, amounts, value_col, f, query]
+
+--- the shown dashboard's tiles, each its kept answer read back, in their
+--- places
+struct Shown [tile, title, draw, kept]
+
+fn _board_of[current]
+    found = []
+    name = _shown[current]
+    if name eq ''
+        return slice[[Shown[0, '', '', Kept['', '', 0, [''], [0.0], '', frame.new[], '']]], 0, 0]
+    t = workspace.board_tiles[name]
+    answers = workspace.tile_answers[]
+    ids = for c in t.tile
+        workspace.small[c]
+    asked = for c in t.query
+        workspace.text_of[c]
+    draws = for c in t.draw
+        workspace.text_of[c]
+    titles = for c in t.title
+        workspace.text_of[c]
+    for i in range[len[ids]]
+        found = push[found, Shown[ids[i], titles[i], draws[i], _kept_of[workspace.tile_key[name, titles[i]], asked[i], answers]]]
+    return found
+
+--- a number tile's figure and the words under it
+fn _figure[k]
+    if len[k.amounts] eq 0
+        return '`k.rows`'
+    return queries.shown_number[k.amounts[0]]
+
+fn _figure_words[k]
+    if len[k.amounts] eq 0
+        return 'rows'
+    if k.rows gt 1
+        return '`k.value_col` · the first of `k.rows` rows'
+    return k.value_col
+
+--- the shown dashboard's tiles, a row each in their places: its id, title,
+--- kind, the caption under it, why it has no answer, and a number
+--- tile's figure and the words under it (`draw`: its kind, `kind` being
+--- every value's own)
+fn board_tiles[current]
+    tile = slice[[''], 0, 0]
+    title = slice[[''], 0, 0]
+    draw = slice[[''], 0, 0]
+    caption = slice[[''], 0, 0]
+    problem = slice[[''], 0, 0]
+    figure = slice[[''], 0, 0]
+    said = slice[[''], 0, 0]
+    for s in _board_of[current]
+        tile = push[tile, '`s.tile`']
+        title = push[title, s.title]
+        draw = push[draw, s.draw]
+        caption = push[caption, _caption[s.kept.query, s.kept.at]]
+        problem = push[problem, s.kept.problem]
+        figure = push[figure, _figure[s.kept]]
+        said = push[said, _figure_words[s.kept]]
+    return frame.new[tile = tile, title = title, draw = draw, caption = caption, problem = problem, figure = figure, said = said]
+
+--- each bars tile's bars: a row a label (its first 12), its amount
+fn tile_bars[current]
+    tile = slice[[''], 0, 0]
+    label = slice[[''], 0, 0]
+    amount = slice[[0.0], 0, 0]
+    for s in _board_of[current]
+        if s.draw eq 'bars' and s.kept.problem eq '' and s.kept.value_col ne ''
+            k = s.kept
+            for i in range[min[12, len[k.amounts]]]
+                said = '`i + 1`'
+                if i lt len[k.labels]
+                    said = k.labels[i]
+                tile = push[tile, '`s.tile`']
+                label = push[label, said]
+                amount = push[amount, k.amounts[i]]
+    return frame.new[tile = tile, label = label, amount = amount]
+
+--- each table tile's cells (its first 200 rows): a row a cell, its row's
+--- place, its column's name and its words
+fn tile_cells[current]
+    tile = slice[[''], 0, 0]
+    at = slice[[0], 0, 0]
+    name = slice[[''], 0, 0]
+    cell = slice[[''], 0, 0]
+    for s in _board_of[current]
+        if s.draw eq 'table' and s.kept.problem eq ''
+            f = head[s.kept.answer, 200]
+            for c in f.columns
+                if c ne '_pos'
+                    i = 0
+                    for v in f.`c`
+                        tile = push[tile, '`s.tile`']
+                        at = push[at, i]
+                        name = push[name, c]
+                        cell = push[cell, workspace.text_of[v]]
+                        i = i + 1
+    return frame.new[tile = tile, at = at, name = name, cell = cell]
+
+--- ---- the Add tile form ----
+
+fn _query_names[]
+    found = []
+    for c in workspace.saved_queries[].name
+        found = push[found, workspace.text_of[c]]
+    return found
+
+--- the saved queries a tile may show, while the form is open
+fn query_choices[adding]
+    if len[adding] eq 0
+        return _options[[]]
+    return _options[_query_names[]]
+
+--- how a tile is drawn, while the form is open
+fn draw_choices[adding]
+    if len[adding] eq 0
+        return _options[[]]
+    return _options[['bars', 'number', 'table']]
+
+--- one row while the form is open and there are saved queries to add
+fn with_queries[adding]
+    if len[adding] eq 0 or len[_query_names[]] eq 0
+        return _none[]
+    return _one['saved queries']
+
+--- one row while the form is open and there is no saved query yet
+fn without_queries[adding]
+    if len[adding] eq 0 or len[_query_names[]] gt 0
+        return _none[]
+    return _one['There are no saved queries yet: save one on the Query page, then add it here.']
+
+--- ---- what the page does ----
+
+--- the page opened, or the tabs moved: the dashboard shown and how often
+--- the scheduler refreshes it, put in the tabs and the select
+fn opened[current]
+    name = _shown[current]
+    return frame.new[name = [name], every = [_every_word[workspace.board_every[name]]]]
+
+--- the tabs moved: how often the shown one is refreshed (the forms of the
+--- one shown before are put away)
+fn picked[current]
+    name = _shown[current]
+    return frame.new[every = [_every_word[workspace.board_every[name]]]]
+
+--- the New dashboard form opened, or put away (nothing done)
+fn naming[]
+    return _one['naming']
+
+fn put_away[]
+    return 1
+
+--- a dashboard made, and shown: an editor's
+fn create[typed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    name = trim[typed]
+    if name eq ''
+        return error['name the dashboard first']
+    if name in workspace.dashboards[]
+        return error['a dashboard called `name` exists']
+    w = tiles.make_board[name, 0]
+    if not w.ok
+        return error['the dashboard was not made: `w.reason`']
+    return frame.new[name = [name], every = ['off']]
+
+--- the shown dashboard removed from the manifest, its tiles with it; the
+--- first left is shown: an editor's
+fn drop_board[current, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    name = _shown[current]
+    if name eq ''
+        return error['there is no dashboard to remove']
+    w = tiles.remove_board[name]
+    if not w.ok
+        return error['the dashboard was not removed: `w.reason`']
+    return opened['']
+
+--- the parameters' editor opened, with what the program is handed now
+fn editing[current]
+    return frame.new[lines = [_params_now[_shown[current]]]]
+
+--- the manifest's defaults put in the editor
+fn defaults[current]
+    return frame.new[lines = [_defaults_text[workspace.board_named[_shown[current]]]]]
+
+--- the parameters kept for the shown dashboard: an editor's
+fn save_params[current, typed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    name = _shown[current]
+    if _program_of[name] eq ''
+        return error['this dashboard names no program']
+    w = workspace.put_setting[_params_key[name], typed]
+    if not w.ok
+        return error['the parameters were not saved: `w.reason`']
+    return 1
+
+--- the dashboard's program run with these parameters, the run kept in
+--- _runs and the tiles refreshed: an editor's
+fn _run[name, given]
+    prog = _program_of[name]
+    if prog eq ''
+        return error['this dashboard names no program to run: Refresh now asks its queries again']
+    at = str[now[]]
+    r = projects.run_program[_folder[], prog, split[given, '\n'], 900]
+    status = 'ok'
+    if r.status ne 0
+        status = 'failed'
+    kept = workspace.put_run[name, at, 'dashboard', 0, status, r.ms, r.output]
+    n = tiles.refresh[name]
+    secs = queries.shown_number[float[r.ms] / 1000.0]
+    if r.status ne 0
+        return error['`prog` failed (exit `r.status`, `r.mode`, `secs` s): Output shows what it said']
+    return 1
+
+--- Run: with the parameters saved
+fn run_saved[current, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    name = _shown[current]
+    return _run[name, _params_now[name]]
+
+--- Run with these: the parameters being edited, saved first
+fn run_with[current, typed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    name = _shown[current]
+    if _program_of[name] eq ''
+        return error['this dashboard names no program to run: Refresh now asks its queries again']
+    w = workspace.put_setting[_params_key[name], typed]
+    if not w.ok
+        return error['the parameters were not saved: `w.reason`']
+    return _run[name, typed]
+
+--- the last run's output shown, or put away again (handed what it gave
+--- last: a row while it is shown)
+fn toggled[shown_open]
+    if len[shown_open] gt 0
+        return _none[]
+    return _one['shown']
+
+--- every tile of the shown dashboard asked again
+fn refresh_now[current]
+    name = _shown[current]
+    if name eq ''
+        return error['there is no dashboard to refresh']
+    n = tiles.refresh[name]
+    return 1
+
+--- how often the scheduler refreshes the shown dashboard: an editor's
+fn set_every[current, said, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    name = _shown[current]
+    if name eq ''
+        return error['there is no dashboard to refresh']
+    words = _every_words[]
+    secs = _every_seconds[]
+    for i in range[len[words]]
+        if words[i] eq said
+            w = tiles.set_every[name, secs[i]]
+            if not w.ok
+                return error['the refresh was not set: `w.reason`']
+            return 1
+    return error['`said` is no interval the scheduler keeps']
+
+--- the Add tile form opened, the first saved query picked
+fn adding[]
+    names = _query_names[]
+    first = ''
+    if len[names] gt 0
+        first = names[0]
+    return frame.new[query = [first]]
+
+--- a saved query added to the shown dashboard as its last tile: an
+--- editor's
+fn add_one[current, query, draw, typed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    name = trim[query]
+    if name eq ''
+        return error['pick a saved query']
+    if draw not in ['bars', 'number', 'table']
+        return error['a tile is drawn as bars, a number or a table']
+    title = trim[typed]
+    if title eq ''
+        title = name
+    t = tiles.add_tile[_shown[current], name, draw, title]
+    if not t.ok
+        return error['the tile was not added: `t.reason`']
+    return 1
+
+--- the tile picked, by its place
+fn _place[tile]
+    n = int[tile]
+    if not n.ok
+        return 0
+    return n
+
+--- the tile picked moved a place earlier or later (it stays picked, at
+--- its new place), or removed (none is picked then): an editor's
+fn _moved[current, tile, step, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    if tile eq ''
+        return error['pick a tile first']
+    w = tiles.move_tile[_shown[current], _place[tile], step]
+    if not w.ok
+        return error['the tile was not moved: `w.reason`']
+    there = _place[tile]
+    if w eq 1
+        there = there + step
+    return frame.new[tile = ['`there`']]
+
+fn moved_earlier[current, tile, role, who]
+    return _moved[current, tile, -1, role, who]
+
+fn moved_later[current, tile, role, who]
+    return _moved[current, tile, 1, role, who]
+
+fn drop_tile[current, tile, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    if tile eq ''
+        return error['pick a tile first']
+    w = tiles.remove_tile[_shown[current], _place[tile]]
+    if not w.ok
+        return error['the tile was not removed: `w.reason`']
+    return frame.new[tile = ['']]

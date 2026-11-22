@@ -1,0 +1,245 @@
+# Dashboards: saved queries on one page as tiles, each drawn as bars, a
+# number or a table from its kept answer, refreshed by Refresh now or by
+# the scheduler every so many minutes; a dashboard of the open project's
+# manifest that names a program runs it with its parameters. The tabs pick
+# the dashboard shown (the first where none is picked), and moving them
+# puts away the forms of the one shown before. A tile is picked by
+# pressing its heading, then moved Earlier or Later, or removed. Every
+# question is custom code (custom/dashboards.co), asked again at each
+# refresh, since the scheduler refreshes the tiles from a process of its
+# own. Every guard is the custom code's, on the server, handed the
+# reader's role and the reader: making and removing a dashboard, adding,
+# moving and removing a tile, the scheduler's interval, saving the
+# parameters and Run need an editor's grant on the open project.
+flow:
+  id: keep-the-dashboards
+  label: Saved queries are tiles of a dashboard, refreshed, moved and removed, and a dashboard's program is run
+  page: dashboards
+  takes:
+    - { element: dashboard-list }
+    - { element: dashboard-every }
+    - { element: dashboard-name }
+    - { element: dashboard-params-text }
+    - { element: dashboard-add-query }
+    - { element: dashboard-add-draw, default: bars }
+    - { element: dashboard-add-title }
+    - { row: dashboard-tiles }
+    - { press: dashboard-new }
+    - { press: dashboard-first-new }
+    - { press: dashboard-create }
+    - { press: dashboard-create-cancel }
+    - { press: dashboard-program }
+    - { press: dashboard-run }
+    - { press: dashboard-params }
+    - { press: dashboard-params-run }
+    - { press: dashboard-params-save }
+    - { press: dashboard-params-defaults }
+    - { press: dashboard-params-cancel }
+    - { press: dashboard-output-toggle }
+    - { press: dashboard-refresh }
+    - { press: dashboard-add-tile }
+    - { press: dashboard-remove }
+    - { press: dashboard-add }
+    - { press: dashboard-add-cancel }
+    - { press: dashboard-open-query }
+    - { press: dashboard-tile-earlier }
+    - { press: dashboard-tile-later }
+    - { press: dashboard-tile-remove }
+  asks:
+    - { id: board-names, label: The dashboards, custom: dashboards.board_names, with: [], columns: [option], fresh: true }
+    - { id: no-boards, label: One row while there is no dashboard, custom: dashboards.no_boards, with: [], columns: [line], fresh: true }
+    - { id: board-shown, label: The dashboard shown, custom: dashboards.board_shown, with: [dashboard-list], columns: [name], fresh: true }
+    - { id: board-about, label: What the manifest says the dashboard is, custom: dashboards.board_about, with: [dashboard-list], columns: [about], fresh: true }
+    - { id: board-program, label: The program the dashboard names, custom: dashboards.board_program, with: [dashboard-list], columns: [program, mode, params], fresh: true }
+    - { id: last-run, label: The program's last run in words, custom: dashboards.last_run, with: [dashboard-list], columns: [line], fresh: true }
+    - { id: has-run, label: One row while a run of the program is kept, custom: dashboards.has_run, with: [dashboard-list], columns: [line], fresh: true }
+    - { id: run-output, label: The last run's output while it is shown, custom: dashboards.run_output, with: [dashboard-list, output-open], columns: [said], fresh: true }
+    - { id: every-choices, label: The scheduler's intervals, custom: dashboards.every_choices, with: [], columns: [option] }
+    - { id: query-choices, label: The saved queries a tile may show, custom: dashboards.query_choices, with: [adding], columns: [option], fresh: true }
+    - { id: draw-choices, label: How a tile is drawn, custom: dashboards.draw_choices, with: [adding], columns: [option] }
+    - { id: with-queries, label: One row while the form is open and there are saved queries, custom: dashboards.with_queries, with: [adding], columns: [line], fresh: true }
+    - { id: without-queries, label: One row while the form is open and there is no saved query, custom: dashboards.without_queries, with: [adding], columns: [line], fresh: true }
+    - { id: board-tiles, label: The dashboard's tiles in their places, custom: dashboards.board_tiles, with: [dashboard-list], columns: [tile, title, draw, caption, problem, figure, said], key: [tile], fresh: true }
+    - { id: tile-bars, label: Each bars tile's bars, custom: dashboards.tile_bars, with: [dashboard-list], columns: [tile, label, amount], fresh: true }
+    - { id: tile-cells, label: Each table tile's cells, custom: dashboards.tile_cells, with: [dashboard-list], columns: [tile, at, name, cell], fresh: true }
+  does:
+    - id: pick
+      label: Show the dashboard the tabs pick, the forms of the one before put away
+      trigger: { change: dashboard-list }
+      custom: dashboards.picked
+      as: function
+      with: [dashboard-list]
+      gives: tab-moved
+      fills:
+        - { input: dashboard-every, column: every }
+      clears: [naming, editing, adding, output-open]
+    - { id: new, label: Open the New dashboard form, trigger: { press: dashboard-new }, custom: dashboards.naming, as: function, with: [], gives: naming }
+    - { id: first-new, label: Open the New dashboard form, trigger: { press: dashboard-first-new }, custom: dashboards.naming, as: function, with: [], gives: naming }
+    - id: create
+      label: Make a dashboard and show it
+      trigger: { press: dashboard-create }
+      custom: dashboards.create
+      as: function
+      with: [dashboard-name, reader-role, reader]
+      gives: created
+      fills:
+        - { input: dashboard-list, column: name }
+        - { input: dashboard-every, column: every }
+      clears: [naming, dashboard-name]
+      again: [board-names, no-boards, board-shown, board-tiles]
+    - { id: create-cancel, label: Put the form away, trigger: { press: dashboard-create-cancel }, custom: dashboards.put_away, as: function, with: [], clears: [naming, dashboard-name] }
+    - { id: program, label: Open the program on the Code page, trigger: { press: dashboard-program }, go: code, with: [{ input: current, reads: board-program, column: program }] }
+    - { id: run, label: Run the program with its parameters and refresh the tiles, trigger: { press: dashboard-run }, custom: dashboards.run_saved, as: function, with: [dashboard-list, reader-role, reader], again: [board-tiles, tile-bars, tile-cells, last-run, has-run, run-output], done: 'Ran the program and refreshed the tiles' }
+    - id: params
+      label: Open the parameters' editor
+      trigger: { press: dashboard-params }
+      custom: dashboards.editing
+      as: function
+      with: [dashboard-list]
+      gives: editing
+      fills:
+        - { input: dashboard-params-text, column: lines }
+    - { id: params-run, label: Save these parameters and run the program with them, trigger: { press: dashboard-params-run }, custom: dashboards.run_with, as: function, with: [dashboard-list, dashboard-params-text, reader-role, reader], clears: [editing], again: [board-program, board-tiles, tile-bars, tile-cells, last-run, has-run, run-output], done: 'Ran the program and refreshed the tiles' }
+    - { id: params-save, label: Keep the parameters, trigger: { press: dashboard-params-save }, custom: dashboards.save_params, as: function, with: [dashboard-list, dashboard-params-text, reader-role, reader], clears: [editing], again: [board-program], done: Saved }
+    - id: params-defaults
+      label: Put the manifest's defaults in the editor
+      trigger: { press: dashboard-params-defaults }
+      custom: dashboards.defaults
+      as: function
+      with: [dashboard-list]
+      gives: editing
+      fills:
+        - { input: dashboard-params-text, column: lines }
+    - { id: params-cancel, label: Put the editor away, trigger: { press: dashboard-params-cancel }, custom: dashboards.put_away, as: function, with: [], clears: [editing] }
+    - { id: output, label: Show the last run's output or put it away, trigger: { press: dashboard-output-toggle }, custom: dashboards.toggled, as: function, with: [output-open], gives: output-open }
+    - { id: refresh, label: Ask every tile's query again, trigger: { press: dashboard-refresh }, custom: dashboards.refresh_now, as: function, with: [dashboard-list], again: [board-tiles, tile-bars, tile-cells], done: 'Refreshed every tile' }
+    - { id: every, label: Set how often the scheduler refreshes the dashboard, trigger: { change: dashboard-every }, custom: dashboards.set_every, as: function, with: [dashboard-list, dashboard-every, reader-role, reader] }
+    - id: add-tile
+      label: Open the Add tile form
+      trigger: { press: dashboard-add-tile }
+      custom: dashboards.adding
+      as: function
+      with: []
+      gives: adding
+      fills:
+        - { input: dashboard-add-query, column: query }
+    - { id: add, label: Add the saved query as the dashboard's last tile, trigger: { press: dashboard-add }, custom: dashboards.add_one, as: function, with: [dashboard-list, dashboard-add-query, dashboard-add-draw, dashboard-add-title, reader-role, reader], clears: [adding, dashboard-add-title], again: [board-tiles, tile-bars, tile-cells] }
+    - { id: add-cancel, label: Put the form away, trigger: { press: dashboard-add-cancel }, custom: dashboards.put_away, as: function, with: [], clears: [adding] }
+    - { id: open-query, label: Save a query on the Query page, trigger: { press: dashboard-open-query }, go: query }
+    - id: remove
+      label: Remove the dashboard shown, its tiles with it
+      trigger: { press: dashboard-remove }
+      custom: dashboards.drop_board
+      as: function
+      with: [dashboard-list, reader-role, reader]
+      ask-first: 'Remove this dashboard? Its tiles go with it.'
+      gives: dropped
+      fills:
+        - { input: dashboard-list, column: name }
+        - { input: dashboard-every, column: every }
+      again: [board-names, no-boards, board-shown, board-tiles]
+      done: 'Removed from the manifest'
+    - id: earlier
+      label: Move the tile picked a place earlier
+      trigger: { press: dashboard-tile-earlier }
+      custom: dashboards.moved_earlier
+      as: function
+      with: [dashboard-list, dashboard-tiles, reader-role, reader]
+      row: dashboard-tiles
+      gives: moved
+      fills:
+        - { input: dashboard-tiles, column: tile }
+      again: [board-tiles, tile-bars, tile-cells]
+    - id: later
+      label: Move the tile picked a place later
+      trigger: { press: dashboard-tile-later }
+      custom: dashboards.moved_later
+      as: function
+      with: [dashboard-list, dashboard-tiles, reader-role, reader]
+      row: dashboard-tiles
+      gives: moved
+      fills:
+        - { input: dashboard-tiles, column: tile }
+      again: [board-tiles, tile-bars, tile-cells]
+    - id: remove-tile
+      label: Remove the tile picked
+      trigger: { press: dashboard-tile-remove }
+      custom: dashboards.drop_tile
+      as: function
+      with: [dashboard-list, dashboard-tiles, reader-role, reader]
+      row: dashboard-tiles
+      ask-first: 'Remove this tile?'
+      gives: moved
+      fills:
+        - { input: dashboard-tiles, column: tile }
+      again: [board-tiles, tile-bars, tile-cells]
+  gives:
+    - { id: board-names, shape: rows, reach: flow }
+    - { id: no-boards, shape: row, reach: flow, columns: [line] }
+    - { id: board-shown, shape: row, reach: flow, columns: [name] }
+    - { id: board-about, shape: row, reach: flow, columns: [about] }
+    - { id: board-program, shape: row, reach: flow, columns: [program, mode, params] }
+    - { id: last-run, shape: row, reach: flow, columns: [line] }
+    - { id: has-run, shape: row, reach: flow, columns: [line] }
+    - { id: run-output, shape: row, reach: flow, columns: [said] }
+    - { id: every-choices, shape: rows, reach: flow }
+    - { id: query-choices, shape: rows, reach: flow }
+    - { id: draw-choices, shape: rows, reach: flow }
+    - { id: with-queries, shape: row, reach: flow, columns: [line] }
+    - { id: without-queries, shape: row, reach: flow, columns: [line] }
+    - { id: board-tiles, shape: rows, reach: flow }
+    - { id: tile-bars, shape: rows, reach: flow }
+    - { id: tile-cells, shape: rows, reach: flow }
+    - { id: tab-moved, shape: row, reach: flow, columns: [every] }
+    - { id: naming, shape: row, reach: flow, columns: [line] }
+    - { id: created, shape: row, reach: flow, columns: [name, every] }
+    - { id: dropped, shape: row, reach: flow, columns: [name, every] }
+    - { id: editing, shape: row, reach: flow, columns: [lines] }
+    - { id: output-open, shape: row, reach: flow, columns: [line] }
+    - { id: adding, shape: row, reach: flow, columns: [query] }
+    - { id: moved, shape: row, reach: flow, columns: [tile] }
+  shows:
+    - { element: dashboard-first-new, while: { rows: no-boards } }
+    - { element: dashboard-list, reads: board-names, column: option, while: { rows: board-shown } }
+    - { element: dashboard-about, reads: board-about, column: about, while: { rows: board-about } }
+    - { element: dashboard-program, while: { rows: board-program } }
+    - { element: dashboard-run-mode, reads: board-program, column: mode, while: { rows: board-program } }
+    - { element: dashboard-run, while: { rows: board-program } }
+    - { element: dashboard-params, while: { rows: board-program } }
+    - { element: dashboard-params-line, reads: board-program, column: params, while: { rows: board-program } }
+    - { element: dashboard-params-text, while: { rows: editing } }
+    - { element: dashboard-params-run, while: { rows: editing } }
+    - { element: dashboard-params-save, while: { rows: editing } }
+    - { element: dashboard-params-defaults, while: { rows: editing } }
+    - { element: dashboard-params-cancel, while: { rows: editing } }
+    - { element: dashboard-last-run, reads: last-run, column: line, while: { rows: last-run } }
+    - { element: dashboard-output-toggle, while: { rows: has-run } }
+    - { element: dashboard-output, reads: run-output, column: said, while: { rows: run-output } }
+    - { element: dashboard-every, reads: every-choices, column: option, while: { rows: board-shown } }
+    - { element: dashboard-refresh, while: { rows: board-shown } }
+    - { element: dashboard-add-tile, while: { rows: board-shown } }
+    - { element: dashboard-remove, while: { rows: board-shown } }
+    - { element: dashboard-done, tells: done }
+    - { element: dashboard-add-query, reads: query-choices, column: option, while: { rows: with-queries } }
+    - { element: dashboard-add-draw, reads: draw-choices, column: option, while: { rows: with-queries } }
+    - { element: dashboard-add-title, while: { rows: with-queries } }
+    - { element: dashboard-add, while: { rows: with-queries } }
+    - { element: dashboard-add-cancel, while: { rows: adding } }
+    - { element: dashboard-open-query, while: { rows: without-queries } }
+    - element: dashboard-tiles
+      reads: board-tiles
+      empty: 'No tiles yet: Add tile shows a saved query here, or Pin one from the Query page.'
+      tiles: { title: title, draw: draw, caption: caption, problem: problem, figure: figure, said: said, bars: tile-bars, cells: tile-cells, drawn: { bars: dashboard-tile-bars, number: dashboard-tile-number, table: dashboard-tile-table } }
+      while: { rows: board-shown }
+    - { element: dashboard-tile-earlier, while: { rows: board-tiles } }
+    - { element: dashboard-tile-later, while: { rows: board-tiles } }
+    - { element: dashboard-tile-remove, while: { rows: board-tiles } }
+    - { element: dashboard-name, while: { rows: naming } }
+    - { element: dashboard-create, while: { rows: naming } }
+    - { element: dashboard-create-cancel, while: { rows: naming } }
+  steps:
+    - shows: dashboard-first-new
+    - press: dashboard-new
+    - shows: dashboard-name
+    - press: dashboard-create-cancel
+    - shows: dashboard-first-new

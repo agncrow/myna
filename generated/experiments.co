@@ -1,0 +1,1607 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page experiments, "Experiments".
+--- Its flows: keep-the-experiments.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use kit.charts
+use custom.experiments as custom_experiments
+
+--- ---- what the flows take: each input, bound to its control ----
+
+exp_tab = 'Runs'
+exp_new_name = ''
+exp_rename_name = ''
+exp_feedback_why = ''
+exp_filter = ''
+exp_show_deleted = false
+exp_axis = 'Step'
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+exp_list_picked = ''
+exp_runs_picked = ''
+exp_traces_picked = ''
+exp_spans_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+listed_rounds = 0
+none_yet_rounds = 0
+shown_rounds = 0
+runs_rounds = 0
+no_runs_rounds = 0
+pick_hint_rounds = 0
+deleted_picked_rounds = 0
+charted_rounds = 0
+metric_lines_rounds = 0
+no_charts_rounds = 0
+assessments_rounds = 0
+
+--- ---- what the flows give ----
+
+--- naming: one row, to its flow (flow keep-the-experiments)
+naming = frame.new[]
+
+--- created: one row, to its flow (flow keep-the-experiments)
+created = frame.new[]
+
+--- renaming: one row, to its flow (flow keep-the-experiments)
+renaming = frame.new[]
+
+--- ---- flow keep-the-experiments: The experiments and their runs, models, traces and charts are read, and an editor keeps them ----
+
+--- asks tab-names: custom code experiments.tabs, handed nothing
+derive tab_names
+    return custom_experiments.tabs[]
+
+--- asks axes: custom code experiments.axes, handed nothing
+derive axes
+    return custom_experiments.axes[]
+
+--- asks listed: custom code experiments.listed, handed nothing
+derive listed
+    asked_at = now[]
+    rounds = listed_rounds
+    return custom_experiments.listed[]
+
+--- asks none-yet: custom code experiments.none_yet, handed nothing
+derive none_yet
+    asked_at = now[]
+    rounds = none_yet_rounds
+    return custom_experiments.none_yet[]
+
+--- asks shown: custom code experiments.shown, handed exp-list
+derive shown
+    asked_at = now[]
+    rounds = shown_rounds
+    return custom_experiments.shown[exp_list_picked]
+
+--- asks on-runs: custom code experiments.on_runs, handed exp-list, exp-tab
+derive on_runs
+    asked_at = now[]
+    return custom_experiments.on_runs[exp_list_picked, exp_tab]
+
+--- asks problem: custom code experiments.problem, handed exp-list, exp-filter, exp-show-deleted, exp-tab
+derive problem
+    asked_at = now[]
+    return custom_experiments.problem[exp_list_picked, exp_filter, exp_show_deleted, exp_tab]
+
+--- asks runs: custom code experiments.runs, handed exp-list, exp-filter, exp-show-deleted, exp-tab
+derive runs
+    asked_at = now[]
+    rounds = runs_rounds
+    return custom_experiments.runs[exp_list_picked, exp_filter, exp_show_deleted, exp_tab]
+
+--- asks no-runs: custom code experiments.no_runs, handed exp-list, exp-filter, exp-show-deleted, exp-tab
+derive no_runs
+    asked_at = now[]
+    rounds = no_runs_rounds
+    return custom_experiments.no_runs[exp_list_picked, exp_filter, exp_show_deleted, exp_tab]
+
+--- asks pick-hint: custom code experiments.pick_hint, handed exp-list, exp-filter, exp-show-deleted, exp-tab, exp-runs
+derive pick_hint
+    asked_at = now[]
+    rounds = pick_hint_rounds
+    return custom_experiments.pick_hint[exp_list_picked, exp_filter, exp_show_deleted, exp_tab, exp_runs_picked]
+
+--- asks picked-count: custom code experiments.picked, handed exp-tab, exp-runs
+derive picked_count
+    return custom_experiments.picked[exp_tab, exp_runs_picked]
+
+--- asks one-picked: custom code experiments.one_picked, handed exp-tab, exp-runs
+derive one_picked
+    return custom_experiments.one_picked[exp_tab, exp_runs_picked]
+
+--- asks deleted-picked: custom code experiments.deleted_picked, handed exp-tab, exp-runs
+derive deleted_picked
+    asked_at = now[]
+    rounds = deleted_picked_rounds
+    return custom_experiments.deleted_picked[exp_tab, exp_runs_picked]
+
+--- asks models: custom code experiments.models, handed exp-list, exp-tab
+derive models
+    asked_at = now[]
+    return custom_experiments.models[exp_list_picked, exp_tab]
+
+--- asks no-models: custom code experiments.no_models, handed exp-list, exp-tab
+derive no_models
+    asked_at = now[]
+    return custom_experiments.no_models[exp_list_picked, exp_tab]
+
+--- asks traces: custom code experiments.listed_traces, handed exp-list, exp-tab
+derive traces
+    asked_at = now[]
+    return custom_experiments.listed_traces[exp_list_picked, exp_tab]
+
+--- asks no-traces: custom code experiments.no_traces, handed exp-list, exp-tab
+derive no_traces
+    asked_at = now[]
+    return custom_experiments.no_traces[exp_list_picked, exp_tab]
+
+--- asks on-charts: custom code experiments.on_charts, handed exp-list, exp-tab
+derive on_charts
+    asked_at = now[]
+    return custom_experiments.on_charts[exp_list_picked, exp_tab]
+
+--- asks charted: custom code experiments.charted, handed exp-list, exp-tab, exp-runs
+derive charted
+    asked_at = now[]
+    rounds = charted_rounds
+    return custom_experiments.charted[exp_list_picked, exp_tab, exp_runs_picked]
+
+--- asks metric-lines: custom code experiments.metric_lines, handed exp-list, exp-tab, exp-runs, exp-axis
+derive metric_lines
+    asked_at = now[]
+    rounds = metric_lines_rounds
+    return custom_experiments.metric_lines[exp_list_picked, exp_tab, exp_runs_picked, exp_axis]
+
+--- asks no-charts: custom code experiments.no_charts, handed exp-list, exp-tab, exp-runs
+derive no_charts
+    asked_at = now[]
+    rounds = no_charts_rounds
+    return custom_experiments.no_charts[exp_list_picked, exp_tab, exp_runs_picked]
+
+--- asks trace-info: custom code experiments.trace_info, handed exp-traces
+derive trace_info
+    return custom_experiments.trace_info[exp_traces_picked]
+
+--- asks spans: custom code experiments.spans, handed exp-traces
+derive spans
+    asked_at = now[]
+    return custom_experiments.spans[exp_traces_picked]
+
+--- asks no-spans: custom code experiments.no_spans, handed exp-traces
+derive no_spans
+    asked_at = now[]
+    return custom_experiments.no_spans[exp_traces_picked]
+
+--- asks span-hint: custom code experiments.span_hint, handed exp-traces, exp-spans
+derive span_hint
+    asked_at = now[]
+    return custom_experiments.span_hint[exp_traces_picked, exp_spans_picked]
+
+--- asks span-picked: custom code experiments.span_picked, handed exp-traces, exp-spans
+derive span_picked
+    asked_at = now[]
+    return custom_experiments.span_picked[exp_traces_picked, exp_spans_picked]
+
+--- asks assessments: custom code experiments.assessments, handed exp-traces
+derive assessments
+    asked_at = now[]
+    rounds = assessments_rounds
+    return custom_experiments.assessments[exp_traces_picked]
+
+--- does new: custom code experiments.naming, when exp-new is pressed
+fn exp_new_pressed[]
+    done_words = ''
+    got = custom_experiments.naming[]
+    if not got.ok
+        notice['New experiment: `got.reason`']
+        return
+    naming = got
+
+--- does first-new: custom code experiments.naming, when exp-first-new is pressed
+fn exp_first_new_pressed[]
+    done_words = ''
+    got = custom_experiments.naming[]
+    if not got.ok
+        notice['New experiment: `got.reason`']
+        return
+    naming = got
+
+--- does list-new: custom code experiments.naming, when exp-list-new is pressed
+fn exp_list_new_pressed[]
+    done_words = ''
+    got = custom_experiments.naming[]
+    if not got.ok
+        notice['New: `got.reason`']
+        return
+    naming = got
+
+--- does create: custom code experiments.create, when exp-create is pressed
+fn exp_create_pressed[]
+    done_words = ''
+    got = custom_experiments.create[exp_new_name, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Create: `got.reason`']
+        return
+    created = got
+    if len[got] gt 0
+        exp_list_picked = '`got.id[0]`'
+    naming = frame.new[]
+    exp_new_name = ''
+    exp_runs_picked = ''
+    listed_rounds = listed_rounds + 1
+    none_yet_rounds = none_yet_rounds + 1
+    shown_rounds = shown_rounds + 1
+    done_words = 'Created'
+    done_for = done_reader
+
+--- does new-cancel: custom code experiments.closed, when exp-new-cancel is pressed
+fn exp_new_cancel_pressed[]
+    done_words = ''
+    got = custom_experiments.closed[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    naming = frame.new[]
+    exp_new_name = ''
+
+--- does rename: custom code experiments.renaming, when exp-rename is pressed
+fn exp_rename_pressed[]
+    done_words = ''
+    got = custom_experiments.renaming[exp_list_picked]
+    if not got.ok
+        notice['Rename: `got.reason`']
+        return
+    renaming = got
+    if len[got] gt 0
+        exp_rename_name = '`got.name[0]`'
+
+--- does rename-save: custom code experiments.rename, when exp-rename-save is pressed
+fn exp_rename_save_pressed[]
+    done_words = ''
+    got = custom_experiments.rename[exp_list_picked, exp_rename_name, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Rename: `got.reason`']
+        return
+    renaming = frame.new[]
+    listed_rounds = listed_rounds + 1
+    shown_rounds = shown_rounds + 1
+    done_words = 'Renamed'
+    done_for = done_reader
+
+--- does rename-cancel: custom code experiments.closed, when exp-rename-cancel is pressed
+fn exp_rename_cancel_pressed[]
+    done_words = ''
+    got = custom_experiments.closed[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    renaming = frame.new[]
+
+--- does delete: custom code experiments.delete, when exp-delete is pressed
+fn exp_delete_pressed[]
+    done_words = ''
+    got = custom_experiments.delete[exp_list_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Delete: `got.reason`']
+        return
+    exp_runs_picked = ''
+    listed_rounds = listed_rounds + 1
+    none_yet_rounds = none_yet_rounds + 1
+    shown_rounds = shown_rounds + 1
+    done_words = 'The experiment is deleted: its runs and files are kept, and MLflow\'s client can restore it'
+    done_for = done_reader
+
+--- does clear: sets exp-filter, when exp-clear is pressed
+fn exp_clear_pressed[]
+    done_words = ''
+    exp_filter = ''
+
+--- does chart-them: sets exp-tab, when exp-chart-them is pressed
+fn exp_chart_them_pressed[]
+    done_words = ''
+    exp_tab = 'Charts'
+
+--- does delete-picked: custom code experiments.delete_runs, when exp-delete-picked is pressed
+fn exp_delete_picked_pressed[]
+    done_words = ''
+    if exp_runs_picked eq ''
+        notice['Delete: pick a row of Runs first']
+        return
+    got = custom_experiments.delete_runs[exp_runs_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Delete: `got.reason`']
+        return
+    exp_runs_picked = ''
+    runs_rounds = runs_rounds + 1
+    no_runs_rounds = no_runs_rounds + 1
+    pick_hint_rounds = pick_hint_rounds + 1
+    deleted_picked_rounds = deleted_picked_rounds + 1
+    charted_rounds = charted_rounds + 1
+    metric_lines_rounds = metric_lines_rounds + 1
+    no_charts_rounds = no_charts_rounds + 1
+    done_words = 'Deleted: Show deleted lists them, and Restore brings them back'
+    done_for = done_reader
+
+--- does restore: custom code experiments.restore_runs, when exp-restore is pressed
+fn exp_restore_pressed[]
+    done_words = ''
+    if exp_runs_picked eq ''
+        notice['Restore: pick a row of Runs first']
+        return
+    got = custom_experiments.restore_runs[exp_runs_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Restore: `got.reason`']
+        return
+    runs_rounds = runs_rounds + 1
+    no_runs_rounds = no_runs_rounds + 1
+    deleted_picked_rounds = deleted_picked_rounds + 1
+    done_words = 'Restored'
+    done_for = done_reader
+
+--- does clear-picks: sets exp-runs, when exp-clear-picks is pressed
+fn exp_clear_picks_pressed[]
+    done_words = ''
+    exp_runs_picked = ''
+
+--- does close-trace: sets exp-traces, when exp-trace-close is pressed
+fn exp_trace_close_pressed[]
+    done_words = ''
+    exp_traces_picked = ''
+
+--- does good: custom code experiments.good, when exp-good is pressed
+fn exp_good_pressed[]
+    done_words = ''
+    if exp_traces_picked eq ''
+        notice['Good: pick a row of Traces first']
+        return
+    got = custom_experiments.good[exp_traces_picked, exp_spans_picked, exp_feedback_why, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Good: `got.reason`']
+        return
+    exp_feedback_why = ''
+    assessments_rounds = assessments_rounds + 1
+    done_words = 'Feedback kept'
+    done_for = done_reader
+
+--- does bad: custom code experiments.bad, when exp-bad is pressed
+fn exp_bad_pressed[]
+    done_words = ''
+    if exp_traces_picked eq ''
+        notice['Bad: pick a row of Traces first']
+        return
+    got = custom_experiments.bad[exp_traces_picked, exp_spans_picked, exp_feedback_why, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Bad: `got.reason`']
+        return
+    exp_feedback_why = ''
+    assessments_rounds = assessments_rounds + 1
+    done_words = 'Feedback kept'
+    done_for = done_reader
+
+--- shows exp-list: listed as the design names and formats its columns
+--- (and marks the row picked: its id is exp_list_picked)
+fn exp_list_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'name', 'Experiment']
+    return g
+
+view _exp_list[]
+    asked = listed
+    if not asked.ok
+        return views.refused['listed could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    return table[exp_list_shown[asked, exp_list_picked], click = exp_list_chose, key = 'id', mark = '_picked', hide = ['id', '_picked'], page = 50]
+
+--- a row of exp-list pressed: it is the row picked
+fn exp_list_chose[k]
+    exp_list_picked = '`k`'
+    exp_runs_picked = ''
+
+--- the row picked in exp-list, none where none is
+fn exp_list_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive exp_list_row
+    f = listed
+    if not f.ok
+        return f
+    return exp_list_row_of[f, exp_list_picked]
+
+--- shows exp-name: the name of shown
+view _exp_name[r]
+    if len[r] eq 0
+        return views.words['exp-name', 'Experiment']
+    return views.words['exp-name', '`r.name[0]`']
+
+--- shows exp-id: the id of shown
+view _exp_id[r]
+    if len[r] eq 0
+        return views.labelled['exp-id', 'Experiment id', '—']
+    return views.labelled['exp-id', 'Experiment id', '`r.id[0]`']
+
+--- the choices of exp-tab: the option of tab-names
+fn exp_tab_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows exp-problem: the line of problem
+view _exp_problem[r]
+    if len[r] eq 0
+        return views.words['exp-problem', 'Why the filter failed']
+    return views.words['exp-problem', '`r.line[0]`']
+
+--- shows exp-picked: the line of picked-count
+view _exp_picked[r]
+    if len[r] eq 0
+        return views.words['exp-picked', 'picked']
+    return views.words['exp-picked', '`r.line[0]`']
+
+--- shows exp-runs-empty: the line of no-runs
+view _exp_runs_empty[r]
+    if len[r] eq 0
+        return views.words['exp-runs-empty', 'No runs yet']
+    return views.words['exp-runs-empty', '`r.line[0]`']
+
+--- shows exp-runs: runs as the design names and formats its columns
+--- (and marks the row picked: its id is exp_runs_picked)
+fn exp_runs_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    chosen = split[picked, ',']
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' in chosen]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'run', 'Run']
+    g = rename[g, 'created', 'Created']
+    g = rename[g, 'duration', 'Duration']
+    g = rename[g, 'status', 'Status']
+    g = rename[g, 'user', 'User']
+    return g
+
+view _exp_runs[]
+    asked = runs
+    if not asked.ok
+        return views.refused['runs could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    return table[exp_runs_shown[asked, exp_runs_picked], click = exp_runs_chose, key = 'id', mark = '_picked', hide = ['id', '_picked'], sort = true, page = 50]
+
+--- a row of exp-runs pressed: picked, or let go where it was
+fn exp_runs_chose[k]
+    held = slice[[''], 0, 0]
+    was = false
+    chosen = split[exp_runs_picked, ',']
+    i = 0
+    while i lt len[chosen]
+        if chosen[i] eq '`k`'
+            was = true
+        else if chosen[i] ne ''
+            held = push[held, chosen[i]]
+        i = i + 1
+    if not was
+        held = push[held, '`k`']
+    exp_runs_picked = join[held, ',']
+
+--- the rows picked in exp-runs, none where none is
+fn exp_runs_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    chosen = split[picked, ',']
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' in chosen]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive exp_runs_row
+    f = runs
+    if not f.ok
+        return f
+    return exp_runs_row_of[f, exp_runs_picked]
+
+--- shows exp-models-empty: the line of no-models
+view _exp_models_empty[r]
+    if len[r] eq 0
+        return views.words['exp-models-empty', 'No logged models']
+    return views.words['exp-models-empty', '`r.line[0]`']
+
+--- shows exp-models: models as the design names and formats its columns
+fn exp_models_shown[f]
+    g = f
+    g = rename[g, 'name', 'Name']
+    g = rename[g, 'id', 'Model id']
+    g = rename[g, 'run', 'Run']
+    g = rename[g, 'status', 'Status']
+    g = rename[g, 'flavor', 'Type']
+    g = rename[g, 'created', 'Created']
+    return g
+
+view _exp_models[]
+    asked = models
+    if not asked.ok
+        return views.refused['models could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    return table[exp_models_shown[asked], page = 50]
+
+--- shows exp-traces-empty: the line of no-traces
+view _exp_traces_empty[r]
+    if len[r] eq 0
+        return views.words['exp-traces-empty', 'No traces']
+    return views.words['exp-traces-empty', '`r.line[0]`']
+
+--- shows exp-traces: traces as the design names and formats its columns
+--- (and marks the row picked: its id is exp_traces_picked)
+fn exp_traces_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    g = rename[g, 'trace', 'Trace']
+    g = rename[g, 'id', 'Id']
+    g = rename[g, 'started', 'Started']
+    g = rename[g, 'took', 'Took']
+    g = rename[g, 'state', 'State']
+    g = rename[g, 'asked', 'Request']
+    return g
+
+view _exp_traces[]
+    asked = traces
+    if not asked.ok
+        return views.refused['traces could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    return table[exp_traces_shown[asked, exp_traces_picked], click = exp_traces_chose, key = 'Id', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of exp-traces pressed: it is the row picked
+fn exp_traces_chose[k]
+    exp_traces_picked = '`k`'
+
+--- the row picked in exp-traces, none where none is
+fn exp_traces_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive exp_traces_row
+    f = traces
+    if not f.ok
+        return f
+    return exp_traces_row_of[f, exp_traces_picked]
+
+--- the choices of exp-axis: the option of axes
+fn exp_axis_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows exp-charted: the line of charted
+view _exp_charted[r]
+    if len[r] eq 0
+        return views.words['exp-charted', 'runs']
+    return views.words['exp-charted', '`r.line[0]`']
+
+--- shows exp-charts: metric-lines as a chart of lines, time across
+view _exp_charts[]
+    asked = metric_lines
+    if not asked.ok
+        return stack[p['Metric charts', color = 'muted', size = 'xs'], views.refused['metric-lines could not be asked', '`asked.reason`'], id = 'exp-charts', gap = 'xs', class = 'kit-chart']
+    if len[asked] eq 0
+        return stack[p['Metric charts', color = 'muted', size = 'xs'], views.blank['Nothing to show yet'], id = 'exp-charts', gap = 'xs', class = 'kit-chart']
+    across = charts.numbers_of[asked.time]
+    made = slice[[''], 0, 0]
+    made = concat[made, charts.of_lines_apart['exp-charts-value', 'Metric charts', across, charts.numbers_of[asked.value], charts.texts_of[asked.run], charts.texts_of[asked.metric], '']]
+    return charts.chart_box['exp-charts', 'Metric charts', charts.chart_group[250, 0, 250, made]]
+
+--- shows exp-trace-id: the id of trace-info
+view _exp_trace_id[r]
+    if len[r] eq 0
+        return views.labelled['exp-trace-id', 'Trace id', '—']
+    return views.labelled['exp-trace-id', 'Trace id', '`r.id[0]`']
+
+--- shows exp-spans: spans as the spans of a trace, each bar in its time
+view _exp_spans[]
+    asked = spans
+    if not asked.ok
+        return views.refused['spans could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    lo = 0.0
+    hi = 0.0
+    i = 0
+    while i lt len[asked]
+        b = views.number_in['`asked.began[i]`']
+        e = views.number_in['`asked.ended[i]`']
+        if i eq 0 or b lt lo
+            lo = b
+        if i eq 0 or e gt hi
+            hi = e
+        i = i + 1
+    said = for k in range[len[asked]]
+        _exp_spans_line[asked, k, lo, hi]
+    return views.spans['exp-spans', 'Spans', said]
+
+--- a span of exp-spans: its line, a press of it picking it
+view _exp_spans_line[f, k, lo, hi]
+    b = views.number_in['`f.began[k]`']
+    e = views.number_in['`f.ended[k]`']
+    deep = int[views.number_in['`f.depth[k]`']]
+    span_drawn = views.span_body['`f.name[k]`', '`f.span_type[k]`', '`f.took[k]`', deep, views.span_left[b, lo, hi], views.span_wide[b, e, lo, hi]]
+    one = '`f.id[k]`'
+    if one eq exp_spans_picked
+        return button[span_drawn, click = exp_spans_chose[one], class = 'kit-span on']
+    return button[span_drawn, click = exp_spans_chose[one], class = 'kit-span']
+
+--- a span of exp-spans pressed: it is the span picked
+fn exp_spans_chose[k]
+    exp_spans_picked = '`k`'
+
+--- the span picked in exp-spans, none where none is
+fn exp_spans_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.id[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive exp_spans_row
+    f = spans
+    if not f.ok
+        return f
+    return exp_spans_row_of[f, exp_spans_picked]
+
+--- shows exp-span-name: the name of span-picked
+view _exp_span_name[r]
+    if len[r] eq 0
+        return views.labelled['exp-span-name', 'Span', '—']
+    return views.labelled['exp-span-name', 'Span', '`r.name[0]`']
+
+--- shows exp-span-status: the status of span-picked
+view _exp_span_status[r]
+    if len[r] eq 0
+        return views.words['exp-span-status', 'status']
+    return views.words['exp-span-status', '`r.status[0]`']
+
+--- shows exp-span-inputs: the inputs of span-picked
+view _exp_span_inputs[r]
+    if len[r] eq 0
+        return views.block['exp-span-inputs', 'Inputs', '']
+    return views.block['exp-span-inputs', 'Inputs', '`r.inputs[0]`']
+
+--- shows exp-span-outputs: the outputs of span-picked
+view _exp_span_outputs[r]
+    if len[r] eq 0
+        return views.block['exp-span-outputs', 'Outputs', '']
+    return views.block['exp-span-outputs', 'Outputs', '`r.outputs[0]`']
+
+--- shows exp-span-attributes: the attributes of span-picked
+view _exp_span_attributes[r]
+    if len[r] eq 0
+        return views.block['exp-span-attributes', 'Attributes', '']
+    return views.block['exp-span-attributes', 'Attributes', '`r.attributes[0]`']
+
+--- shows exp-assessments: assessments as the design names and formats its columns
+fn exp_assessments_shown[f]
+    g = f
+    g = rename[g, 'name', 'Name']
+    g = rename[g, 'value', 'Value']
+    g = rename[g, 'rationale', 'Why']
+    g = rename[g, 'source', 'By']
+    return g
+
+view _exp_assessments[]
+    asked = assessments
+    if not asked.ok
+        return views.refused['assessments could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No feedback yet']
+    return table[exp_assessments_shown[asked], page = 50]
+
+--- ---- the page's groups ----
+
+view _exp_no_experiments_yet[]
+    if not (exp_none_showing or exp_first_new_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['exp-no-experiments-yet', 'No experiments yet', stack[
+        _exp_none_while[],
+        row[
+            _exp_first_new_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- exp-none: shown while none-yet has rows
+derive exp_none_showing
+    asked = none_yet
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_none_while[]
+    if not exp_none_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['exp-none', 'No experiments yet']
+
+--- exp-first-new: shown while none-yet has rows
+derive exp_first_new_showing
+    asked = none_yet
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_first_new_while[]
+    if not exp_first_new_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New experiment', click = exp_first_new_pressed, id = 'exp-first-new', class = 'primary']
+
+view _exp_experiments[]
+    if not (exp_list_showing or exp_list_new_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['exp-experiments', 'Experiments', stack[
+        _exp_list_while[],
+        row[
+            _exp_list_new_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- exp-list: shown while listed has rows
+derive exp_list_showing
+    asked = listed
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_list_while[]
+    if not exp_list_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_exp_list[], id = 'exp-list']
+
+--- exp-list-new: shown while listed has rows
+derive exp_list_new_showing
+    asked = listed
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_list_new_while[]
+    if not exp_list_new_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New', click = exp_list_new_pressed, id = 'exp-list-new']
+
+view _exp_experiment[]
+    r_shown = shown
+    r_tab_names = tab_names
+    return views.card['exp-experiment', 'Experiment', stack[
+        _exp_name_while[r_shown],
+        _exp_id_while[r_shown],
+        row[
+            _exp_rename_while[],
+            _exp_delete_while[],
+            _exp_done_while[],
+            tabs[exp_tab_choices[r_tab_names], exp_tab, id = 'exp-tab', class = 'ctl', tip = 'View'],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- exp-name: shown while shown has rows
+derive exp_name_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_name_while[r_shown]
+    if not exp_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_name[r_shown]
+
+--- exp-id: shown while shown has rows
+derive exp_id_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_id_while[r_shown]
+    if not exp_id_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_id[r_shown]
+
+--- exp-rename: shown while shown has rows
+derive exp_rename_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_rename_while[]
+    if not exp_rename_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Rename', click = exp_rename_pressed, id = 'exp-rename']
+
+--- exp-delete: shown while shown has rows
+derive exp_delete_showing
+    asked = shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_delete_while[]
+    if not exp_delete_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Delete', click = exp_delete_pressed, confirm = 'Delete this experiment? Its runs are kept, and it can be restored.', id = 'exp-delete']
+
+--- exp-done: shown while the page tells what was done
+derive exp_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _exp_done_while[]
+    if not exp_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['exp-done', done_words, 'success']
+
+view _exp_new_experiment[]
+    if not (exp_new_name_showing or exp_create_showing or exp_new_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['exp-new-experiment', 'New experiment', form[
+        row[
+            _exp_new_name_while[],
+            _exp_create_while[],
+            _exp_new_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = exp_create_pressed]]
+
+--- exp-new-name: shown while naming has rows
+derive exp_new_name_showing
+    asked = naming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_new_name_while[]
+    if not exp_new_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Name', exp_new_name, type = 'text', id = 'exp-new-name', class = 'ctl']
+
+--- exp-create: shown while naming has rows
+derive exp_create_showing
+    asked = naming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_create_while[]
+    if not exp_create_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Create', click = exp_create_pressed, id = 'exp-create', class = 'primary']
+
+--- exp-new-cancel: shown while naming has rows
+derive exp_new_cancel_showing
+    asked = naming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_new_cancel_while[]
+    if not exp_new_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = exp_new_cancel_pressed, id = 'exp-new-cancel']
+
+--- exp-new-experiment drawn as a dialog: open while any of its parts is shown
+derive exp_new_experiment_open
+    return exp_new_name_showing or exp_create_showing or exp_new_cancel_showing
+
+view _exp_new_experiment_layer[]
+    return modal[stack[
+        _exp_new_experiment[],
+        gap = 's', class = 'kit-layer'], open = exp_new_experiment_open]
+
+view _exp_rename_the_experiment[]
+    if not (exp_rename_name_showing or exp_rename_save_showing or exp_rename_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['exp-rename-the-experiment', 'Rename the experiment', form[
+        row[
+            _exp_rename_name_while[],
+            _exp_rename_save_while[],
+            _exp_rename_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = exp_rename_save_pressed]]
+
+--- exp-rename-name: shown while renaming has rows
+derive exp_rename_name_showing
+    asked = renaming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_rename_name_while[]
+    if not exp_rename_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Name', exp_rename_name, type = 'text', id = 'exp-rename-name', class = 'ctl']
+
+--- exp-rename-save: shown while renaming has rows
+derive exp_rename_save_showing
+    asked = renaming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_rename_save_while[]
+    if not exp_rename_save_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Rename', click = exp_rename_save_pressed, id = 'exp-rename-save', class = 'primary']
+
+--- exp-rename-cancel: shown while renaming has rows
+derive exp_rename_cancel_showing
+    asked = renaming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_rename_cancel_while[]
+    if not exp_rename_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = exp_rename_cancel_pressed, id = 'exp-rename-cancel']
+
+--- exp-rename-the-experiment drawn as a dialog: open while any of its parts is shown
+derive exp_rename_the_experiment_open
+    return exp_rename_name_showing or exp_rename_save_showing or exp_rename_cancel_showing
+
+view _exp_rename_the_experiment_layer[]
+    return modal[stack[
+        _exp_rename_the_experiment[],
+        gap = 's', class = 'kit-layer'], open = exp_rename_the_experiment_open]
+
+view _exp_trace[]
+    if not (exp_trace_close_showing or exp_trace_id_showing or exp_spans_empty_showing or exp_spans_showing or exp_span_hint_showing or exp_span_name_showing or exp_span_status_showing or exp_span_inputs_showing or exp_span_outputs_showing or exp_span_attributes_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_trace_info = trace_info
+    r_span_picked = span_picked
+    return views.card['exp-trace', 'Trace', stack[
+        row[
+            _exp_trace_close_while[],
+            gap = 's', align = 'end', wrap = true],
+        _exp_trace_id_while[r_trace_info],
+        _exp_spans_empty_while[],
+        _exp_spans_while[],
+        _exp_span_hint_while[],
+        _exp_span_name_while[r_span_picked],
+        _exp_span_status_while[r_span_picked],
+        _exp_span_inputs_while[r_span_picked],
+        _exp_span_outputs_while[r_span_picked],
+        _exp_span_attributes_while[r_span_picked],
+        gap = 's']]
+
+--- exp-trace-close: shown while a row of exp-traces is picked
+derive exp_trace_close_showing
+    return exp_traces_picked ne ''
+
+view _exp_trace_close_while[]
+    if not exp_trace_close_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Close', click = exp_trace_close_pressed, disabled = exp_traces_picked eq '', id = 'exp-trace-close']
+
+--- exp-trace-id: shown while trace-info has rows
+derive exp_trace_id_showing
+    asked = trace_info
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_trace_id_while[r_trace_info]
+    if not exp_trace_id_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_trace_id[r_trace_info]
+
+--- exp-spans-empty: shown while no-spans has rows
+derive exp_spans_empty_showing
+    asked = no_spans
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_spans_empty_while[]
+    if not exp_spans_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['exp-spans-empty', 'This trace has no spans kept']
+
+--- exp-spans: shown while spans has rows
+derive exp_spans_showing
+    asked = spans
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_spans_while[]
+    if not exp_spans_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_spans[]
+
+--- exp-span-hint: shown while span-hint has rows
+derive exp_span_hint_showing
+    asked = span_hint
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_span_hint_while[]
+    if not exp_span_hint_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['exp-span-hint', 'Pick a span for its inputs, outputs and attributes']
+
+--- exp-span-name: shown while span-picked has rows
+derive exp_span_name_showing
+    asked = span_picked
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_span_name_while[r_span_picked]
+    if not exp_span_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_span_name[r_span_picked]
+
+--- exp-span-status: shown while span-picked has rows
+derive exp_span_status_showing
+    asked = span_picked
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_span_status_while[r_span_picked]
+    if not exp_span_status_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_span_status[r_span_picked]
+
+--- exp-span-inputs: shown while span-picked has rows
+derive exp_span_inputs_showing
+    asked = span_picked
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_span_inputs_while[r_span_picked]
+    if not exp_span_inputs_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_span_inputs[r_span_picked]
+
+--- exp-span-outputs: shown while span-picked has rows
+derive exp_span_outputs_showing
+    asked = span_picked
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_span_outputs_while[r_span_picked]
+    if not exp_span_outputs_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_span_outputs[r_span_picked]
+
+--- exp-span-attributes: shown while span-picked has rows
+derive exp_span_attributes_showing
+    asked = span_picked
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_span_attributes_while[r_span_picked]
+    if not exp_span_attributes_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_span_attributes[r_span_picked]
+
+--- exp-trace drawn as a drawer: open while any of its parts is shown
+derive exp_trace_open
+    return exp_trace_close_showing or exp_trace_id_showing or exp_spans_empty_showing or exp_spans_showing or exp_span_hint_showing or exp_span_name_showing or exp_span_status_showing or exp_span_inputs_showing or exp_span_outputs_showing or exp_span_attributes_showing or exp_assessments_showing or exp_feedback_why_showing or exp_good_showing or exp_bad_showing
+
+view _exp_trace_layer[]
+    return drawer[stack[
+        _exp_trace[],
+        _exp_feedback[],
+        gap = 's', class = 'kit-layer'], open = exp_trace_open, side = 'right']
+
+view _exp_feedback[]
+    if not (exp_assessments_showing or exp_feedback_why_showing or exp_good_showing or exp_bad_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['exp-feedback', 'Feedback', stack[
+        _exp_assessments_while[],
+        row[
+            _exp_feedback_why_while[],
+            _exp_good_while[],
+            _exp_bad_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- exp-assessments: shown while a row of exp-traces is picked
+derive exp_assessments_showing
+    return exp_traces_picked ne ''
+
+view _exp_assessments_while[]
+    if not exp_assessments_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_exp_assessments[], id = 'exp-assessments']
+
+--- exp-feedback-why: shown while a row of exp-traces is picked
+derive exp_feedback_why_showing
+    return exp_traces_picked ne ''
+
+view _exp_feedback_why_while[]
+    if not exp_feedback_why_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Why (optional)', exp_feedback_why, type = 'text', id = 'exp-feedback-why', class = 'ctl']
+
+--- exp-good: shown while a row of exp-traces is picked
+derive exp_good_showing
+    return exp_traces_picked ne ''
+
+view _exp_good_while[]
+    if not exp_good_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Good', click = exp_good_pressed, disabled = exp_traces_picked eq '', id = 'exp-good']
+
+--- exp-bad: shown while a row of exp-traces is picked
+derive exp_bad_showing
+    return exp_traces_picked ne ''
+
+view _exp_bad_while[]
+    if not exp_bad_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Bad', click = exp_bad_pressed, disabled = exp_traces_picked eq '', id = 'exp-bad']
+
+view _exp_runs_group[]
+    if not (exp_filter_showing or exp_clear_showing or exp_show_deleted_showing or exp_grammar_showing or exp_problem_showing or exp_pick_hint_showing or exp_picked_showing or exp_compare_showing or exp_open_showing or exp_chart_them_showing or exp_delete_picked_showing or exp_restore_showing or exp_clear_picks_showing or exp_runs_empty_showing or exp_runs_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_problem = problem
+    r_picked_count = picked_count
+    r_no_runs = no_runs
+    return views.card['exp-runs-group', 'Runs', stack[
+        row[
+            _exp_filter_while[],
+            _exp_clear_while[],
+            _exp_show_deleted_while[],
+            gap = 's', align = 'end', wrap = true],
+        _exp_grammar_while[],
+        _exp_problem_while[r_problem],
+        _exp_pick_hint_while[],
+        _exp_picked_while[r_picked_count],
+        row[
+            _exp_compare_while[],
+            _exp_open_while[],
+            _exp_chart_them_while[],
+            _exp_delete_picked_while[],
+            _exp_restore_while[],
+            _exp_clear_picks_while[],
+            gap = 's', align = 'end', wrap = true],
+        _exp_runs_empty_while[r_no_runs],
+        _exp_runs_while[],
+        gap = 's']]
+
+--- exp-filter: shown while on-runs has rows
+derive exp_filter_showing
+    asked = on_runs
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_filter_while[]
+    if not exp_filter_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Filter', exp_filter, type = 'text', id = 'exp-filter', tip = 'Typed, the runs are filtered by it (on Enter or on leaving the field)', class = 'ctl']
+
+--- exp-clear: shown while on-runs has rows
+derive exp_clear_showing
+    asked = on_runs
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_clear_while[]
+    if not exp_clear_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Clear', click = exp_clear_pressed, id = 'exp-clear']
+
+--- exp-show-deleted: shown while on-runs has rows
+derive exp_show_deleted_showing
+    asked = on_runs
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_show_deleted_while[]
+    if not exp_show_deleted_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return checkbox['Show deleted', exp_show_deleted, id = 'exp-show-deleted', class = 'ctl']
+
+--- exp-grammar: shown while on-runs has rows
+derive exp_grammar_showing
+    asked = on_runs
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_grammar_while[]
+    if not exp_grammar_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['exp-grammar', 'MLflow\'s grammar: metrics.rmse < 1 and params.lr = \'0.1\' and tags.team = \'lab\' and attributes.status = \'FINISHED\'']
+
+--- exp-problem: shown while problem has rows
+derive exp_problem_showing
+    asked = problem
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_problem_while[r_problem]
+    if not exp_problem_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_problem[r_problem]
+
+--- exp-pick-hint: shown while pick-hint has rows
+derive exp_pick_hint_showing
+    asked = pick_hint
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_pick_hint_while[]
+    if not exp_pick_hint_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['exp-pick-hint', 'Pick runs to compare them or to chart them together']
+
+--- exp-picked: shown while picked-count has rows
+derive exp_picked_showing
+    asked = picked_count
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_picked_while[r_picked_count]
+    if not exp_picked_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_picked[r_picked_count]
+
+--- exp-compare: shown while picked-count has rows
+derive exp_compare_showing
+    asked = picked_count
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_compare_while[]
+    if not exp_compare_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Compare', href = '/compare/`exp_runs_picked`', id = 'exp-compare', class = 'button kit-go']
+
+--- what exp-open hands as run: the id of one-picked
+derive exp_open_hands_run
+    asked = one_picked
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.id[0]`'
+
+--- exp-open: shown while one-picked has rows
+derive exp_open_showing
+    asked = one_picked
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_open_while[]
+    if not exp_open_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Open run', href = '/runs/`exp_open_hands_run`', id = 'exp-open', class = 'button kit-go']
+
+--- exp-chart-them: shown while picked-count has rows
+derive exp_chart_them_showing
+    asked = picked_count
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_chart_them_while[]
+    if not exp_chart_them_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Chart them', click = exp_chart_them_pressed, id = 'exp-chart-them']
+
+--- exp-delete-picked: shown while picked-count has rows
+derive exp_delete_picked_showing
+    asked = picked_count
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_delete_picked_while[]
+    if not exp_delete_picked_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Delete', click = exp_delete_picked_pressed, disabled = exp_runs_picked eq '', confirm = 'Delete the runs picked? They can be restored.', id = 'exp-delete-picked']
+
+--- exp-restore: shown while deleted-picked has rows
+derive exp_restore_showing
+    asked = deleted_picked
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_restore_while[]
+    if not exp_restore_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Restore', click = exp_restore_pressed, disabled = exp_runs_picked eq '', id = 'exp-restore']
+
+--- exp-clear-picks: shown while picked-count has rows
+derive exp_clear_picks_showing
+    asked = picked_count
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_clear_picks_while[]
+    if not exp_clear_picks_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Clear', click = exp_clear_picks_pressed, disabled = exp_runs_picked eq '', id = 'exp-clear-picks']
+
+--- exp-runs-empty: shown while no-runs has rows
+derive exp_runs_empty_showing
+    asked = no_runs
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_runs_empty_while[r_no_runs]
+    if not exp_runs_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_runs_empty[r_no_runs]
+
+--- exp-runs: shown while runs has rows
+derive exp_runs_showing
+    asked = runs
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_runs_while[]
+    if not exp_runs_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_exp_runs[], id = 'exp-runs']
+
+view _exp_models_group[]
+    if not (exp_models_empty_showing or exp_models_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_no_models = no_models
+    return views.card['exp-models-group', 'Models', stack[
+        _exp_models_empty_while[r_no_models],
+        _exp_models_while[],
+        gap = 's']]
+
+--- exp-models-empty: shown while no-models has rows
+derive exp_models_empty_showing
+    asked = no_models
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_models_empty_while[r_no_models]
+    if not exp_models_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_models_empty[r_no_models]
+
+--- exp-models: shown while models has rows
+derive exp_models_showing
+    asked = models
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_models_while[]
+    if not exp_models_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_exp_models[], id = 'exp-models']
+
+view _exp_traces_group[]
+    if not (exp_traces_empty_showing or exp_traces_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_no_traces = no_traces
+    return views.card['exp-traces-group', 'Traces', stack[
+        _exp_traces_empty_while[r_no_traces],
+        _exp_traces_while[],
+        gap = 's']]
+
+--- exp-traces-empty: shown while no-traces has rows
+derive exp_traces_empty_showing
+    asked = no_traces
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_traces_empty_while[r_no_traces]
+    if not exp_traces_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_traces_empty[r_no_traces]
+
+--- exp-traces: shown while traces has rows
+derive exp_traces_showing
+    asked = traces
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_traces_while[]
+    if not exp_traces_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_exp_traces[], id = 'exp-traces']
+
+view _exp_charts_group[]
+    if not (exp_charts_empty_showing or exp_axis_showing or exp_charted_showing or exp_charts_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_axes = axes
+    r_charted = charted
+    return views.card['exp-charts-group', 'Charts', stack[
+        _exp_charts_empty_while[],
+        row[
+            _exp_axis_while[r_axes],
+            gap = 's', align = 'end', wrap = true],
+        _exp_charted_while[r_charted],
+        _exp_charts_while[],
+        gap = 's']]
+
+--- exp-charts-empty: shown while no-charts has rows
+derive exp_charts_empty_showing
+    asked = no_charts
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_charts_empty_while[]
+    if not exp_charts_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['exp-charts-empty', 'No metrics to chart in the runs shown.']
+
+--- exp-axis: shown while on-charts has rows
+derive exp_axis_showing
+    asked = on_charts
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_axis_while[r_axes]
+    if not exp_axis_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return radio[exp_axis_choices[r_axes], exp_axis, id = 'exp-axis', class = 'ctl', tip = 'x axis']
+
+--- exp-charted: shown while charted has rows
+derive exp_charted_showing
+    asked = charted
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_charted_while[r_charted]
+    if not exp_charted_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_charted[r_charted]
+
+--- exp-charts: shown while metric-lines has rows
+derive exp_charts_showing
+    asked = metric_lines
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _exp_charts_while[]
+    if not exp_charts_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _exp_charts[]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _exp_no_experiments_yet[],
+        _exp_experiments[],
+        _exp_experiment[],
+        _exp_runs_group[],
+        _exp_models_group[],
+        _exp_traces_group[],
+        _exp_charts_group[],
+        _exp_new_experiment_layer[],
+        _exp_rename_the_experiment_layer[],
+        _exp_trace_layer[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        button['New experiment', click = exp_new_pressed, id = 'exp-new'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Experiments', 'Experiments', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/experiments.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_keep_the_experiments_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="exp-tab"' in html[a], 'exp-tab is shown']
+    click[a, exp_new_pressed]
+    assert['id="exp-new-name"' in html[a], 'exp-new-name is shown']
+    change[a, 'exp_new_name', 'a-made-up-experiment']
+    click[a, exp_new_cancel_pressed]
+    assert['id="exp-tab"' in html[a], 'exp-tab is shown']

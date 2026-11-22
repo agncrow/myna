@@ -1,0 +1,12 @@
+# The Ask page is not built yet: it says what it will be, and sends the
+# reader to the notebooks, where a cell can call a model meanwhile.
+flow:
+  id: open-the-notebooks
+  label: The Ask page sends the reader to the notebooks
+  page: ask
+  takes:
+    - { press: ask-open-notebooks }
+  does:
+    - { id: open, label: Open the notebooks, trigger: { press: ask-open-notebooks }, go: code }
+  steps:
+    - press: ask-open-notebooks

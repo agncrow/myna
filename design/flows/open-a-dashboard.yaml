@@ -1,0 +1,23 @@
+# Dashboards, as the page opens: the dashboard its address names (the
+# tabs' `dashboard_list`), else the first, put in the tabs, and how often
+# the scheduler refreshes it put in the select (custom/dashboards.co).
+flow:
+  id: open-a-dashboard
+  label: The page opens on the dashboard its address names, else the first
+  page: dashboards
+  starts: opening
+  takes:
+    - { element: dashboard-list }
+    - { element: dashboard-every }
+  does:
+    - id: opened
+      label: Put the dashboard shown in the tabs and its refresh in the select
+      custom: dashboards.opened
+      as: function
+      with: [dashboard-list]
+      gives: opening
+      fills:
+        - { input: dashboard-list, column: name }
+        - { input: dashboard-every, column: every }
+  gives:
+    - { id: opening, shape: row, reach: flow, columns: [name, every] }

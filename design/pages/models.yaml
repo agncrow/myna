@@ -1,0 +1,88 @@
+# Drafted from the current page (myna/models.co, 2026-11-18); since
+# 2026-11-20 Build writes it (flows/keep-the-models.yaml): the list alone,
+# its tabs the kit's tabs `mdl-tab`, each tab's parts shown while it is
+# picked. A model's page is a page of its own (pages/model.yaml,
+# /models/<name>), opened by a model picked and Open.
+page:
+  id: models
+  groups:
+    - id: mdl-register-a-model
+      label: Register a model
+    - id: mdl-registry
+      label: Registry
+    - id: mdl-models
+      label: Models
+    - id: mdl-prompts-group
+      label: Prompts
+  elements:
+    - id: mdl-register
+      type: button
+      label: Register a model
+      place: top
+
+    - id: mdl-new-name
+      type: textfield
+      label: Name
+      group: mdl-register-a-model
+      required: true
+    - id: mdl-new-description
+      type: textfield
+      label: Description
+      group: mdl-register-a-model
+    - id: mdl-new-cancel
+      type: button
+      label: Cancel
+      group: mdl-register-a-model
+    - id: mdl-new-register
+      type: button
+      label: Register
+      group: mdl-register-a-model
+      primary: true
+
+    - id: mdl-tab
+      type: tabs
+      label: Registry
+      group: mdl-registry
+    - id: mdl-done
+      type: notice
+      label: Registered
+      group: mdl-registry
+      look: { tone: success }
+
+    # Models
+    - id: mdl-filter
+      type: textfield
+      label: Filter by name
+      group: mdl-models
+    - id: mdl-models-empty
+      type: text
+      label: No registered models yet.
+      group: mdl-models
+    - id: mdl-list
+      type: table
+      label: Models
+      group: mdl-models
+    - id: mdl-open
+      type: button
+      label: Open
+      group: mdl-models
+      primary: true
+
+    # Prompts
+    - id: mdl-prompt-filter
+      type: textfield
+      label: Filter by name
+      group: mdl-prompts-group
+    - id: mdl-prompts-empty
+      type: text
+      label: No prompts yet.
+      group: mdl-prompts-group
+    - id: mdl-prompts
+      type: table
+      label: Prompts
+      group: mdl-prompts-group
+    - id: mdl-prompt-open
+      type: button
+      label: Open
+      group: mdl-prompts-group
+      primary: true

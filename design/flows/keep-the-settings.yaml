@@ -1,0 +1,52 @@
+# Settings: the workspace's name (kept in the workspace's folder, so every
+# server of it shows the same one), its folder, how long a run of the open
+# project may take (kept in its manifest) and what runs the cells, each read
+# by custom code (custom/settings.co). Edit fills the form from what is kept
+# and draws it in place of the lines; Save keeps it, an admin's alone,
+# refused by the custom code on the server (handed the reader's role), and
+# gives the lines back, saying it is saved.
+flow:
+  id: keep-the-settings
+  label: The workspace's settings are read, edited, and saved by an admin
+  page: settings
+  takes:
+    - { element: set-name }
+    - { element: set-time-limit }
+    - { press: set-edit }
+    - { press: set-save }
+    - { press: set-new-notebook }
+  asks:
+    - { id: kept, label: What is kept, custom: settings.kept, with: [], columns: [workspace, folder, limit, runner] }
+  does:
+    - id: edit
+      label: Edit the settings
+      trigger: { press: set-edit }
+      custom: settings.editing
+      as: function
+      with: []
+      gives: editing
+      fills:
+        - { input: set-name, column: name }
+        - { input: set-time-limit, column: limit }
+    - { id: save, label: Save the settings, trigger: { press: set-save }, custom: settings.save, as: function, with: [set-name, set-time-limit, reader-role], clears: [editing], again: [kept], done: Saved }
+    - { id: new-notebook, label: A new notebook, trigger: { press: set-new-notebook }, go: code, with: [{ input: naming, value: 'true' }] }
+  gives:
+    - { id: kept, shape: row, reach: flow, columns: [workspace, folder, limit, runner] }
+    - { id: editing, shape: row, reach: flow, columns: [name, limit] }
+  shows:
+    - { element: set-workspace, reads: kept, column: workspace, while: { no-rows: editing } }
+    - { element: set-folder, reads: kept, column: folder, while: { no-rows: editing } }
+    - { element: set-limit, reads: kept, column: limit, while: { no-rows: editing } }
+    - { element: set-runner, reads: kept, column: runner, while: { no-rows: editing } }
+    - { element: set-edit, while: { no-rows: editing } }
+    - { element: set-name, while: { rows: editing } }
+    - { element: set-time-limit, while: { rows: editing } }
+    - { element: set-save, while: { rows: editing } }
+    - { element: set-saved, tells: done }
+  steps:
+    - shows: set-workspace
+    - press: set-edit
+    - shows: set-name
+    - enter: set-name
+    - press: set-save
+    - shows: set-saved

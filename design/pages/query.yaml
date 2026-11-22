@@ -1,0 +1,151 @@
+# Drafted from the hand page (myna/query.co, 2026-11-18); Build writes the
+# page since 2026-11-20 (flows/ask-a-query.yaml).
+page:
+  id: query
+  groups:
+    - id: qry-query
+      label: Query
+    - id: qry-answer-group
+      label: Answer
+    - id: qry-saved-queries
+      label: Saved queries
+  elements:
+    - id: qry-new-notebook
+      type: button
+      label: New notebook
+      place: top
+
+    - id: qry-table
+      type: select
+      label: Table
+      group: qry-query
+      required: true
+    - id: qry-verb
+      type: tabs
+      label: Verb
+      group: qry-query
+    - id: qry-columns-hint
+      type: text
+      label: columns
+      group: qry-query
+    - id: qry-by
+      type: textfield
+      label: Group by
+      group: qry-query
+      look: { wide: phone }
+    - id: qry-of
+      type: textfield
+      label: Of
+      group: qry-query
+      look: { wide: phone }
+    - id: qry-how
+      type: select
+      label: How
+      group: qry-query
+    - id: qry-where
+      type: select
+      label: Where
+      group: qry-query
+    - id: qry-op
+      type: select
+      label: is
+      group: qry-query
+    - id: qry-value
+      type: textfield
+      label: Value
+      group: qry-query
+      look: { wide: phone }
+    - id: qry-column
+      type: select
+      label: Text column
+      group: qry-query
+    - id: qry-words
+      type: textfield
+      label: Words
+      group: qry-query
+      look: { wide: phone }
+    - id: qry-columns
+      type: textfield
+      label: Columns
+      group: qry-query
+      look: { wide: phone }
+    - id: qry-rows
+      type: textfield
+      label: Rows
+      group: qry-query
+      look: { wide: phone }
+    - id: qry-run
+      type: button
+      label: Run
+      group: qry-query
+      primary: true
+    - id: qry-to-notebook
+      type: button
+      label: Open as notebook
+      group: qry-query
+    - id: qry-made
+      type: text
+      label: The query is the first cell of
+      group: qry-query
+      look: { lays: labelled }
+    - id: qry-open-made
+      type: button
+      label: Open the notebook
+      group: qry-query
+    - id: qry-answer-hint
+      type: text
+      label: Pick a table and a verb, then Run
+      group: qry-answer-group
+    - id: qry-said
+      type: text
+      label: Query · rows
+      caption: false
+      group: qry-answer-group
+    - id: qry-bars
+      type: chart
+      label: Summary bars
+      group: qry-answer-group
+    - id: qry-answer
+      type: table
+      label: Answer
+      group: qry-answer-group
+    - id: qry-save-name
+      type: textfield
+      label: Name
+      group: qry-saved-queries
+      required: true
+      look: { wide: phone }
+    - id: qry-save
+      type: button
+      label: Save
+      group: qry-saved-queries
+    - id: qry-saved
+      type: table
+      label: Saved queries
+      group: qry-saved-queries
+    - id: qry-open
+      type: button
+      label: Open
+      group: qry-saved-queries
+    - id: qry-pin
+      type: button
+      label: Pin
+      group: qry-saved-queries
+    - id: qry-remove
+      type: button
+      label: Remove
+      group: qry-saved-queries
+    - id: qry-pin-to
+      type: select
+      label: Pin to
+      group: qry-saved-queries
+    - id: qry-pin-hint
+      type: text
+      label: 'Pin puts a query on a dashboard: make one on the Dashboards page first'
+      group: qry-saved-queries
+    - id: qry-done
+      type: notice
+      label: Done
+      caption: false
+      group: qry-saved-queries
+      look: { tone: success }

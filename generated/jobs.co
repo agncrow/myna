@@ -1,0 +1,250 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page jobs, "Jobs".
+--- Its flows: run-the-jobs.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use custom.jobs as custom_jobs
+
+--- ---- what the flows take: each input, bound to its control ----
+
+
+--- ---- the row a reader picked in each table, by its key ----
+
+job_runs_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+scheduler_state_rounds = 0
+scheduler_on_rounds = 0
+
+--- ---- flow run-the-jobs: The scheduler is started or stopped, and a run's output read ----
+
+--- asks scheduler-state: custom code jobs.state, handed nothing
+derive scheduler_state
+    asked_at = now[]
+    rounds = scheduler_state_rounds
+    return custom_jobs.state[]
+
+--- asks scheduler-on: custom code jobs.scheduler_on, handed nothing
+derive scheduler_on
+    asked_at = now[]
+    rounds = scheduler_on_rounds
+    return custom_jobs.scheduler_on[]
+
+--- asks schedules: custom code jobs.schedules, handed nothing
+derive schedules
+    asked_at = now[]
+    return custom_jobs.schedules[]
+
+--- asks runs: custom code jobs.runs, handed nothing
+derive runs
+    asked_at = now[]
+    return custom_jobs.runs[]
+
+--- asks run-output: custom code jobs.output, handed job-runs
+derive run_output
+    return custom_jobs.output[job_runs_picked]
+
+--- does start: custom code jobs.start, when job-scheduler-start is pressed
+fn job_scheduler_start_pressed[]
+    got = custom_jobs.start[access.reader_role]
+    if not got.ok
+        notice['Start the scheduler: `got.reason`']
+        return
+    scheduler_state_rounds = scheduler_state_rounds + 1
+    scheduler_on_rounds = scheduler_on_rounds + 1
+
+--- does stop: custom code jobs.stop, when job-scheduler-stop is pressed
+fn job_scheduler_stop_pressed[]
+    got = custom_jobs.stop[access.reader_role]
+    if not got.ok
+        notice['Stop the scheduler: `got.reason`']
+        return
+    scheduler_state_rounds = scheduler_state_rounds + 1
+    scheduler_on_rounds = scheduler_on_rounds + 1
+
+--- does close: sets job-runs, when job-run-close is pressed
+fn job_run_close_pressed[]
+    job_runs_picked = ''
+
+--- shows job-scheduler-state: the line of scheduler-state
+view _job_scheduler_state[r]
+    if len[r] eq 0
+        return views.labelled['job-scheduler-state', 'Scheduler', '—']
+    return views.labelled['job-scheduler-state', 'Scheduler', '`r.line[0]`']
+
+--- shows job-schedules: schedules as the design names and formats its columns
+fn job_schedules_shown[f]
+    g = f
+    return g
+
+view _job_schedules[]
+    asked = schedules
+    if not asked.ok
+        return views.refused['schedules could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No notebook runs on a schedule: a notebook\'s Schedule sets one']
+    return table[job_schedules_shown[asked], page = 50]
+
+--- shows job-runs: runs as the design names and formats its columns
+--- (and marks the row picked: its run is job_runs_picked)
+fn job_runs_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.run[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _job_runs[]
+    asked = runs
+    if not asked.ok
+        return views.refused['runs could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No runs yet']
+    return table[job_runs_shown[asked, job_runs_picked], click = job_runs_chose, key = 'run', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of job-runs pressed: it is the row picked
+fn job_runs_chose[k]
+    job_runs_picked = '`k`'
+
+--- the row picked in job-runs, none where none is
+fn job_runs_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.run[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive job_runs_row
+    f = runs
+    if not f.ok
+        return f
+    return job_runs_row_of[f, job_runs_picked]
+
+--- shows job-run-output: the output of run-output
+view _job_run_output[r]
+    if len[r] eq 0
+        return views.block['job-run-output', 'Output', '']
+    return views.block['job-run-output', 'Output', '`r.output[0]`']
+
+--- ---- the page's groups ----
+
+view _job_scheduler[]
+    r_scheduler_state = scheduler_state
+    return views.card['job-scheduler', 'Scheduler', stack[
+        _job_scheduler_state[r_scheduler_state],
+        row[
+            _job_scheduler_start_while[],
+            _job_scheduler_stop_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- job-scheduler-start: shown while scheduler-on has none
+derive job_scheduler_start_showing
+    asked = scheduler_on
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _job_scheduler_start_while[]
+    if not job_scheduler_start_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Start the scheduler', click = job_scheduler_start_pressed, id = 'job-scheduler-start']
+
+--- job-scheduler-stop: shown while scheduler-on has rows
+derive job_scheduler_stop_showing
+    asked = scheduler_on
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _job_scheduler_stop_while[]
+    if not job_scheduler_stop_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Stop the scheduler', click = job_scheduler_stop_pressed, id = 'job-scheduler-stop']
+
+view _job_schedules_group[]
+    return views.card['job-schedules-group', 'Schedules', div[_job_schedules[], id = 'job-schedules']]
+
+view _job_runs_group[]
+    return views.card['job-runs-group', 'Runs', div[_job_runs[], id = 'job-runs']]
+
+view _job_run[]
+    if not (job_run_output_showing or job_run_close_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_run_output = run_output
+    return views.card['job-run', 'Run', stack[
+        _job_run_output_while[r_run_output],
+        row[
+            _job_run_close_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- job-run-output: shown while a row of job-runs is picked
+derive job_run_output_showing
+    return job_runs_picked ne ''
+
+view _job_run_output_while[r_run_output]
+    if not job_run_output_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _job_run_output[r_run_output]
+
+--- job-run-close: shown while a row of job-runs is picked
+derive job_run_close_showing
+    return job_runs_picked ne ''
+
+view _job_run_close_while[]
+    if not job_run_close_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Close', click = job_run_close_pressed, disabled = job_runs_picked eq '', id = 'job-run-close']
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _job_scheduler[],
+        _job_schedules_group[],
+        _job_runs_group[],
+        _job_run[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        a['New notebook', href = '/?naming=true', id = 'job-new-notebook', class = 'button kit-go'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Jobs', 'Jobs', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/jobs.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_run_the_jobs_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="job-scheduler-state"' in html[a], 'job-scheduler-state is shown']
+    assert['id="job-scheduler-start"' in html[a], 'job-scheduler-start is shown']

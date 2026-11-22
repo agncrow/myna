@@ -1,0 +1,293 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page settings, "Settings".
+--- Its flows: keep-the-settings, pick-the-theme.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use design.rows as table_rows
+use kit.views
+use custom.settings as custom_settings
+
+--- ---- what the flows take: each input, bound to its control ----
+
+set_name = ''
+set_time_limit = 0
+set_theme = ''
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+kept_rounds = 0
+themes_rounds = 0
+
+--- ---- what the flows give ----
+
+--- editing: one row, to its flow (flow keep-the-settings)
+editing = frame.new[]
+
+--- ---- flow keep-the-settings: The workspace's settings are read, edited, and saved by an admin ----
+
+--- asks kept: custom code settings.kept, handed nothing
+derive kept
+    rounds = kept_rounds
+    return custom_settings.kept[]
+
+--- does edit: custom code settings.editing, when set-edit is pressed
+fn set_edit_pressed[]
+    done_words = ''
+    got = custom_settings.editing[]
+    if not got.ok
+        notice['Edit: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        set_name = '`got.name[0]`'
+        set_time_limit = [table_rows.whole_or['`got.limit[0]`', set_time_limit]][0]
+
+--- does save: custom code settings.save, when set-save is pressed
+fn set_save_pressed[]
+    done_words = ''
+    got = custom_settings.save[set_name, set_time_limit, access.reader_role]
+    if not got.ok
+        notice['Save: `got.reason`']
+        return
+    editing = frame.new[]
+    kept_rounds = kept_rounds + 1
+    done_words = 'Saved'
+    done_for = done_reader
+
+--- shows set-workspace: the workspace of kept
+view _set_workspace[r]
+    if len[r] eq 0
+        return views.labelled['set-workspace', 'Workspace', '—']
+    return views.labelled['set-workspace', 'Workspace', '`r.workspace[0]`']
+
+--- shows set-folder: the folder of kept
+view _set_folder[r]
+    if len[r] eq 0
+        return views.labelled['set-folder', 'The workspace\'s folder', '—']
+    return views.labelled['set-folder', 'The workspace\'s folder', '`r.folder[0]`']
+
+--- shows set-limit: the limit of kept
+view _set_limit[r]
+    if len[r] eq 0
+        return views.labelled['set-limit', 'A run may take', '—']
+    return views.labelled['set-limit', 'A run may take', '`r.limit[0]`']
+
+--- shows set-runner: the runner of kept
+view _set_runner[r]
+    if len[r] eq 0
+        return views.labelled['set-runner', 'Runs cells with', '—']
+    return views.labelled['set-runner', 'Runs cells with', '`r.runner[0]`']
+
+--- ---- flow pick-the-theme: The reader's theme is picked and kept by the frame ----
+
+--- asks themes: custom code settings.themes, handed reader
+derive themes
+    rounds = themes_rounds
+    return custom_settings.themes[workbench.shell_who]
+
+--- does keep-theme: the frame's shell_set_theme, handed set-theme, then empties Theme, when set-theme is changed
+fn set_theme_changed[]
+    done_words = ''
+    workbench.shell_set_theme[set_theme]
+    set_theme = ''
+    themes_rounds = themes_rounds + 1
+
+--- the choices of set-theme: the option of themes
+fn set_theme_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- ---- the page's groups ----
+
+view _set_workspace_group[]
+    if not (set_workspace_showing or set_folder_showing or set_limit_showing or set_runner_showing or set_edit_showing or set_name_showing or set_time_limit_showing or set_save_showing or set_saved_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_kept = kept
+    return views.card['set-workspace-group', 'Workspace', stack[
+        _set_workspace_while[r_kept],
+        _set_folder_while[r_kept],
+        _set_limit_while[r_kept],
+        _set_runner_while[r_kept],
+        row[
+            _set_edit_while[],
+            _set_name_while[],
+            _set_time_limit_while[],
+            _set_save_while[],
+            _set_saved_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- set-workspace: shown while editing has none
+derive set_workspace_showing
+    asked = editing
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _set_workspace_while[r_kept]
+    if not set_workspace_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _set_workspace[r_kept]
+
+--- set-folder: shown while editing has none
+derive set_folder_showing
+    asked = editing
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _set_folder_while[r_kept]
+    if not set_folder_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _set_folder[r_kept]
+
+--- set-limit: shown while editing has none
+derive set_limit_showing
+    asked = editing
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _set_limit_while[r_kept]
+    if not set_limit_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _set_limit[r_kept]
+
+--- set-runner: shown while editing has none
+derive set_runner_showing
+    asked = editing
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _set_runner_while[r_kept]
+    if not set_runner_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _set_runner[r_kept]
+
+--- set-edit: shown while editing has none
+derive set_edit_showing
+    asked = editing
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _set_edit_while[]
+    if not set_edit_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Edit', click = set_edit_pressed, id = 'set-edit']
+
+--- set-name: shown while editing has rows
+derive set_name_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _set_name_while[]
+    if not set_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Workspace name', set_name, type = 'text', id = 'set-name', class = 'ctl']
+
+--- set-time-limit: shown while editing has rows
+derive set_time_limit_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _set_time_limit_while[]
+    if not set_time_limit_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Time limit for a run in this project, in seconds', set_time_limit, type = 'number', id = 'set-time-limit', class = 'ctl']
+
+--- set-save: shown while editing has rows
+derive set_save_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _set_save_while[]
+    if not set_save_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Save', click = set_save_pressed, id = 'set-save', class = 'primary']
+
+--- set-saved: shown while the page tells what was done
+derive set_saved_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _set_saved_while[]
+    if not set_saved_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['set-saved', done_words, 'success']
+
+view _set_theme_group[]
+    r_themes = themes
+    return views.card['set-theme-group', 'Theme', row[
+        label['Theme', select[set_theme_choices[r_themes], set_theme, id = 'set-theme', class = 'ctl', change = set_theme_changed]],
+        gap = 's', align = 'end', wrap = true]]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _set_workspace_group[],
+        _set_theme_group[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        a['New notebook', href = '/?naming=true', id = 'set-new-notebook', class = 'button kit-go'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Settings', 'Settings', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/settings.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_keep_the_settings_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="set-workspace"' in html[a], 'set-workspace is shown']
+    click[a, set_edit_pressed]
+    assert['id="set-name"' in html[a], 'set-name is shown']
+    change[a, 'set_name', 'Myna']
+    click[a, set_save_pressed]
+    assert['id="set-saved"' in html[a], 'set-saved is shown']
+
+test flow_pick_the_theme_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="set-theme"' in html[a], 'set-theme is shown']
+    change[a, 'set_theme', 'System']
+    assert['id="set-theme"' in html[a], 'set-theme is shown']

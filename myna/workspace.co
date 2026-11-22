@@ -545,8 +545,11 @@ struct Tile [title, draw, query]
 --- scheduler refreshes it (0, never), its tiles, the page of the
 --- app's own that shows it ('' for the tiles; docs/platform.md, Myna as
 --- a package) and the name the sidebar's link to that page has ('' for
---- the dashboard's own name: `nav` in the manifest)
-struct Board [name, program, about, param_names, param_defaults, every, tiles, page, nav]
+--- the dashboard's own name: `nav` in the manifest), and the roles that
+--- may see that page (`see`, a grant's roles on the project: owner,
+--- editor, viewer; [] for every role), which the frame leaves it out of
+--- the sidebar for anyone else
+struct Board [name, program, about, param_names, param_defaults, every, tiles, page, nav, see]
 
 --- a notebook's schedule: every how many seconds it runs, since when
 struct Schedule [notebook, every, since]
@@ -629,7 +632,7 @@ fn _tile_query[x]
     return _query_in[tq]
 
 fn _board_in[b]
-    return Board[_field[b, 'name'], _field[b, 'program'], _field[b, 'about'], _each[b, 'params', 'name'], _each[b, 'params', 'default'], _whole[_field[b, 'every'], 0], _tiles_in[b], _field[b, 'page'], _field[b, 'nav']]
+    return Board[_field[b, 'name'], _field[b, 'program'], _field[b, 'about'], _each[b, 'params', 'name'], _each[b, 'params', 'default'], _whole[_field[b, 'every'], 0], _tiles_in[b], _field[b, 'page'], _field[b, 'nav'], _texts[b, 'see']]
 
 fn _boards_in[j]
     found = []
@@ -734,6 +737,8 @@ fn _board_json[b]
         lines = push[lines, '      "page": `_jtext[b.page]`,']
     if b.nav ne ''
         lines = push[lines, '      "nav": `_jtext[b.nav]`,']
+    if len[b.see] gt 0
+        lines = push[lines, '      "see": `_jtexts[b.see]`,']
     if len[tiles] eq 0
         lines = push[lines, '      "tiles": []']
     else
@@ -1441,7 +1446,7 @@ fn board_named[name]
     for b in current_manifest[].dashboards
         if b.name eq name
             return b
-    return Board[name, '', '', [], [], 0, [], '', '']
+    return Board[name, '', '', [], [], 0, [], '', '', []]
 
 --- the dashboards an app's own pages show (each names its page), in the
 --- manifest's order
@@ -1449,6 +1454,16 @@ fn paged[]
     kept = []
     for b in current_manifest[].dashboards
         if b.page ne ''
+            kept = push[kept, b]
+    return kept
+
+--- the dashboards of the app's own pages a reader of a role in the app
+--- may see (`see`: every role where a page says none; a reader of no role
+--- sees none of them)
+fn paged_for[role]
+    kept = []
+    for b in paged[]
+        if len[b.see] eq 0 or role in b.see
             kept = push[kept, b]
     return kept
 
@@ -1513,7 +1528,7 @@ fn put_board[dash, every, live]
         else
             kept = push[kept, b]
     if live and not found
-        kept = push[kept, Board[dash, '', '', [], [], every, [], '', '']]
+        kept = push[kept, Board[dash, '', '', [], [], every, [], '', '', []]]
     m.dashboards = kept
     return put_manifest[m]
 
@@ -1528,7 +1543,7 @@ fn put_tiles[dash, tiles]
             b.tiles = tiles
         kept = push[kept, b]
     if not found
-        kept = push[kept, Board[dash, '', '', [], [], 0, tiles, '', '']]
+        kept = push[kept, Board[dash, '', '', [], [], 0, tiles, '', '', []]]
     m.dashboards = kept
     return put_manifest[m]
 
@@ -1635,7 +1650,7 @@ test the_manifest_is_written_and_read_back[]
     gone = rm[base[]]
     ready[]
     q = map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'sum']
-    b = Board['Sales', 'jobs/import.co', 'the day\'s sales', ['day'], ['2026-11-07'], 900, [Tile['By shop', 'bars', q], Tile['Rows', 'table', map[verb = 'latest', table = 'orders', k = '10']]], '/sales', 'Sales (app)']
+    b = Board['Sales', 'jobs/import.co', 'the day\'s sales', ['day'], ['2026-11-07'], 900, [Tile['By shop', 'bars', q], Tile['Rows', 'table', map[verb = 'latest', table = 'orders', k = '10']]], '/sales', 'Sales (app)', ['owner', 'editor']]
     m = Manifest['Proj', 'a "test"', 'data', ['jobs/import.co'], [b], [Schedule['nightly', 3600, '2026-11-07T00:00:00Z']], map[workspace = 'Lab', limit = '90'], 'Proj group', 'Paper']
     w = put_manifest[m]
     assert[w.ok]
@@ -1649,6 +1664,8 @@ test the_manifest_is_written_and_read_back[]
     assert[back.group eq 'Proj group']
     assert[back.status eq 'Paper']
     assert[len[paged[]] eq 1]
+    assert[back.dashboards[0].see eq ['owner', 'editor'], 'who may see the page, kept']
+    assert[len[paged_for['editor']] eq 1 and len[paged_for['viewer']] eq 0 and len[paged_for['']] eq 0, 'a page left out for a role that may not see it']
     assert[back.dashboards[0].program eq 'jobs/import.co']
     assert[back.dashboards[0].param_names eq ['day']]
     assert[back.dashboards[0].every eq 900]

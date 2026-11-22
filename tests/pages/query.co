@@ -1,0 +1,169 @@
+--- The Query page's behaviour, the hand page's tests carried over to the
+--- page Build writes (generated/query.co): a summary asked by the form,
+--- drawn as bars and a table, saved, put back in the form, written into a
+--- notebook, pinned to a dashboard and removed; a search and the latest
+--- rows; a query that cannot be asked says why; every refusal on the
+--- server; and the page its design on every display, in each state.
+--- Made-up names only. Run from Myna's folder with MYNA_DATA set.
+use web, ui, frame, magpie
+use myna.workspace
+use myna.workbench
+use myna.access
+use myna.projects
+use myna.tiles
+use myna.design
+use generated.query as query_page
+
+--- a summary is asked by the form, drawn as bars and a table, saved,
+--- opened again, written into a notebook, pinned and removed
+test a_summary_is_asked_saved_and_made_a_notebook[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears', 'plums'], qty = [3, 5, 2], shop = ['north', 'south', 'north']], by = ['item']]
+    a = app[query_page.render, wide = true]
+    assert['Pick a table and a verb, then Run' in html[a]]
+    change[a, 'query_page.qry_table', 'orders']
+    change[a, 'query_page.qry_by', 'shop']
+    change[a, 'query_page.qry_of', 'qty']
+    click[a, query_page.qry_run_pressed]
+    shown = html[a]
+    assert['qty_sum' in shown, shown]
+    assert['north' in shown]
+    assert['>5<' in shown]
+    assert['2 rows' in shown]
+    assert['id="qry-bars"' in shown, 'a summary is drawn as bars']
+    change[a, 'query_page.qry_save_name', 'by shop']
+    click[a, query_page.qry_save_pressed]
+    assert[len[workspace.saved_queries[]] eq 1]
+    assert['Saved' in html[a]]
+    change[a, 'query_page.qry_by', '']
+    click[a, query_page.qry_saved_chose['by shop']]
+    click[a, query_page.qry_open_pressed]
+    assert[a.qry_by eq 'shop' and a.qry_verb eq 'Summary', 'put back in the form']
+    click[a, query_page.qry_to_notebook_pressed]
+    assert['by shop' in html[a] and 'id="qry-made"' in html[a]]
+    assert['href="/?current=notebooks/by shop.co"' in html[a] or 'href="/?current=notebooks/by%20shop.co"' in html[a], html[a]]
+    assert[workspace.sources['by shop'] eq ['use magpie\nf = magpie.summary[\'orders\', [\'shop\'], [\'qty\'], [\'sum\']]\nlog[f]']]
+    d = tiles.make_board['Sales', 0]
+    change[a, 'query_page.qry_pin_to', 'Sales']
+    click[a, query_page.qry_pin_pressed]
+    assert[len[workspace.board_tiles['Sales']] eq 1]
+    click[a, query_page.qry_remove_pressed]
+    assert[len[workspace.saved_queries[]] eq 0]
+    gone = rm[workspace.code[]]
+
+--- a search and the latest rows, and a query that cannot run says why
+test a_search_and_latest_rows_are_asked[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['notes'], frame.new[id = [1, 2], body = ['the kitchen table', 'a garden chair']], by = ['id']]
+    a = app[query_page.render, wide = true]
+    click[a, query_page.qry_run_pressed]
+    assert['Pick a table to ask' in html[a]]
+    change[a, 'query_page.qry_table', 'notes']
+    change[a, 'query_page.qry_verb', 'Search']
+    assert['id="qry-words"' in html[a] and 'id="qry-by"' not in html[a]]
+    change[a, 'query_page.qry_column', 'body']
+    change[a, 'query_page.qry_words', 'kitchen']
+    click[a, query_page.qry_run_pressed]
+    assert['the kitchen table' in html[a]]
+    assert[not ('a garden chair' in html[a])]
+    change[a, 'query_page.qry_verb', 'Latest']
+    click[a, query_page.qry_run_pressed]
+    assert['a garden chair' in html[a]]
+    gone = rm[workspace.code[]]
+
+--- every guard holds on the server, whatever the page sends: a member
+--- with no grant asks nothing, a viewer asks but saves, removes, pins and
+--- writes no notebook
+test a_viewer_asks_and_changes_nothing[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    assert[projects.open_folder[folder].ok]
+    name = projects.current_name[]
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'made-up-pass', 'member'].ok]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
+    m = app[query_page.render, wide = true]
+    change[m, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    change[m, 'query_page.qry_table', 'orders']
+    change[m, 'query_page.qry_verb', 'Latest']
+    click[m, query_page.qry_run_pressed]
+    assert[len[m.answered] eq 0, 'no grant, nothing asked']
+    assert[access.grant['vi', name, 'viewer'].ok]
+    click[m, query_page.qry_run_pressed]
+    assert[len[m.answered] eq 2, 'a viewer asks']
+    change[m, 'query_page.qry_save_name', 'kept']
+    click[m, query_page.qry_save_pressed]
+    assert[len[workspace.saved_queries[]] eq 0, 'a viewer saves nothing']
+    click[m, query_page.qry_to_notebook_pressed]
+    assert[len[workspace.names[]] eq 0, 'a viewer writes no notebook']
+    q = map[verb = 'latest', table = 'orders', k = '10']
+    kept = workspace.put_query['kept', q, 'now', true]
+    change[m, 'query_page.qry_saved_picked', 'kept']
+    change[m, 'query_page.qry_pin_to', 'Hello']
+    click[m, query_page.qry_pin_pressed]
+    assert[len[workspace.board_tiles['Hello']] eq 3, 'a viewer pins nothing (Hello holds its own three tiles)']
+    click[m, query_page.qry_remove_pressed]
+    assert[len[workspace.saved_queries[]] eq 1, 'a viewer removes nothing']
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+--- where the page is not its design (design/pages/query.yaml), on the
+--- four displays, each fault said with the state's name; and what each
+--- state leaves out, exactly
+fn _off[state, desk, phone]
+    spec = 'design/pages/query.yaml'
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    out = for f in found
+        '`state`: `f`'
+    return out
+
+fn _gone[desk]
+    return design.missing['design/pages/query.yaml', desk, 'web', '']
+
+--- the page is its design on every display, in each state it shows: the
+--- form with a summary's fields before a run, a summary's answer and
+--- bars, a search's fields, the latest rows', the notebook made, and Pin
+--- to once a board and a saved query are there
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
+    a = app[query_page.render, wide = true]
+    m = app[query_page.render, width = 390, wide = true]
+    found = _off['before', html[a], html[m]]
+    assert[_gone[html[a]] eq ['qry-column', 'qry-words', 'qry-columns', 'qry-rows', 'qry-made', 'qry-open-made', 'qry-said', 'qry-bars', 'qry-answer', 'qry-open', 'qry-pin', 'qry-remove', 'qry-pin-to', 'qry-done'], 'before lacks: `join[_gone[html[a]], \' \']`']
+    for s in [a, m]
+        change[s, 'query_page.qry_table', 'orders']
+        change[s, 'query_page.qry_by', 'shop']
+        change[s, 'query_page.qry_of', 'qty']
+        click[s, query_page.qry_run_pressed]
+    found = concat[found, _off['summary', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['qry-column', 'qry-words', 'qry-columns', 'qry-rows', 'qry-made', 'qry-open-made', 'qry-answer-hint', 'qry-open', 'qry-pin', 'qry-remove', 'qry-pin-to', 'qry-done'], 'summary lacks: `join[_gone[html[a]], \' \']`']
+    for s in [a, m]
+        change[s, 'query_page.qry_verb', 'Search']
+    found = concat[found, _off['search', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['qry-by', 'qry-of', 'qry-how', 'qry-where', 'qry-op', 'qry-value', 'qry-columns', 'qry-made', 'qry-open-made', 'qry-answer-hint', 'qry-bars', 'qry-open', 'qry-pin', 'qry-remove', 'qry-pin-to', 'qry-done'], 'search lacks: `join[_gone[html[a]], \' \']`']
+    for s in [a, m]
+        change[s, 'query_page.qry_verb', 'Latest']
+        click[s, query_page.qry_run_pressed]
+        click[s, query_page.qry_to_notebook_pressed]
+    found = concat[found, _off['latest', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['qry-by', 'qry-of', 'qry-how', 'qry-where', 'qry-op', 'qry-value', 'qry-column', 'qry-words', 'qry-answer-hint', 'qry-bars', 'qry-open', 'qry-pin', 'qry-remove', 'qry-pin-to', 'qry-done'], 'latest lacks: `join[_gone[html[a]], \' \']`']
+    d = tiles.make_board['Sales', 0]
+    for s in [a, m]
+        change[s, 'query_page.qry_save_name', 'kept']
+        click[s, query_page.qry_save_pressed]
+    found = concat[found, _off['saved', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['qry-by', 'qry-of', 'qry-how', 'qry-where', 'qry-op', 'qry-value', 'qry-column', 'qry-words', 'qry-answer-hint', 'qry-bars', 'qry-pin-hint'], 'saved lacks: `join[_gone[html[a]], \' \']`']
+    assert[len[found] eq 0, join[found, '\n']]
+    gone = rm[workspace.code[]]

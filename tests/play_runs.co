@@ -1,0 +1,62 @@
+--- The made-up experiment, runs and model a play's pages are held on
+--- (lory/studio conform.py and play.py, from test.sh): the Experiments
+--- page's tabs, a run's page (`/runs/<id>`, its row pressed), Compare
+--- (`/compare`, two runs picked) and a model's page (`/models/<name>`, its
+--- row picked and Open pressed) have something to show only where it is
+--- logged.
+---
+---     MYNA_DATA=<scratch folder> crow run -i tests/play_runs.co
+---
+--- logs, in the open project of the scratch workspace MYNA_DATA names, an
+--- experiment `play` and two finished runs of it, each with a parameter
+--- and a metric at two steps, and registers a model `play-model`. It
+--- refuses Myna's own folder (myna_data/), so nobody's experiments are
+--- ever added to.
+---
+---     MYNA_DATA=<scratch folder> crow run -i tests/play_runs.co take-back-the-model
+---
+--- takes the made-up model back (deleted, as the Models page deletes
+--- one), once the pages are held: the flows begin on a registry with no
+--- model, as keep-the-models' first step sees it.
+use myna.workspace
+use myna.tracking
+use myna.registry
+
+fn main[]
+    if not workspace.scratch[]
+        log['refused: MYNA_DATA names no scratch workspace (`workspace.base[]`): the made-up runs are a scratch workspace\'s alone']
+        exit[1]
+    workspace.ready[]
+    given = args[]
+    if len[given] gt 0 and given[0] eq 'take-back-the-model'
+        gone = registry.delete_model['play-model']
+        if not gone.ok
+            log['refused: the made-up model could not be taken back: `gone.reason`']
+            exit[1]
+        log['the made-up model play-model taken back in `workspace.ws_dir[]`']
+    else
+        _made[]
+
+--- the made-up experiment, its two runs and the model
+fn _made[]
+    one = _a_run['a made-up run', '0.5', 0.9, 0.4]
+    two = _a_run['another made-up run', '0.8', 0.7, 0.5]
+    m = registry.create_model['play-model', 'a made-up model']
+    if not m.ok
+        log['refused: the model could not be registered: `m.reason`']
+        exit[1]
+    log['a made-up experiment (play), its runs `one` and `two` and the model play-model logged in `workspace.ws_dir[]`']
+
+--- a finished run of the experiment play: alpha, and loss at steps 0 and 1
+fn _a_run[name, alpha, first, last]
+    id = tracking.start_run['play', name]
+    if not id.ok
+        log['refused: the run could not be started: `id.reason`']
+        exit[1]
+    p = tracking.log_param[id, 'alpha', alpha]
+    m1 = tracking.log_metric[id, 'loss', first, 0]
+    m2 = tracking.log_metric[id, 'loss', last, 1]
+    e = tracking.end_run[id, 'FINISHED']
+    return id
+
+main[]

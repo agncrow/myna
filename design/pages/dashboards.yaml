@@ -1,0 +1,197 @@
+# Drafted from the current page (myna/dashboards.co, 2026-11-18); since
+# 2026-11-20 Build writes it (flows/keep-the-dashboards.yaml): the
+# dashboards are the kit's tabs `dashboard-list`, the scheduler's interval
+# a select, the tiles the kit's `tiles` (a card a tile, each drawn by its
+# kind: the first bars, number and table tile carry the kinds' ids), a
+# tile picked by pressing its heading, then Earlier, Later or Remove; the
+# tabs and the About line stand in a section of their own, Dashboard.
+page:
+  id: dashboards
+  groups:
+    - id: dashboard-shown
+      label: Dashboard
+    - id: dashboard-no-dashboards-yet
+      label: No dashboards yet
+    - id: dashboard-program-group
+      label: Program
+    - id: dashboard-refresh-group
+      label: Refresh
+    - id: dashboard-add-a-tile
+      label: Add a tile
+    - id: dashboard-tiles-group
+      label: Tiles
+    - id: dashboard-new-dashboard
+      label: New dashboard
+  elements:
+    - id: dashboard-new
+      type: button
+      label: New dashboard
+      place: top
+
+    - id: dashboard-first-new
+      type: button
+      label: New dashboard
+      group: dashboard-no-dashboards-yet
+    - id: dashboard-list
+      type: tabs
+      label: Dashboards
+      group: dashboard-shown
+    - id: dashboard-about
+      type: text
+      label: About
+      group: dashboard-shown
+      look: { lays: labelled }
+
+    - id: dashboard-program
+      type: button
+      label: Program
+      group: dashboard-program-group
+    - id: dashboard-run-mode
+      type: text
+      label: Compiled or interpreted
+      group: dashboard-program-group
+      look: { lays: labelled }
+    - id: dashboard-run
+      type: button
+      label: Run
+      group: dashboard-program-group
+      primary: true
+    - id: dashboard-params
+      type: button
+      label: Parameters
+      group: dashboard-program-group
+    - id: dashboard-params-line
+      type: text
+      label: Parameters given
+      group: dashboard-program-group
+      look: { lays: labelled }
+    - id: dashboard-params-text
+      type: textfield
+      label: A name=value line each
+      group: dashboard-program-group
+      look: { typed: lines }
+    - id: dashboard-params-run
+      type: button
+      label: Run with these
+      group: dashboard-program-group
+      primary: true
+    - id: dashboard-params-save
+      type: button
+      label: Save
+      group: dashboard-program-group
+    - id: dashboard-params-defaults
+      type: button
+      label: Defaults
+      group: dashboard-program-group
+    - id: dashboard-params-cancel
+      type: button
+      label: Cancel
+      group: dashboard-program-group
+    - id: dashboard-last-run
+      type: text
+      label: last run
+      group: dashboard-program-group
+      look: { lays: labelled }
+    - id: dashboard-output-toggle
+      type: button
+      label: Output
+      group: dashboard-program-group
+    - id: dashboard-output
+      type: text
+      label: Run output
+      group: dashboard-program-group
+      look: { lays: block }
+    - id: dashboard-every
+      type: select
+      label: Refreshed by the scheduler
+      group: dashboard-refresh-group
+    - id: dashboard-refresh
+      type: button
+      label: Refresh now
+      group: dashboard-refresh-group
+      primary: true
+    - id: dashboard-add-tile
+      type: button
+      label: Add tile
+      group: dashboard-refresh-group
+    - id: dashboard-remove
+      type: button
+      label: Remove dashboard
+      group: dashboard-refresh-group
+    - id: dashboard-done
+      type: notice
+      label: Done
+      caption: false
+      group: dashboard-refresh-group
+      look: { tone: success }
+    - id: dashboard-add-query
+      type: select
+      label: Saved query
+      group: dashboard-add-a-tile
+      required: true
+    - id: dashboard-add-draw
+      type: select
+      label: Drawn as
+      group: dashboard-add-a-tile
+    - id: dashboard-add-title
+      type: textfield
+      label: Title
+      group: dashboard-add-a-tile
+    - id: dashboard-add
+      type: button
+      label: Add
+      group: dashboard-add-a-tile
+      primary: true
+    - id: dashboard-add-cancel
+      type: button
+      label: Cancel
+      group: dashboard-add-a-tile
+    - id: dashboard-open-query
+      type: button
+      label: Open Query
+      group: dashboard-add-a-tile
+    - id: dashboard-tiles
+      type: tiles
+      label: Tiles
+      group: dashboard-tiles-group
+    - id: dashboard-tile-bars
+      type: list
+      label: Bars
+      order: free
+      group: dashboard-tiles-group
+    - id: dashboard-tile-number
+      type: stat
+      label: Number
+      order: free
+      group: dashboard-tiles-group
+    - id: dashboard-tile-table
+      type: table
+      label: Table
+      order: free
+      group: dashboard-tiles-group
+    - id: dashboard-tile-earlier
+      type: button
+      label: Earlier
+      group: dashboard-tiles-group
+    - id: dashboard-tile-later
+      type: button
+      label: Later
+      group: dashboard-tiles-group
+    - id: dashboard-tile-remove
+      type: button
+      label: Remove tile
+      group: dashboard-tiles-group
+    - id: dashboard-name
+      type: textfield
+      label: Name
+      group: dashboard-new-dashboard
+      required: true
+    - id: dashboard-create
+      type: button
+      label: Create
+      group: dashboard-new-dashboard
+      primary: true
+    - id: dashboard-create-cancel
+      type: button
+      label: Cancel
+      group: dashboard-new-dashboard

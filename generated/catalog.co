@@ -1,0 +1,336 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page catalog, "Catalog".
+--- Its flows: read-the-catalog.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use kit.views
+use custom.catalog as custom_catalog
+
+--- ---- what the flows take: each input, bound to its control ----
+
+
+--- ---- the row a reader picked in each table, by its key ----
+
+cat_tables_picked = ''
+cat_shared_picked = ''
+
+--- ---- flow read-the-catalog: The project's tables are listed, and the one picked is shown ----
+
+--- asks catalog-whose: custom code catalog.whose, handed nothing
+derive catalog_whose
+    asked_at = now[]
+    return custom_catalog.whose[]
+
+--- asks own-tables: custom code catalog.tables, handed nothing
+derive own_tables
+    asked_at = now[]
+    return custom_catalog.tables[]
+
+--- asks shared-tables: custom code catalog.shared, handed nothing
+derive shared_tables
+    asked_at = now[]
+    return custom_catalog.shared[]
+
+--- asks chosen: custom code catalog.chosen, handed cat-tables, cat-shared
+derive chosen
+    asked_at = now[]
+    return custom_catalog.chosen[cat_tables_picked, cat_shared_picked]
+
+--- asks chosen-rows: custom code catalog.rows, handed cat-tables, cat-shared
+derive chosen_rows
+    asked_at = now[]
+    return custom_catalog.rows[cat_tables_picked, cat_shared_picked]
+
+--- does close: sets cat-tables, when cat-close is pressed
+fn cat_close_pressed[]
+    cat_tables_picked = ''
+    cat_shared_picked = ''
+
+--- shows cat-whose: the line of catalog-whose
+view _cat_whose[r]
+    if len[r] eq 0
+        return views.words['cat-whose', 'the tables of · each a Magpie log in']
+    return views.words['cat-whose', '`r.line[0]`']
+
+--- shows cat-tables: own-tables as the design names and formats its columns
+--- (and marks the row picked: its table is cat_tables_picked)
+fn cat_tables_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.table[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _cat_tables[]
+    asked = own_tables
+    if not asked.ok
+        return views.refused['own-tables could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    return table[cat_tables_shown[asked, cat_tables_picked], click = cat_tables_chose, key = 'table', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of cat-tables pressed: it is the row picked
+fn cat_tables_chose[k]
+    cat_tables_picked = '`k`'
+    cat_shared_picked = ''
+
+--- the row picked in cat-tables, none where none is
+fn cat_tables_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.table[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive cat_tables_row
+    f = own_tables
+    if not f.ok
+        return f
+    return cat_tables_row_of[f, cat_tables_picked]
+
+--- shows cat-shared: shared-tables as the design names and formats its columns
+--- (and marks the row picked: its table is cat_shared_picked)
+fn cat_shared_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.table[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _cat_shared[]
+    asked = shared_tables
+    if not asked.ok
+        return views.refused['shared-tables could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing to show yet']
+    return table[cat_shared_shown[asked, cat_shared_picked], click = cat_shared_chose, key = 'table', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of cat-shared pressed: it is the row picked
+fn cat_shared_chose[k]
+    cat_shared_picked = '`k`'
+    cat_tables_picked = ''
+
+--- the row picked in cat-shared, none where none is
+fn cat_shared_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.table[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive cat_shared_row
+    f = shared_tables
+    if not f.ok
+        return f
+    return cat_shared_row_of[f, cat_shared_picked]
+
+--- shows cat-picked: the line of chosen
+view _cat_picked[r]
+    if len[r] eq 0
+        return views.words['cat-picked', 'Table · rows · newest version of each key']
+    return views.words['cat-picked', '`r.line[0]`']
+
+--- shows cat-rows: chosen-rows as the design names and formats its columns
+fn cat_rows_shown[f]
+    g = f
+    return g
+
+view _cat_rows[]
+    asked = chosen_rows
+    if not asked.ok
+        return views.refused['chosen-rows could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['The table holds no rows']
+    return table[cat_rows_shown[asked], page = 50]
+
+--- ---- the page's groups ----
+
+view _cat_catalog[]
+    r_catalog_whose = catalog_whose
+    return views.card['cat-catalog', 'Catalog', stack[
+        _cat_whose[r_catalog_whose],
+        _cat_empty_while[],
+        _cat_tables_while[],
+        gap = 's']]
+
+--- cat-empty: shown while own-tables has none
+derive cat_empty_showing
+    asked = own_tables
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _cat_empty_while[]
+    if not cat_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['cat-empty', 'No tables yet']
+
+--- cat-tables: shown while own-tables has rows
+derive cat_tables_showing
+    asked = own_tables
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _cat_tables_while[]
+    if not cat_tables_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['cat-tables', 'Tables', _cat_tables[]]
+
+view _cat_shared_with_this_project[]
+    if not (cat_shared_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['cat-shared-with-this-project', 'Shared with this project', _cat_shared_while[]]
+
+--- cat-shared: shown while shared-tables has rows
+derive cat_shared_showing
+    asked = shared_tables
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _cat_shared_while[]
+    if not cat_shared_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_cat_shared[], id = 'cat-shared']
+
+view _cat_table[]
+    if not (cat_pick_hint_showing or cat_picked_showing or cat_query_showing or cat_close_showing or cat_rows_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_chosen = chosen
+    return views.card['cat-table', 'Table', stack[
+        _cat_pick_hint_while[],
+        _cat_picked_while[r_chosen],
+        row[
+            _cat_query_while[],
+            _cat_close_while[],
+            gap = 's', align = 'end', wrap = true],
+        _cat_rows_while[],
+        gap = 's']]
+
+--- cat-pick-hint: shown while chosen has none
+derive cat_pick_hint_showing
+    asked = chosen
+    if not asked.ok
+        return true
+    return len[asked] eq 0
+
+view _cat_pick_hint_while[]
+    if not cat_pick_hint_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['cat-pick-hint', 'Pick a table to see its rows']
+
+--- cat-picked: shown while chosen has rows
+derive cat_picked_showing
+    asked = chosen
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _cat_picked_while[r_chosen]
+    if not cat_picked_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _cat_picked[r_chosen]
+
+--- what cat-query hands as qry-table: the table of chosen
+derive cat_query_hands_qry_table
+    asked = chosen
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.table[0]`'
+
+--- cat-query: shown while chosen has rows
+derive cat_query_showing
+    asked = chosen
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _cat_query_while[]
+    if not cat_query_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Query this table', href = '/query?qry_table=`cat_query_hands_qry_table`', id = 'cat-query', class = 'button kit-go']
+
+--- cat-close: shown while chosen has rows
+derive cat_close_showing
+    asked = chosen
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _cat_close_while[]
+    if not cat_close_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Close', click = cat_close_pressed, disabled = cat_tables_picked eq '' and cat_shared_picked eq '', id = 'cat-close']
+
+--- cat-rows: shown while chosen has rows
+derive cat_rows_showing
+    asked = chosen
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _cat_rows_while[]
+    if not cat_rows_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['cat-rows', 'Rows', _cat_rows[]]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _cat_catalog[],
+        _cat_shared_with_this_project[],
+        _cat_table[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        a['New notebook', href = '/?naming=true', id = 'cat-new-notebook', class = 'button kit-go'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Catalog', 'Catalog', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/catalog.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_read_the_catalog_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="cat-whose"' in html[a], 'cat-whose is shown']
+    assert['id="cat-pick-hint"' in html[a], 'cat-pick-hint is shown']

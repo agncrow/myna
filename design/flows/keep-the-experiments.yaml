@@ -1,0 +1,245 @@
+# Experiments: MLflow's tracking, the experiments and the one picked (the
+# newest where none is), its runs, logged models, traces and charts, each
+# on its own tab. The runs are filtered by MLflow's grammar, sorted by a
+# press on a head, a column a metric and a param, and several picked:
+# compared, charted, deleted, restored; one picked is opened. A trace
+# picked opens the drawer: its spans as a waterfall, the span picked, and
+# feedback on the trace. New and Rename are dialogs. Every question is
+# custom code (custom/experiments.co) answering no rows while its part is
+# not shown. Every change is an editor's of the open project, refused by
+# the custom code on the server (handed the reader's role and the reader).
+flow:
+  id: keep-the-experiments
+  label: The experiments and their runs, models, traces and charts are read, and an editor keeps them
+  page: experiments
+  takes:
+    - { row: exp-list, lets-go: [exp-runs] }
+    - { element: exp-tab, default: Runs }
+    - { element: exp-new-name }
+    - { element: exp-rename-name }
+    - { element: exp-filter }
+    - { element: exp-show-deleted }
+    - { element: exp-feedback-why }
+    - { element: exp-axis, default: Step }
+    - { rows: exp-runs }
+    - { row: exp-traces }
+    - { row: exp-spans }
+    - { press: exp-new }
+    - { press: exp-first-new }
+    - { press: exp-list-new }
+    - { press: exp-create }
+    - { press: exp-new-cancel }
+    - { press: exp-rename }
+    - { press: exp-rename-save }
+    - { press: exp-rename-cancel }
+    - { press: exp-delete }
+    - { press: exp-clear }
+    - { press: exp-compare }
+    - { press: exp-open }
+    - { press: exp-chart-them }
+    - { press: exp-delete-picked }
+    - { press: exp-restore }
+    - { press: exp-clear-picks }
+    - { press: exp-trace-close }
+    - { press: exp-good }
+    - { press: exp-bad }
+  asks:
+    - { id: tab-names, label: The tabs, custom: experiments.tabs, with: [], columns: [option] }
+    - { id: axes, label: What a chart's x axis may be, custom: experiments.axes, with: [], columns: [option] }
+    - { id: listed, label: The experiments, custom: experiments.listed, with: [], columns: [id, name], key: [id], fresh: true }
+    - { id: none-yet, label: One row while there is no experiment, custom: experiments.none_yet, with: [], columns: [line], fresh: true }
+    - { id: shown, label: The experiment shown, custom: experiments.shown, with: [exp-list], columns: [id, name], fresh: true }
+    # Runs
+    - { id: on-runs, label: One row while the runs are shown, custom: experiments.on_runs, with: [exp-list, exp-tab], columns: [line], fresh: true }
+    - { id: problem, label: Why the filter failed, custom: experiments.problem, with: [exp-list, exp-filter, exp-show-deleted, exp-tab], columns: [line], fresh: true }
+    - id: runs
+      label: The runs the filter finds, each child under its parent, a column a metric and a param
+      custom: experiments.runs
+      with: [exp-list, exp-filter, exp-show-deleted, exp-tab]
+      columns: [id, run, created, duration, status, user]
+      more: true
+      key: [id]
+      fresh: true
+    - { id: no-runs, label: One row while the runs shown are none, custom: experiments.no_runs, with: [exp-list, exp-filter, exp-show-deleted, exp-tab], columns: [line], fresh: true }
+    - { id: pick-hint, label: One row while no run is picked, custom: experiments.pick_hint, with: [exp-list, exp-filter, exp-show-deleted, exp-tab, exp-runs], columns: [line], fresh: true }
+    - { id: picked-count, label: How many runs are picked, custom: experiments.picked, with: [exp-tab, exp-runs], columns: [line] }
+    - { id: one-picked, label: The run picked where one is, custom: experiments.one_picked, with: [exp-tab, exp-runs], columns: [id] }
+    - { id: deleted-picked, label: One row while a run picked is deleted, custom: experiments.deleted_picked, with: [exp-tab, exp-runs], columns: [line], fresh: true }
+    # Models
+    - { id: models, label: The models the experiment's runs logged, custom: experiments.models, with: [exp-list, exp-tab], columns: [name, id, run, status, flavor, created], key: [id], fresh: true }
+    - { id: no-models, label: One row while no model is logged, custom: experiments.no_models, with: [exp-list, exp-tab], columns: [line], fresh: true }
+    # Traces
+    - { id: traces, label: The experiment's traces, custom: experiments.listed_traces, with: [exp-list, exp-tab], columns: [trace, id, started, took, state, asked], key: [id], fresh: true }
+    - { id: no-traces, label: One row while no trace is kept, custom: experiments.no_traces, with: [exp-list, exp-tab], columns: [line], fresh: true }
+    # Charts
+    - { id: on-charts, label: One row while the charts are shown, custom: experiments.on_charts, with: [exp-list, exp-tab], columns: [line], fresh: true }
+    - { id: charted, label: How many runs are charted, custom: experiments.charted, with: [exp-list, exp-tab, exp-runs], columns: [line], fresh: true }
+    - { id: metric-lines, label: Each metric's lines across the runs charted, custom: experiments.metric_lines, with: [exp-list, exp-tab, exp-runs, exp-axis], columns: [metric, run, time, value], fresh: true }
+    - { id: no-charts, label: One row while no metric is charted, custom: experiments.no_charts, with: [exp-list, exp-tab, exp-runs], columns: [line], fresh: true }
+    # The trace picked
+    - { id: trace-info, label: The trace picked, custom: experiments.trace_info, with: [exp-traces], columns: [id] }
+    - { id: spans, label: The trace's spans, custom: experiments.spans, with: [exp-traces], columns: [id, name, span_type, began, ended, depth, took], key: [id], fresh: true }
+    - { id: no-spans, label: One row while the trace has no span kept, custom: experiments.no_spans, with: [exp-traces], columns: [line], fresh: true }
+    - { id: span-hint, label: One row while no span of the trace is picked, custom: experiments.span_hint, with: [exp-traces, exp-spans], columns: [line], fresh: true }
+    - { id: span-picked, label: The span picked, custom: experiments.span_picked, with: [exp-traces, exp-spans], columns: [name, status, inputs, outputs, attributes], fresh: true }
+    - { id: assessments, label: The feedback on the trace, custom: experiments.assessments, with: [exp-traces], columns: [name, value, rationale, source], fresh: true }
+  does:
+    - { id: new, label: Open the New experiment dialog, trigger: { press: exp-new }, custom: experiments.naming, as: function, with: [], gives: naming }
+    - { id: first-new, label: Open the New experiment dialog, trigger: { press: exp-first-new }, custom: experiments.naming, as: function, with: [], gives: naming }
+    - { id: list-new, label: Open the New experiment dialog, trigger: { press: exp-list-new }, custom: experiments.naming, as: function, with: [], gives: naming }
+    - id: create
+      label: Create the experiment named, and show it
+      trigger: { press: exp-create }
+      custom: experiments.create
+      as: function
+      with: [exp-new-name, reader-role, reader]
+      gives: created
+      fills:
+        - { input: exp-list, column: id }
+      clears: [naming, exp-new-name, exp-runs]
+      again: [listed, none-yet, shown]
+      done: Created
+    - { id: new-cancel, label: Put the dialog away, trigger: { press: exp-new-cancel }, custom: experiments.closed, as: function, with: [], clears: [naming, exp-new-name] }
+    - id: rename
+      label: Open the Rename dialog, its name the experiment's
+      trigger: { press: exp-rename }
+      custom: experiments.renaming
+      as: function
+      with: [exp-list]
+      gives: renaming
+      fills:
+        - { input: exp-rename-name, column: name }
+    - { id: rename-save, label: Rename the experiment shown, trigger: { press: exp-rename-save }, custom: experiments.rename, as: function, with: [exp-list, exp-rename-name, reader-role, reader], clears: [renaming], again: [listed, shown], done: Renamed }
+    - { id: rename-cancel, label: Put the dialog away, trigger: { press: exp-rename-cancel }, custom: experiments.closed, as: function, with: [], clears: [renaming] }
+    - { id: delete, label: Delete the experiment shown (its runs kept), trigger: { press: exp-delete }, custom: experiments.delete, as: function, with: [exp-list, reader-role, reader], clears: [exp-runs], ask-first: 'Delete this experiment? Its runs are kept, and it can be restored.', again: [listed, none-yet, shown], done: "The experiment is deleted: its runs and files are kept, and MLflow's client can restore it" }
+    - { id: clear, label: Clear the filter, trigger: { press: exp-clear }, set: exp-filter, value: '' }
+    - { id: compare, label: Compare the runs picked, trigger: { press: exp-compare }, go: compare, with: [{ input: runs, is: exp-runs }] }
+    - { id: open, label: Open the run picked, trigger: { press: exp-open }, go: runs, with: [{ input: run, reads: one-picked, column: id }] }
+    - { id: chart-them, label: Chart the runs picked, trigger: { press: exp-chart-them }, set: exp-tab, value: Charts }
+    - id: delete-picked
+      label: Delete the runs picked, which can be restored
+      trigger: { press: exp-delete-picked }
+      custom: experiments.delete_runs
+      as: function
+      with: [exp-runs, reader-role, reader]
+      row: exp-runs
+      ask-first: 'Delete the runs picked? They can be restored.'
+      clears: [exp-runs]
+      again: [runs, no-runs, pick-hint, deleted-picked, charted, metric-lines, no-charts]
+      done: 'Deleted: Show deleted lists them, and Restore brings them back'
+    - { id: restore, label: Restore the deleted runs picked, trigger: { press: exp-restore }, custom: experiments.restore_runs, as: function, with: [exp-runs, reader-role, reader], row: exp-runs, again: [runs, no-runs, deleted-picked], done: Restored }
+    - { id: clear-picks, label: Let the runs picked go, trigger: { press: exp-clear-picks }, set: exp-runs, value: '' }
+    - { id: close-trace, label: Close the trace, trigger: { press: exp-trace-close }, set: exp-traces, value: '' }
+    - { id: good, label: Good feedback on the trace, trigger: { press: exp-good }, custom: experiments.good, as: function, with: [exp-traces, exp-spans, exp-feedback-why, reader-role, reader], row: exp-traces, clears: [exp-feedback-why], again: [assessments], done: Feedback kept }
+    - { id: bad, label: Bad feedback on the trace, trigger: { press: exp-bad }, custom: experiments.bad, as: function, with: [exp-traces, exp-spans, exp-feedback-why, reader-role, reader], row: exp-traces, clears: [exp-feedback-why], again: [assessments], done: Feedback kept }
+  gives:
+    - { id: tab-names, shape: rows, reach: flow }
+    - { id: axes, shape: rows, reach: flow }
+    - { id: listed, shape: rows, reach: flow }
+    - { id: none-yet, shape: row, reach: flow, columns: [line] }
+    - { id: shown, shape: row, reach: flow, columns: [id, name] }
+    - { id: on-runs, shape: row, reach: flow, columns: [line] }
+    - { id: problem, shape: row, reach: flow, columns: [line] }
+    - { id: runs, shape: rows, reach: flow }
+    - { id: no-runs, shape: row, reach: flow, columns: [line] }
+    - { id: pick-hint, shape: row, reach: flow, columns: [line] }
+    - { id: picked-count, shape: row, reach: flow, columns: [line] }
+    - { id: one-picked, shape: row, reach: flow, columns: [id] }
+    - { id: deleted-picked, shape: row, reach: flow, columns: [line] }
+    - { id: models, shape: rows, reach: flow }
+    - { id: no-models, shape: row, reach: flow, columns: [line] }
+    - { id: traces, shape: rows, reach: flow }
+    - { id: no-traces, shape: row, reach: flow, columns: [line] }
+    - { id: on-charts, shape: row, reach: flow, columns: [line] }
+    - { id: charted, shape: row, reach: flow, columns: [line] }
+    - { id: metric-lines, shape: rows, reach: flow }
+    - { id: no-charts, shape: row, reach: flow, columns: [line] }
+    - { id: trace-info, shape: row, reach: flow, columns: [id] }
+    - { id: spans, shape: rows, reach: flow }
+    - { id: no-spans, shape: row, reach: flow, columns: [line] }
+    - { id: span-hint, shape: row, reach: flow, columns: [line] }
+    - { id: span-picked, shape: row, reach: flow, columns: [name, status, inputs, outputs, attributes] }
+    - { id: assessments, shape: rows, reach: flow }
+    - { id: naming, shape: row, reach: flow, columns: [line] }
+    - { id: created, shape: row, reach: flow, columns: [id] }
+    - { id: renaming, shape: row, reach: flow, columns: [name] }
+  shows:
+    - { element: exp-done, tells: done }
+    - { element: exp-none, while: { rows: none-yet } }
+    - { element: exp-first-new, while: { rows: none-yet } }
+    - { element: exp-list, reads: listed, columns: [{ column: name, label: Experiment }], while: { rows: listed } }
+    - { element: exp-list-new, while: { rows: listed } }
+    - { element: exp-name, reads: shown, column: name, while: { rows: shown } }
+    - { element: exp-id, reads: shown, column: id, while: { rows: shown } }
+    - { element: exp-rename, while: { rows: shown } }
+    - { element: exp-delete, while: { rows: shown } }
+    - { element: exp-tab, reads: tab-names, column: option }
+    # the dialogs
+    - { element: exp-new-name, while: { rows: naming } }
+    - { element: exp-create, while: { rows: naming } }
+    - { element: exp-new-cancel, while: { rows: naming } }
+    - { element: exp-rename-name, while: { rows: renaming } }
+    - { element: exp-rename-save, while: { rows: renaming } }
+    - { element: exp-rename-cancel, while: { rows: renaming } }
+    # Runs
+    - { element: exp-filter, while: { rows: on-runs } }
+    - { element: exp-clear, while: { rows: on-runs } }
+    - { element: exp-show-deleted, while: { rows: on-runs } }
+    - { element: exp-grammar, while: { rows: on-runs } }
+    - { element: exp-problem, reads: problem, column: line, while: { rows: problem } }
+    - { element: exp-pick-hint, while: { rows: pick-hint } }
+    - { element: exp-picked, reads: picked-count, column: line, while: { rows: picked-count } }
+    - { element: exp-compare, while: { rows: picked-count } }
+    - { element: exp-open, while: { rows: one-picked } }
+    - { element: exp-chart-them, while: { rows: picked-count } }
+    - { element: exp-delete-picked, while: { rows: picked-count } }
+    - { element: exp-restore, while: { rows: deleted-picked } }
+    - { element: exp-clear-picks, while: { rows: picked-count } }
+    - { element: exp-runs-empty, reads: no-runs, column: line, while: { rows: no-runs } }
+    - element: exp-runs
+      reads: runs
+      sort: true
+      columns: [{ column: run, label: Run }, { column: created, label: Created }, { column: duration, label: Duration }, { column: status, label: Status }, { column: user, label: User }]
+      while: { rows: runs }
+    # Models
+    - { element: exp-models-empty, reads: no-models, column: line, while: { rows: no-models } }
+    - element: exp-models
+      reads: models
+      columns: [{ column: name, label: Name }, { column: id, label: Model id }, { column: run, label: Run }, { column: status, label: Status }, { column: flavor, label: Type }, { column: created, label: Created }]
+      while: { rows: models }
+    # Traces
+    - { element: exp-traces-empty, reads: no-traces, column: line, while: { rows: no-traces } }
+    - element: exp-traces
+      reads: traces
+      columns: [{ column: trace, label: Trace }, { column: id, label: Id }, { column: started, label: Started }, { column: took, label: Took }, { column: state, label: State }, { column: asked, label: Request }]
+      while: { rows: traces }
+    # Charts
+    - { element: exp-charts-empty, while: { rows: no-charts } }
+    - { element: exp-axis, reads: axes, column: option, while: { rows: on-charts } }
+    - { element: exp-charted, reads: charted, column: line, while: { rows: charted } }
+    - element: exp-charts
+      reads: metric-lines
+      chart: { kind: lines, time: time, values: [value], lines: run, series: metric }
+      while: { rows: metric-lines }
+    # the trace picked, in the drawer
+    - { element: exp-trace-close, while: { picked: exp-traces } }
+    - { element: exp-trace-id, reads: trace-info, column: id, while: { rows: trace-info } }
+    - { element: exp-spans-empty, while: { rows: no-spans } }
+    - { element: exp-spans, reads: spans, while: { rows: spans } }
+    - { element: exp-span-hint, while: { rows: span-hint } }
+    - { element: exp-span-name, reads: span-picked, column: name, while: { rows: span-picked } }
+    - { element: exp-span-status, reads: span-picked, column: status, while: { rows: span-picked } }
+    - { element: exp-span-inputs, reads: span-picked, column: inputs, while: { rows: span-picked } }
+    - { element: exp-span-outputs, reads: span-picked, column: outputs, while: { rows: span-picked } }
+    - { element: exp-span-attributes, reads: span-picked, column: attributes, while: { rows: span-picked } }
+    - { element: exp-assessments, reads: assessments, empty: No feedback yet, columns: [{ column: name, label: Name }, { column: value, label: Value }, { column: rationale, label: Why }, { column: source, label: By }], while: { picked: exp-traces } }
+    - { element: exp-feedback-why, while: { picked: exp-traces } }
+    - { element: exp-good, while: { picked: exp-traces } }
+    - { element: exp-bad, while: { picked: exp-traces } }
+  steps:
+    - shows: exp-tab
+    - press: exp-new
+    - shows: exp-new-name
+    - enter: exp-new-name
+    - press: exp-new-cancel
+    - shows: exp-tab

@@ -1,0 +1,416 @@
+# Code: the project's files, each opened in place — a `.co` file as cells
+# of Crow (marked by `--- %%` lines; a file without marks is one cell) or
+# as text, any other file as text — the notebooks first in the tree. The
+# open files are kept in the address (`tabbed`, their paths joined by
+# bars, `current` the one shown, `closed` once every tab was closed,
+# `naming` while the New notebook form is open), so a reload opens the
+# same ones. A cell is picked by pressing its heading, then run down to
+# it, edited, moved or deleted; the cell being edited is Lory's editor,
+# whose Ctrl+S, Ctrl+Enter and Ctrl+Shift+Enter press Save, Run and Run
+# all. The cells' last run is the session's (`ran`, by the cells'
+# places), under each what it printed, how it ended and how long it
+# took. A `.co` file is also run, tested and type-checked whole (More),
+# its output in the console, and kept on a schedule for the scheduler.
+# History lists the file's runs and its commits and restores one; Git
+# commits, pulls and pushes. Every question and action is custom code
+# (custom/code.co); git is asked by actions alone (a derivation may not
+# run a command). Every guard is the custom code's, on the server,
+# handed the reader's role and the reader: making, writing, moving,
+# deleting and running anything, the schedule, a restore and every git
+# command but reading need an editor's grant on the open project.
+flow:
+  id: keep-the-code
+  label: The project's files are opened, written as cells or text, run, kept in git and restored
+  page: code
+  takes:
+    - { address: current, holds: text }
+    - { address: tabbed, holds: list }
+    - { address: closed, holds: text }
+    - { address: naming, holds: text }
+    - { element: code-cell-editor }
+    - { element: code-text-editor }
+    - { element: code-notebook-name }
+    - { element: code-file-path }
+    - { element: code-git-message }
+    - { row: code-cells }
+    - { row: code-runs }
+    - { row: code-versions }
+    - { press: code-tree }
+    - { press: code-tabs }
+    - { press: code-tab-close }
+    - { press: code-new-notebook }
+    - { press: code-first-new-notebook }
+    - { press: code-none-new-notebook }
+    - { press: code-notebook-create }
+    - { press: code-notebook-cancel }
+    - { press: code-new-file }
+    - { press: code-first-new-file }
+    - { press: code-none-new-file }
+    - { press: code-file-create }
+    - { press: code-file-cancel }
+    - { press: code-delete-file }
+    - { press: code-view-switch }
+    - { press: code-more }
+    - { press: code-run-all }
+    - { press: code-run-file }
+    - { press: code-test-file }
+    - { press: code-check-file }
+    - { press: code-schedule }
+    - { press: code-cell-run }
+    - { press: code-cell-edit }
+    - { press: code-cell-up }
+    - { press: code-cell-down }
+    - { press: code-cell-save }
+    - { press: code-cell-cancel }
+    - { press: code-cell-delete }
+    - { press: code-add-cell }
+    - { press: code-text-edit }
+    - { press: code-text-save }
+    - { press: code-text-cancel }
+    - { press: code-console-clear }
+    - { press: code-history }
+    - { press: code-history-close }
+    - { press: code-restore }
+    - { press: code-run-close }
+    - { press: code-git }
+    - { press: code-git-close }
+    - { press: code-git-init }
+    - { press: code-git-commit }
+    - { press: code-git-pull }
+    - { press: code-git-push }
+    - { press: code-git-refresh }
+  asks:
+    - { id: tree, label: 'Every file of the project, the notebooks first', custom: code.tree, with: [], columns: [path] }
+    - { id: no-files, label: One row while the project has no file, custom: code.no_files, with: [], columns: [line] }
+    - { id: none-open, label: One row while no file is open, custom: code.none_open, with: [current, closed], columns: [line] }
+    - { id: shown, label: The file shown, custom: code.shown, with: [current, closed], columns: [path, title] }
+    - { id: tabs, label: The open files, custom: code.tabs, with: [tabbed, current, closed], columns: [path] }
+    - { id: is-code, label: One row while the file shown is Crow, custom: code.is_code, with: [current, closed], columns: [line] }
+    - { id: switch, label: What the view switch says, custom: code.switch_words, with: [current, closed, as-text], columns: [words] }
+    - { id: as-cells, label: One row while the file is shown as cells, custom: code.as_cells, with: [current, closed, as-text], columns: [line] }
+    - { id: as-text-shown, label: One row while the file is shown as text, custom: code.as_text_shown, with: [current, closed, as-text], columns: [line] }
+    - { id: text-reading, label: One row while the text is read, custom: code.text_reading, with: [current, closed, as-text, text-editing], columns: [line] }
+    - { id: text-state, label: Whether the text is read or edited, custom: code.text_state, with: [current, closed, as-text, text-editing], columns: [line] }
+    - { id: file-text, label: 'The file''s text while it is read', custom: code.file_text, with: [current, closed, as-text, text-editing], columns: [text, crow] }
+    - { id: cells, label: 'The file''s cells with their last run', custom: code.cell_rows, with: [current, closed, as-text, ran, editing], columns: [at, number, status, took, source, output, editing], key: [at] }
+    - { id: run-note, label: How the cells last ran, custom: code.run_note, with: [ran], columns: [line] }
+    - { id: variables, label: The names the last run left, custom: code.variables, with: [ran], columns: [pair] }
+    - { id: about, label: What the file is, custom: code.about, with: [current, closed, history, ran], columns: [path, cells, versions, reads, writes, schedule, last_run] }
+    - { id: schedule-choices, label: When a file may run by itself, custom: code.schedule_choices, with: [], columns: [words] }
+    - { id: runs, label: 'The file''s runs', custom: code.runs, with: [current, closed, ran], columns: [run, at, by, cells, status, ms], key: [run] }
+    - { id: run-shown, label: The run picked and what it printed, custom: code.run_shown, with: [code-runs], columns: [title, said] }
+    - { id: versions, label: 'The file''s commits', custom: code.versions, with: [history], columns: [version, at, change], key: [version] }
+    - { id: git-in, label: The branch and the changes while the code is in git, custom: code.git_in, with: [git], columns: [branch, changes] }
+    - { id: git-out, label: One row while the code is not in git, custom: code.git_out, with: [git], columns: [line] }
+  does:
+    - id: open
+      label: Open the file pressed in the tree
+      trigger: { press: code-tree }
+      custom: code.opened
+      as: function
+      with: [code-tree, tabbed, current, closed, editing, code-cell-editor, reader-role, reader]
+      gives: opened
+      fills:
+        - { input: current, column: current }
+        - { input: tabbed, column: tabbed }
+        - { input: closed, column: closed }
+      clears: [editing, as-text, text-editing, ran, more]
+      again: [tree, cells, about]
+    - id: open-tab
+      label: Show the open file pressed
+      trigger: { press: code-tabs }
+      custom: code.opened
+      as: function
+      with: [code-tabs, tabbed, current, closed, editing, code-cell-editor, reader-role, reader]
+      gives: opened
+      fills:
+        - { input: current, column: current }
+        - { input: tabbed, column: tabbed }
+        - { input: closed, column: closed }
+      clears: [editing, as-text, text-editing, ran, more]
+      again: [tree, cells, about]
+    - id: close
+      label: Close the file shown, the one opened before it shown
+      trigger: { press: code-tab-close }
+      custom: code.closed_shown
+      as: function
+      with: [tabbed, current, closed, editing, code-cell-editor, reader-role, reader]
+      gives: opened
+      fills:
+        - { input: current, column: current }
+        - { input: tabbed, column: tabbed }
+        - { input: closed, column: closed }
+      clears: [editing, as-text, text-editing, ran, more]
+      again: [tree, cells, about]
+    - { id: new-notebook, label: Open the New notebook form, trigger: { press: code-new-notebook }, set: naming, value: 'true' }
+    - { id: first-new-notebook, label: Open the New notebook form, trigger: { press: code-first-new-notebook }, set: naming, value: 'true' }
+    - { id: none-new-notebook, label: Open the New notebook form, trigger: { press: code-none-new-notebook }, set: naming, value: 'true' }
+    - { id: notebook-cancel, label: Put the form away, trigger: { press: code-notebook-cancel }, set: naming, value: '' }
+    - id: create
+      label: Make a notebook, its first cell open in the editor
+      trigger: { press: code-notebook-create }
+      custom: code.create
+      as: function
+      with: [code-notebook-name, tabbed, current, closed, editing, code-cell-editor, reader-role, reader]
+      gives: editing
+      fills:
+        - { input: current, column: current }
+        - { input: tabbed, column: tabbed }
+        - { input: closed, column: closed }
+        - { input: naming, column: naming }
+        - { input: code-cell-editor, column: source }
+        - { input: code-cells, column: at }
+      clears: [code-notebook-name, as-text, text-editing, ran, more]
+      again: [tree, no-files, cells, about]
+    - { id: new-file, label: Open the New file form, trigger: { press: code-new-file }, custom: code.creating, as: function, with: [], gives: creating }
+    - { id: first-new-file, label: Open the New file form, trigger: { press: code-first-new-file }, custom: code.creating, as: function, with: [], gives: creating }
+    - { id: none-new-file, label: Open the New file form, trigger: { press: code-none-new-file }, custom: code.creating, as: function, with: [], gives: creating }
+    - { id: file-cancel, label: Put the form away, trigger: { press: code-file-cancel }, custom: code.put_away, as: function, with: [], clears: [creating, code-file-path] }
+    - id: create-file
+      label: Make a file at a path of the project, empty, and open it
+      trigger: { press: code-file-create }
+      custom: code.create_file
+      as: function
+      with: [code-file-path, tabbed, current, closed, editing, code-cell-editor, reader-role, reader]
+      gives: opened
+      fills:
+        - { input: current, column: current }
+        - { input: tabbed, column: tabbed }
+        - { input: closed, column: closed }
+      clears: [creating, code-file-path, editing, as-text, text-editing, ran, more]
+      again: [tree, no-files, cells, about]
+    - id: delete
+      label: Delete the file shown; its runs stay in the log
+      trigger: { press: code-delete-file }
+      custom: code.delete_shown
+      as: function
+      with: [tabbed, current, closed, reader-role, reader]
+      ask-first: 'Delete the file shown? Its file goes; its runs stay in the log.'
+      gives: opened
+      fills:
+        - { input: current, column: current }
+        - { input: tabbed, column: tabbed }
+        - { input: closed, column: closed }
+      clears: [editing, as-text, text-editing, ran, more]
+      again: [tree, no-files, cells, about]
+      done: 'Deleted: its runs stay in the log, and its versions in git'
+    - { id: switch, label: Show a Crow file as one text or as cells, trigger: { press: code-view-switch }, custom: code.switched, as: function, with: [as-text, text-editing, editing, code-cell-editor, current, closed, reader-role, reader], gives: as-text, clears: [editing], again: [cells, about] }
+    - { id: more, label: 'Show the file''s runs and its schedule, or put them away', trigger: { press: code-more }, custom: code.toggled, as: function, with: [more], gives: more }
+    - { id: run-all, label: Run every cell, trigger: { press: code-run-all }, custom: code.run_all, as: function, with: [current, closed, ran, editing, code-cell-editor, reader-role, reader], gives: ran, again: [cells, about, runs] }
+    - { id: run-to, label: 'Save, then run the cells down to the one picked', trigger: { press: code-cell-run }, custom: code.run_to, as: function, with: [code-cells, current, closed, ran, editing, code-cell-editor, reader-role, reader], row: code-cells, gives: ran, again: [cells, about, runs] }
+    - { id: run-file, label: Run the file whole, trigger: { press: code-run-file }, custom: code.run_file, as: function, with: [current, closed, editing, code-cell-editor, text-editing, code-text-editor, reader-role, reader], gives: console, clears: [text-editing], again: [cells, about] }
+    - { id: test-file, label: Test the file, trigger: { press: code-test-file }, custom: code.test_file, as: function, with: [current, closed, editing, code-cell-editor, reader-role, reader], gives: console, again: [cells, about] }
+    - { id: check-file, label: Type-check the file, trigger: { press: code-check-file }, custom: code.check_file, as: function, with: [current, closed, editing, code-cell-editor, reader-role, reader], gives: console, again: [cells, about] }
+    - { id: console-clear, label: Clear the console, trigger: { press: code-console-clear }, custom: code.put_away, as: function, with: [], clears: [console] }
+    - { id: schedule, label: Keep when the file runs by itself, trigger: { press: code-schedule }, custom: code.schedule, as: function, with: [code-schedule, current, closed, reader-role, reader], again: [about], done: 'The schedule is kept: the scheduler runs it while it runs (Jobs)' }
+    - id: edit
+      label: Open the cell picked in the editor
+      trigger: { press: code-cell-edit }
+      custom: code.edit
+      as: function
+      with: [code-cells, current, closed, editing, code-cell-editor, reader-role, reader]
+      row: code-cells
+      gives: editing
+      fills:
+        - { input: code-cell-editor, column: source }
+      again: [cells]
+    - id: up
+      label: Move the cell picked up
+      trigger: { press: code-cell-up }
+      custom: code.moved_up
+      as: function
+      with: [code-cells, current, closed, editing, code-cell-editor, reader-role, reader]
+      row: code-cells
+      gives: moved
+      fills:
+        - { input: code-cells, column: at }
+      clears: [editing, ran]
+      again: [cells]
+    - id: down
+      label: Move the cell picked down
+      trigger: { press: code-cell-down }
+      custom: code.moved_down
+      as: function
+      with: [code-cells, current, closed, editing, code-cell-editor, reader-role, reader]
+      row: code-cells
+      gives: moved
+      fills:
+        - { input: code-cells, column: at }
+      clears: [editing, ran]
+      again: [cells]
+    - { id: save, label: Save the cell being edited, trigger: { press: code-cell-save }, custom: code.save_cell, as: function, with: [editing, code-cell-editor, current, closed, reader-role, reader], clears: [editing], again: [cells, about] }
+    - { id: cancel, label: Forget the changes, trigger: { press: code-cell-cancel }, custom: code.put_away, as: function, with: [], clears: [editing] }
+    - id: delete-cell
+      label: Delete the cell picked
+      trigger: { press: code-cell-delete }
+      custom: code.delete_cell
+      as: function
+      with: [code-cells, current, closed, editing, code-cell-editor, reader-role, reader]
+      row: code-cells
+      ask-first: 'Delete the cell picked?'
+      gives: moved
+      fills:
+        - { input: code-cells, column: at }
+      clears: [editing, ran]
+      again: [cells, about]
+    - id: add
+      label: Add a cell at the end, open in the editor
+      trigger: { press: code-add-cell }
+      custom: code.add_cell
+      as: function
+      with: [current, closed, editing, code-cell-editor, reader-role, reader]
+      gives: editing
+      fills:
+        - { input: code-cell-editor, column: source }
+        - { input: code-cells, column: at }
+      clears: [ran]
+      again: [cells, about]
+    - id: text-edit
+      label: Open the file's text in the editor
+      trigger: { press: code-text-edit }
+      custom: code.text_edit
+      as: function
+      with: [current, closed]
+      gives: text-editing
+      fills:
+        - { input: code-text-editor, column: text }
+    - { id: text-save, label: 'Save the file''s text', trigger: { press: code-text-save }, custom: code.save_text, as: function, with: [code-text-editor, current, closed, reader-role, reader], clears: [text-editing, ran], again: [cells, file-text, about] }
+    - { id: text-cancel, label: Forget the changes, trigger: { press: code-text-cancel }, custom: code.put_away, as: function, with: [], clears: [text-editing] }
+    - { id: history, label: 'Open the file''s runs and commits', trigger: { press: code-history }, custom: code.history, as: function, with: [current, closed, editing, code-cell-editor, reader-role, reader], gives: history, again: [runs] }
+    - { id: history-close, label: Put History away, trigger: { press: code-history-close }, custom: code.put_away, as: function, with: [], clears: [history] }
+    - { id: run-close, label: 'Put the run''s output away', trigger: { press: code-run-close }, set: code-runs, value: '' }
+    - id: restore
+      label: Make the file hold the commit picked again
+      trigger: { press: code-restore }
+      custom: code.restore
+      as: function
+      with: [code-versions, current, closed, reader-role, reader]
+      row: code-versions
+      ask-first: "Make the file hold this commit's text again?"
+      gives: history
+      clears: [editing, text-editing, ran]
+      again: [cells, file-text, about]
+      done: 'Restored: the file holds the commit again (uncommitted)'
+    - { id: git, label: Open Git, trigger: { press: code-git }, custom: code.git_read, as: function, with: [current, closed, editing, code-cell-editor, reader-role, reader], gives: git, again: [cells] }
+    - { id: git-close, label: Put Git away, trigger: { press: code-git-close }, custom: code.put_away, as: function, with: [], clears: [git] }
+    - { id: git-refresh, label: Read the branch and the changes again, trigger: { press: code-git-refresh }, custom: code.git_read, as: function, with: [current, closed, editing, code-cell-editor, reader-role, reader], gives: git, again: [cells] }
+    - { id: git-init, label: Make the code a git repository, trigger: { press: code-git-init }, custom: code.git_init, as: function, with: [reader-role, reader], gives: git, done: 'The code is a git repository now' }
+    - { id: git-commit, label: Commit every change, trigger: { press: code-git-commit }, custom: code.git_commit, as: function, with: [code-git-message, current, closed, editing, code-cell-editor, reader-role, reader], gives: git, clears: [code-git-message], again: [cells, about], done: Committed }
+    - { id: git-pull, label: Pull, trigger: { press: code-git-pull }, custom: code.git_pull, as: function, with: [reader-role, reader], gives: git, again: [tree, no-files, cells, file-text, about], done: Pulled }
+    - { id: git-push, label: Push, trigger: { press: code-git-push }, custom: code.git_push, as: function, with: [reader-role, reader], gives: git, done: Pushed }
+  gives:
+    - { id: tree, shape: rows, reach: flow }
+    - { id: no-files, shape: row, reach: flow, columns: [line] }
+    - { id: none-open, shape: row, reach: flow, columns: [line] }
+    - { id: shown, shape: row, reach: flow, columns: [path, title] }
+    - { id: tabs, shape: rows, reach: flow }
+    - { id: is-code, shape: row, reach: flow, columns: [line] }
+    - { id: switch, shape: row, reach: flow, columns: [words] }
+    - { id: as-cells, shape: row, reach: flow, columns: [line] }
+    - { id: as-text-shown, shape: row, reach: flow, columns: [line] }
+    - { id: text-reading, shape: row, reach: flow, columns: [line] }
+    - { id: text-state, shape: row, reach: flow, columns: [line] }
+    - { id: file-text, shape: row, reach: flow, columns: [text, crow] }
+    - { id: cells, shape: rows, reach: flow }
+    - { id: run-note, shape: row, reach: flow, columns: [line] }
+    - { id: variables, shape: rows, reach: flow }
+    - { id: about, shape: row, reach: flow, columns: [path, cells, versions, reads, writes, schedule, last_run] }
+    - { id: schedule-choices, shape: rows, reach: flow }
+    - { id: runs, shape: rows, reach: flow }
+    - { id: run-shown, shape: row, reach: flow, columns: [title, said] }
+    - { id: versions, shape: rows, reach: flow }
+    - { id: git-in, shape: row, reach: flow, columns: [branch, changes] }
+    - { id: git-out, shape: row, reach: flow, columns: [line] }
+    - { id: opened, shape: row, reach: flow, columns: [current, tabbed, closed] }
+    - { id: editing, shape: row, reach: flow, columns: [cell, at, source, current, tabbed, closed, naming] }
+    - { id: creating, shape: row, reach: flow, columns: [line] }
+    - { id: as-text, shape: row, reach: flow, columns: [line] }
+    - { id: more, shape: row, reach: flow, columns: [line] }
+    - { id: ran, shape: rows, reach: flow }
+    - { id: console, shape: row, reach: flow, columns: [what, said] }
+    - { id: moved, shape: row, reach: flow, columns: [at] }
+    - { id: text-editing, shape: row, reach: flow, columns: [text] }
+    - { id: history, shape: rows, reach: flow }
+    - { id: git, shape: row, reach: flow, columns: [repo, branch, changes] }
+  shows:
+    - { element: code-tree, reads: tree, column: path, empty: No files yet }
+    - { element: code-first-page, while: { rows: no-files } }
+    - { element: code-first-new-notebook, while: { rows: no-files } }
+    - { element: code-first-new-file, while: { rows: no-files } }
+    - { element: code-nothing-open, while: { rows: none-open } }
+    - { element: code-none-new-notebook, while: { rows: none-open } }
+    - { element: code-none-new-file, while: { rows: none-open } }
+    - { element: code-tabs, reads: tabs, column: path, while: { rows: shown } }
+    - { element: code-tab-close, while: { rows: shown } }
+    - { element: code-file, reads: shown, column: title, while: { rows: shown } }
+    - { element: code-view-switch, reads: switch, column: words, while: { rows: switch } }
+    - { element: code-run-all, while: { rows: is-code } }
+    - { element: code-more, while: { rows: is-code } }
+    - { element: code-run-file, while: { rows: more } }
+    - { element: code-test-file, while: { rows: more } }
+    - { element: code-check-file, while: { rows: more } }
+    - { element: code-schedule, reads: schedule-choices, column: words, while: { rows: more } }
+    - { element: code-history, while: { rows: shown } }
+    - { element: code-git, while: { rows: shown } }
+    - { element: code-delete-file, while: { rows: shown } }
+    - { element: code-run-note, reads: run-note, column: line, while: { rows: run-note } }
+    - { element: code-done, tells: done }
+    - element: code-cells
+      reads: cells
+      empty: 'No cells yet: + cell adds one'
+      cells: { editor: code-cell-editor, drawn: { status: code-cell-status, editing: code-cell-editing, source: code-cell-source, output: code-cell-output } }
+      while: { rows: as-cells }
+    - { element: code-cell-run, while: { rows: as-cells } }
+    - { element: code-cell-edit, while: { rows: as-cells } }
+    - { element: code-cell-up, while: { rows: as-cells } }
+    - { element: code-cell-down, while: { rows: as-cells } }
+    - { element: code-cell-save, while: { rows: editing } }
+    - { element: code-cell-cancel, while: { rows: editing } }
+    - { element: code-cell-delete, while: { rows: as-cells } }
+    - { element: code-add-cell, while: { rows: as-cells } }
+    - { element: code-text-label, reads: text-state, column: line, while: { rows: as-text-shown } }
+    - { element: code-text-edit, while: { rows: text-reading } }
+    - { element: code-text-save, while: { rows: text-editing } }
+    - { element: code-text-cancel, while: { rows: text-editing } }
+    - { element: code-text, reads: file-text, column: text, while: { rows: text-reading } }
+    - { element: code-text-editor, while: { rows: text-editing } }
+    - { element: code-console-for, reads: console, column: what, while: { rows: console } }
+    - { element: code-console-clear, while: { rows: console } }
+    - { element: code-console, reads: console, column: said, while: { rows: console } }
+    - { element: code-about-path, reads: about, column: path, while: { rows: about } }
+    - { element: code-about-cells, reads: about, column: cells, while: { rows: about } }
+    - { element: code-about-versions, reads: about, column: versions, while: { rows: about } }
+    - { element: code-about-reads, reads: about, column: reads, while: { rows: about } }
+    - { element: code-about-writes, reads: about, column: writes, while: { rows: about } }
+    - { element: code-about-schedule, reads: about, column: schedule, while: { rows: about } }
+    - { element: code-about-last-run, reads: about, column: last_run, while: { rows: about } }
+    - { element: code-variables, reads: variables, column: pair, empty: 'Run the cells to see the names they leave', while: { rows: about } }
+    - { element: code-history-close, while: { rows: history } }
+    - { element: code-runs, reads: runs, empty: No runs yet, while: { rows: history } }
+    - { element: code-versions, reads: versions, empty: 'No commits yet: the Git drawer commits', while: { rows: history } }
+    - { element: code-restore, while: { rows: history } }
+    - { element: code-run-title, reads: run-shown, column: title, while: { picked: code-runs } }
+    - { element: code-run-close, while: { picked: code-runs } }
+    - { element: code-run-output, reads: run-shown, column: said, while: { picked: code-runs } }
+    - { element: code-git-close, while: { rows: git } }
+    - { element: code-git-none, while: { rows: git-out } }
+    - { element: code-git-init, while: { rows: git-out } }
+    - { element: code-git-branch, reads: git-in, column: branch, while: { rows: git-in } }
+    - { element: code-git-changes, reads: git-in, column: changes, while: { rows: git-in } }
+    - { element: code-git-message, while: { rows: git-in } }
+    - { element: code-git-commit, while: { rows: git-in } }
+    - { element: code-git-pull, while: { rows: git-in } }
+    - { element: code-git-push, while: { rows: git-in } }
+    - { element: code-git-refresh, while: { rows: git-in } }
+    - { element: code-notebook-name, while: { holds: naming, is: 'true' } }
+    - { element: code-notebook-create, while: { holds: naming, is: 'true' } }
+    - { element: code-notebook-cancel, while: { holds: naming, is: 'true' } }
+    - { element: code-file-path, while: { rows: creating } }
+    - { element: code-file-create, while: { rows: creating } }
+    - { element: code-file-cancel, while: { rows: creating } }
+  steps:
+    - shows: code-tree
+    - press: code-new-notebook
+    - shows: code-notebook-name
+    - press: code-notebook-cancel
+    - shows: code-tree

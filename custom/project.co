@@ -1,0 +1,379 @@
+--- The Projects page's own reading and doing (design/flows/keep-the-projects.yaml):
+--- the workspace (its folder, how many projects it holds, what this
+--- server is to it), the open project (its folder, data, tables, programs,
+--- its last compile and its dashboards) and every project of the
+--- workspace, read from Myna's library (myna/projects.co,
+--- myna/workspace.co). On a workspace's own server a folder is opened by
+--- its whole path, a new project made and the open one closed; an app's
+--- server holds its own project and joins a workspace, or leaves it.
+--- Every guard is here, on the server, whatever the page sends: `role` is
+--- the reader's role in the workspace (access.reader_role), `who` the
+--- reader the frame knows (workbench.shell_who: the signed-in user, `*`
+--- where nobody signs in). Opening a project needs a grant to read it;
+--- Close and Compile an editor's grant on the open one; taking a project
+--- out, joining and leaving are an admin's; a new project is made by a
+--- reader signed in, who is then its owner. Build writes the page
+--- (generated/projects.co); this is what no query says.
+use frame
+use myna.workspace
+use myna.access
+use myna.projects
+
+fn _none[]
+    return frame.new[line = slice[[''], 0, 0]]
+
+fn _one[words]
+    return frame.new[line = [words]]
+
+--- the reader's grant on the open project, as access.granted reads it for
+--- the session: none for an admin (who needs none) or a reader who must
+--- sign in, and none where the folder took a name another project holds
+fn _granted[role, who]
+    if role eq '' or role eq 'admin'
+        return ''
+    name = projects.current_name[]
+    if name ne '' and not projects.holds[name, projects.current[]]
+        return ''
+    return access.role_in[who, name]
+
+--- whether the reader may do a verb (`read`, `write`) in the open project
+fn _may[role, who, verb]
+    if role eq ''
+        return false
+    return access.allowed[role, _granted[role, who], projects.current_name[], verb]
+
+--- whether the reader may read the project of a folder: its grant is
+--- kept under its name in the workspace
+fn _may_open[role, who, folder]
+    if role eq ''
+        return false
+    name = projects.project_of[folder].name
+    return access.allowed[role, access.role_in[who, name], name, 'read']
+
+--- ---- what the page asks ----
+
+--- one row while the reader is an admin: the links to Users and Access
+fn admin[role]
+    if role ne 'admin'
+        return _none[]
+    return _one['an admin']
+
+--- what this server is to the workspace
+fn _server_words[mine, joined]
+    if mine eq ''
+        return 'the workspace\'s own'
+    if joined
+        return 'an app\'s, joined to this workspace'
+    return 'an app\'s: a workspace of its own'
+
+fn _joined[]
+    return workspace.ws_dir[] ne workspace.base[]
+
+--- the workspace: its folder by its whole path (what an app's Join
+--- takes), how many projects it holds, and what this server is to it
+fn workspace_row[]
+    mine = workspace.own_project[]
+    n = len[projects.projects[]]
+    return frame.new[folder = [workspace.ws_path[]], projects = ['`n`'], server = [_server_words[mine, _joined[]]], name = [workspace.ws_name[]]]
+
+--- one row while this is the workspace's own server: a folder is opened,
+--- a project made and taken out here, never on an app's
+fn own_server[]
+    if workspace.own_project[] ne ''
+        return _none[]
+    return _one['the workspace\'s own']
+
+--- where the workspace's own server answers, on an app's server joined
+--- to it whose own server is noted: one row, its address
+fn front[]
+    if workspace.own_project[] eq '' or not _joined[]
+        return frame.new[address = slice[[''], 0, 0]]
+    urls = projects.server_urls[]
+    if '*' not in urls
+        return frame.new[address = slice[[''], 0, 0]]
+    return frame.new[address = [urls['*']]]
+
+--- one row while an admin on an app's server that joined no workspace:
+--- Join is theirs
+fn joinable[role]
+    if role ne 'admin' or workspace.own_project[] eq '' or _joined[]
+        return _none[]
+    return _one['joinable']
+
+--- one row while an admin on an app's server joined to a workspace:
+--- Leave is theirs
+fn leavable[role]
+    if role ne 'admin' or workspace.own_project[] eq '' or not _joined[]
+        return _none[]
+    return _one['leavable']
+
+--- the open project: its folder, its data folder and how many tables it
+--- holds; no row where none is open
+fn opened[]
+    here = projects.current[]
+    if here eq ''
+        return frame.new[folder = slice[[''], 0, 0], data = slice[[''], 0, 0], tables = slice[[''], 0, 0]]
+    o = projects.project_of[here]
+    n = len[workspace.tables[]]
+    return frame.new[folder = [o.folder], data = ['`o.folder`/`o.data`'], tables = ['`n`']]
+
+--- one row while no project is open: this server works in its scratch
+--- project
+fn closed[]
+    if projects.current[] ne ''
+        return _none[]
+    return _one['none open']
+
+--- one row while a project is open on the workspace's own server: an
+--- app's project is its own, and is not closed
+fn closable[]
+    if projects.current[] eq '' or workspace.own_project[] ne ''
+        return _none[]
+    return _one['closable']
+
+--- a program's build as a word: compiled from the sources as they are,
+--- compiled from older sources, or not compiled
+fn _build_of[g]
+    if g.fresh
+        return 'compiled'
+    if g.compiled
+        return 'stale: the sources changed since'
+    return 'not compiled'
+
+--- the open project's programs, each with its binary and its build
+fn programs[]
+    names = slice[[''], 0, 0]
+    bins = slice[[''], 0, 0]
+    states = slice[[''], 0, 0]
+    here = projects.current[]
+    if here ne ''
+        for g in projects.programs_of[here]
+            names = push[names, g.program]
+            bins = push[bins, 'bin/`g.binary`']
+            states = push[states, _build_of[g]]
+    return frame.new[program = names, binary = bins, build = states]
+
+fn _compile_words[c]
+    if c.log eq ''
+        return 'Not compiled yet: Compile builds every program the manifest names into bin/'
+    if c.running
+        return 'compiling now …'
+    if c.code ne 0
+        return 'the last compile failed: a program did not build (its log says which)'
+    return 'the last compile finished: every program is compiled'
+
+--- the open project's last compile, in words; no row where none is open
+fn compiling[]
+    here = projects.current[]
+    if here eq ''
+        return _none[]
+    return _one[_compile_words[projects.compile_state[here]]]
+
+--- the last compile's log, one row while there is one
+fn compile_log[]
+    here = projects.current[]
+    if here eq ''
+        return _none[]
+    c = projects.compile_state[here]
+    if c.log eq ''
+        return _none[]
+    return _one[c.log]
+
+--- the open project's dashboards: each with its program and its tiles
+fn boards[]
+    names = slice[[''], 0, 0]
+    runs = slice[[''], 0, 0]
+    counts = slice[[''], 0, 0]
+    here = projects.current[]
+    if here ne ''
+        for b in workspace.manifest_of[here].dashboards
+            names = push[names, b.name]
+            runs = push[runs, b.program]
+            counts = push[counts, '`len[b.tiles]`']
+    return frame.new[dashboard = names, program = runs, tiles = counts]
+
+fn _address_in[urls, folder]
+    if folder in urls
+        return urls[folder]
+    return ''
+
+--- what a project of the workspace is to this server: its own, open
+--- here, or where its own server answers
+fn _where_of[g, urls, mine, here]
+    at = _address_in[urls, g.folder]
+    if g.folder eq mine
+        return 'this server\'s project'
+    if g.folder eq here
+        if at ne ''
+            return 'open here · its server `at`'
+        return 'open here'
+    if at ne ''
+        return 'its server `at`'
+    if mine ne ''
+        return 'opened on the workspace\'s own server'
+    return ''
+
+--- every project of the workspace, by its folder
+fn known[]
+    names = slice[[''], 0, 0]
+    folders = slice[[''], 0, 0]
+    wheres = slice[[''], 0, 0]
+    urls = projects.server_urls[]
+    mine = workspace.own_project[]
+    here = projects.current[]
+    for g in projects.projects[]
+        names = push[names, g.name]
+        folders = push[folders, g.folder]
+        wheres = push[wheres, _where_of[g, urls, mine, here]]
+    return frame.new[name = names, folder = folders, server = wheres]
+
+--- ---- what the page does ----
+
+--- the New project form opened: on a workspace's own server alone
+fn making[]
+    if workspace.own_project[] ne ''
+        return error['a new project is made on the workspace\'s own server: this one is its project\'s own']
+    return _one['making']
+
+--- a form put away, nothing done
+fn put_away[]
+    return 1
+
+--- a project made at a folder, with a Hello dashboard: on a workspace's
+--- own server, by a reader signed in, who is its owner where the
+--- workspace asks for a sign-in
+fn create[folder, shown, role, who]
+    path = trim[folder]
+    if path eq ''
+        return error['type the new project\'s folder, by its whole path']
+    if workspace.own_project[] ne ''
+        return error['a new project is made on the workspace\'s own server: this one is its project\'s own']
+    if role eq ''
+        return error['sign in first']
+    r = projects.new_project[path, shown]
+    if not r.ok
+        return error[r.reason]
+    if access.has_users[]
+        g = access.grant[who, r.name, 'owner']
+        if not g.ok
+            return error['the project was made, and its grant was not kept: `g.reason`']
+    return 1
+
+--- a project's folder opened, where the reader may read it
+fn _open[folder, role, who]
+    if not _may_open[role, who, folder]
+        return error['you have no grant on that project: an admin, or its owner, gives one on the Access page']
+    r = projects.open_folder[folder]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+--- the folder typed opened, by its whole path
+fn open_typed[folder, role, who]
+    path = trim[folder]
+    if path eq ''
+        return error['type the project folder\'s whole path']
+    if workspace.own_project[] ne ''
+        return error['this server is its project\'s own: another project is opened on the workspace\'s own server']
+    return _open[path, role, who]
+
+--- the project picked opened
+fn open_picked[picked, role, who]
+    if picked eq ''
+        return error['pick a project first']
+    if workspace.own_project[] ne ''
+        return error['this server is its project\'s own: another project is opened on the workspace\'s own server']
+    return _open[picked, role, who]
+
+--- the project picked taken out of the workspace (its folder stays): an
+--- admin's alone
+fn forget_picked[picked, role]
+    if role ne 'admin'
+        return error['only an admin does this']
+    if picked eq ''
+        return error['pick a project first']
+    r = projects.forget[picked]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+--- the open project closed: not an app's own, and an editor's grant on it
+fn close_open[role, who]
+    if workspace.own_project[] ne ''
+        return error['this server is its project\'s own: it stays open']
+    if not _may[role, who, 'write']
+        return error['this needs an editor\'s grant on the open project']
+    c = projects.close_project[]
+    return 1
+
+--- every program the manifest names compiled into bin/, in the
+--- background: an editor's grant on the open project
+fn compile_open[role, who]
+    if not _may[role, who, 'write']
+        return error['this needs an editor\'s grant on the open project']
+    here = projects.current[]
+    if here eq ''
+        return error['open a project first']
+    r = projects.start_compile[here]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+--- an app's server joined to a workspace by its folder: an admin's alone
+fn join_folder[folder, role]
+    if role ne 'admin'
+        return error['only an admin does this']
+    r = projects.join_workspace[trim[folder]]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+--- an app's server leaves its workspace: an admin's alone
+fn leave_joined[role]
+    if role ne 'admin'
+        return error['only an admin does this']
+    r = projects.leave_workspace[]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+--- every refusal holds whatever the page sends: a member with no grant
+--- opens nothing, a viewer neither closes nor compiles, a member takes no
+--- project out, joins and leaves nothing, and nobody makes a project
+--- before signing in; an admin does each
+test every_guard_of_the_projects_holds[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    name = projects.project_of[folder].name
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'made-up-pass', 'member'].ok]
+    --- (opening: a grant to read, or an admin)
+    assert[not open_typed[folder, 'member', 'vi'].ok and projects.current[] eq '']
+    assert[not open_typed[folder, '', '*'].ok, 'nobody signed in opens nothing']
+    assert[access.grant['vi', name, 'viewer'].ok]
+    assert[open_typed[folder, 'member', 'vi'].ok and projects.current[] eq folder]
+    --- (a viewer neither compiles nor closes)
+    assert[not compile_open['member', 'vi'].ok]
+    assert[not close_open['member', 'vi'].ok and projects.current[] eq folder]
+    assert[access.grant['vi', name, 'editor'].ok]
+    assert[close_open['member', 'vi'].ok and projects.current[] eq '']
+    assert[not compile_open['admin', 'ann'].ok, 'nothing open to compile']
+    assert[open_picked[folder, 'admin', 'ann'].ok]
+    --- (taking a project out: an admin's)
+    assert[not forget_picked[folder, 'member'].ok]
+    assert[len[known[]] eq 1]
+    --- (joining and leaving: an admin's)
+    assert[not join_folder['/nowhere', 'member'].ok]
+    assert[not leave_joined['member'].ok]
+    --- (a new project: signed in, on the workspace's own server)
+    assert[not create['`folder`2', 'Two', '', '*'].ok, 'sign in first']
+    assert[not projects.holds['two', '`folder`2']]
+    assert[making[].ok]
+    assert[len[admin['member']] eq 0 and len[admin['admin']] eq 1]
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]

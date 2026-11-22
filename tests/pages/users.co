@@ -1,0 +1,241 @@
+--- The Users page's behaviour, the hand page's tests carried over to the
+--- page Build writes (generated/users.co): the first user an admin who is
+--- signed in, a second a member, a role changed but never one's own, a
+--- password given (hashed by access), a user deactivated and activated, a
+--- token made, shown once and taken back; every refusal a member meets on
+--- the server; and the page its design on every display, in each state.
+--- Made-up names and passwords only. Run from Myna's folder with
+--- MYNA_DATA set.
+use web, ui, frame
+use myna.workspace
+use myna.workbench
+use myna.access
+use myna.tokens
+use myna.design
+use generated.users
+
+--- a workspace with no users shows the one reader as its admin; the first
+--- user added is an admin and the reader is signed in as them; a second
+--- is a member; a member sees no users; a role is changed, not one's own
+test users_are_added_and_changed[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[users.render, wide = true]
+    assert['No users yet' in html[a]]
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_user', 'ann']
+    change[a, 'users.usr_new_name', 'Ann']
+    change[a, 'users.usr_new_password', 'longenough']
+    change[a, 'users.usr_new_role', 'member']
+    click[a, users.usr_new_add_pressed]
+    assert[access.user_named['ann'].role eq 'admin']
+    assert[a.usr_new_password eq '', 'the password is emptied once handed']
+    assert['longenough' not in html[a]]
+    assert['id="usr-done"' in html[a] and 'User added' in html[a]]
+    click[a, workbench.flip_account]
+    assert['Ann · admin' in html[a], 'the first user is signed in, and the account names them']
+    click[a, workbench.flip_account]
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_user', 'bo']
+    change[a, 'users.usr_new_password', 'longenough']
+    click[a, users.usr_new_add_pressed]
+    assert[access.user_named['bo'].role eq 'member']
+    --- (a row picked, then the page's button; not one's own role)
+    click[a, users.usr_list_chose['ann']]
+    click[a, users.usr_make_member_pressed]
+    assert[access.user_named['ann'].role eq 'admin', 'not one\'s own role']
+    click[a, users.usr_list_chose['bo']]
+    click[a, users.usr_make_admin_pressed]
+    assert[access.user_named['bo'].role eq 'admin']
+    click[a, users.usr_make_member_pressed]
+    assert[access.user_named['bo'].role eq 'member']
+    click[a, users.usr_reset_pressed]
+    assert['id="usr-reset-password"' in html[a]]
+    change[a, 'users.usr_reset_password', 'bo-was-here']
+    click[a, users.usr_reset_save_pressed]
+    assert[access.check['bo', 'bo-was-here']]
+    assert[a.usr_reset_password eq '' and 'id="usr-reset-password"' not in html[a]]
+    click[a, users.usr_deactivate_pressed]
+    assert[not access.user_named['bo'].active]
+    assert[not access.check['bo', 'bo-was-here']]
+    click[a, users.usr_activate_pressed]
+    assert[access.user_named['bo'].active]
+    click[a, users.usr_list_chose['ann']]
+    click[a, users.usr_deactivate_pressed]
+    assert[access.user_named['ann'].active, 'never oneself']
+    b = app[users.render, wide = true]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    assert['Admins only' in html[b]]
+    assert['id="usr-list"' not in html[b] and 'bo-was-here' not in html[b]]
+    --- (a token is made for a user, shown once, listed, and taken back)
+    assert['No tokens yet' in html[a]]
+    change[a, 'users.usr_token_user', 'bo']
+    change[a, 'users.usr_token_for', 'training runs']
+    click[a, users.usr_make_token_pressed]
+    made = '`a.token_made.token[0]`'
+    assert[starts[made, 'myna_'], made]
+    assert[tokens.user_of[made] eq 'bo']
+    assert[made in html[a], 'the token is shown']
+    assert['training runs' in html[a]]
+    click[a, users.usr_token_done_pressed]
+    assert[made not in html[a], 'and not again']
+    assert[len[a.tokens] eq 1]
+    id = '`a.tokens.id[0]`'
+    click[a, users.usr_tokens_chose[id]]
+    click[a, users.usr_take_back_pressed]
+    assert[len[tokens.tokens[]] eq 0]
+    assert[tokens.user_of[made] eq '']
+    gone = rm[workspace.base[]]
+
+--- every guard holds on the server, whatever the page sends: a member
+--- may not add a user, change a role, give a password, deactivate,
+--- activate, make a token or take one back, and is handed no row of the
+--- users or the tokens
+--- the Add form's role is member again once a user is added (or the form
+--- put away): a second user is never an admin by the last choice left in it
+test the_role_is_member_again_after_each_add[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[users.render, wide = true]
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_user', 'ann']
+    change[a, 'users.usr_new_password', 'longenough']
+    click[a, users.usr_new_add_pressed]
+    assert[access.user_named['ann'].role eq 'admin', 'the first user is an admin']
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_user', 'cy']
+    change[a, 'users.usr_new_password', 'longenough']
+    change[a, 'users.usr_new_role', 'admin']
+    click[a, users.usr_new_add_pressed]
+    assert[access.user_named['cy'].role eq 'admin', 'an admin chosen is an admin']
+    assert[a.usr_new_role eq 'member', 'the role is member again once a user is added']
+    assert['User added' in html[a]]
+    --- (another reader signed in, in the same tab: nothing was done for them)
+    change[a, 'reader', map[id = 'cy', name = 'cy', role = 'admin']]
+    assert['User added' not in html[a], 'the words once done are the reader\'s they were said to']
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_user', 'dee']
+    change[a, 'users.usr_new_password', 'longenough']
+    click[a, users.usr_new_add_pressed]
+    assert[access.user_named['dee'].role eq 'member', 'the next user is a member unless chosen otherwise']
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_role', 'admin']
+    click[a, users.usr_new_cancel_pressed]
+    assert[a.usr_new_role eq 'member', 'and again once the form is put away']
+
+test a_member_is_refused_everything[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'longenough', 'member'].ok]
+    assert[access.add_user['cy', 'Cy', '', 'longenough', 'member'].ok]
+    made = tokens.make['cy', 'runs']
+    assert[made.ok]
+    held = '`tokens.tokens[][0].id`'
+    m = app[users.render, wide = true]
+    change[m, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    assert[len[m.listing] eq 0 and len[m.tokens] eq 0, 'a member is handed no rows']
+    click[m, users.usr_add_pressed]
+    assert['id="usr-new-user"' not in html[m], 'the form is not opened for a member']
+    --- (the page's controls are not drawn: what follows is a page that
+    --- sends them anyway)
+    change[m, 'users.adding', frame.new[line = ['adding']]]
+    change[m, 'users.usr_new_user', 'eve']
+    change[m, 'users.usr_new_password', 'made-up-pass']
+    click[m, users.usr_new_add_pressed]
+    assert[not access.user_named['eve'].ok, 'a member adds no user']
+    assert[m.usr_new_password eq '', 'a refused password is emptied as well']
+    change[m, 'users.usr_list_picked', 'cy']
+    click[m, users.usr_make_admin_pressed]
+    assert[access.user_named['cy'].role eq 'member', 'a member changes no role']
+    change[m, 'users.resetting', frame.new[line = ['cy']]]
+    change[m, 'users.usr_reset_password', 'made-up-other']
+    click[m, users.usr_reset_save_pressed]
+    assert[not access.check['cy', 'made-up-other'], 'a member gives no password']
+    click[m, users.usr_deactivate_pressed]
+    assert[access.user_named['cy'].active, 'a member deactivates nobody']
+    assert[access.set_active['cy', false].ok]
+    click[m, users.usr_activate_pressed]
+    assert[not access.user_named['cy'].active, 'a member activates nobody']
+    assert[access.set_active['cy', true].ok]
+    change[m, 'users.usr_token_user', 'vi']
+    change[m, 'users.usr_token_for', 'mine']
+    click[m, users.usr_make_token_pressed]
+    assert[len[tokens.tokens[]] eq 1, 'a member makes no token']
+    change[m, 'users.usr_tokens_picked', held]
+    click[m, users.usr_take_back_pressed]
+    assert[len[tokens.tokens[]] eq 1, 'a member takes no token back']
+    gone = rm[workspace.base[]]
+
+--- where the page is not its design (design/pages/users.yaml), on the four
+--- displays: the desk's render for web, vr and ar, the 390-wide for mobile
+fn _faults[desk, phone]
+    spec = 'design/pages/users.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+fn _missing[desk]
+    return design.missing['design/pages/users.yaml', desk, 'web', '']
+
+--- the page is its design on every display, in each state: no users yet,
+--- adding one, an admin's page with users and a token just made, a new
+--- password asked, and a member's
+test the_page_is_its_design_in_each_state[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[users.render, wide = true]
+    m = app[users.render, width = 390, wide = true]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (no users yet: the Admins only card is a member's; no table of
+    --- users and none of its buttons; the Tokens card is drawn once there
+    --- are users; the forms are drawn once opened)
+    assert[_missing[html[a]] eq ['usr-admins-only', 'usr-list', 'usr-reset', 'usr-make-member', 'usr-make-admin', 'usr-deactivate', 'usr-activate', 'usr-tokens-about', 'usr-token-user', 'usr-token-for', 'usr-make-token', 'usr-token-made', 'usr-token-how', 'usr-token-done', 'usr-tokens-empty', 'usr-tokens', 'usr-take-back', 'usr-done', 'usr-new-user', 'usr-new-name', 'usr-new-email', 'usr-new-password', 'usr-new-role', 'usr-new-add', 'usr-new-rules', 'usr-new-cancel', 'usr-reset-password', 'usr-reset-save', 'usr-reset-cancel'], join[_missing[html[a]], ', ']]
+    click[a, users.usr_add_pressed]
+    click[m, users.usr_add_pressed]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    click[m, users.usr_new_cancel_pressed]
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_user', 'ann']
+    change[a, 'users.usr_new_password', 'longenough']
+    click[a, users.usr_new_add_pressed]
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_user', 'bo']
+    change[a, 'users.usr_new_password', 'longenough']
+    click[a, users.usr_new_add_pressed]
+    click[a, users.usr_add_pressed]
+    change[a, 'users.usr_new_user', 'cy']
+    change[a, 'users.usr_new_password', 'longenough']
+    click[a, users.usr_new_add_pressed]
+    click[a, users.usr_list_chose['cy']]
+    click[a, users.usr_deactivate_pressed]
+    change[a, 'users.usr_token_user', 'bo']
+    change[a, 'users.usr_token_for', 'runs']
+    click[a, users.usr_make_token_pressed]
+    change[m, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    change[m, 'users.token_made', a.token_made]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (an admin's page with users and a token: the member's card, the
+    --- empty lines, the closed forms and the words once done (a token made
+    --- says none: it is shown) are not shown)
+    assert[_missing[html[a]] eq ['usr-admins-only', 'usr-none', 'usr-tokens-empty', 'usr-done', 'usr-new-user', 'usr-new-name', 'usr-new-email', 'usr-new-password', 'usr-new-role', 'usr-new-add', 'usr-new-rules', 'usr-new-cancel', 'usr-reset-password', 'usr-reset-save', 'usr-reset-cancel'], join[_missing[html[a]], ', ']]
+    click[a, users.usr_list_chose['bo']]
+    click[a, users.usr_reset_pressed]
+    click[m, users.usr_list_chose['bo']]
+    click[m, users.usr_reset_pressed]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    b = app[users.render, wide = true]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    c = app[users.render, width = 390, wide = true]
+    change[c, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    found = _faults[html[b], html[c]]
+    assert[len[found] eq 0, join[found, '\n']]
+    assert['id="usr-admins-only"' in html[b] and 'usr-list' in _missing[html[b]], 'a member sees no users']
+    gone = rm[workspace.base[]]

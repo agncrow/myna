@@ -1,354 +1,67 @@
-/* Myna's own sizes, written once: on a desktop the pixel sizes its pages
-   were drawn at; on the mobile surface (Crow's mobile theme: a coarse
-   pointer with a side under 600px, crow_runtime's MOBILE_WHEN, or
-   <html data-surface="mobile">) Crow's tokens, so the phone's theme sizes
-   them as it sizes the rest: a control's words (--crow-control-font), a
-   label's (--crow-label-font), and code at 14px (the theme's least for
-   code). A size below is never written in pixels but through these */
-:root { --myna-mono-control: 12px; --myna-mono-field: 13px; --myna-quiet-control: 12px; --myna-label-small: 12px; --myna-code: 13px; }
-@media (pointer:coarse) and (max-width:599px), (pointer:coarse) and (max-height:599px) {
-  :root:not([data-surface="desktop"]) { --myna-mono-control: var(--crow-control-font); --myna-mono-field: var(--crow-control-font); --myna-quiet-control: var(--crow-control-font); --myna-label-small: var(--crow-label-font); --myna-code: 14px; }
-}
-:root[data-surface="mobile"] { --myna-mono-control: var(--crow-control-font); --myna-mono-field: var(--crow-control-font); --myna-quiet-control: var(--crow-control-font); --myna-label-small: var(--crow-label-font); --myna-code: 14px; }
+/* Myna's styles. The component kit's stylesheet first: how a section, a
+   stat, a chip, a field, a table, the frame and the rest look on Web and
+   on a phone, for Myna's pages and every app's (the kit's css/, linked
+   into web/ as /kit-css/). Then each page's own layout. */
+@import url("/kit-css/kit.css");
 
-/* the frame (workbench.co): a bound control wrapped to carry the
-   design's id (`workspace`, `search`, `theme`) is laid out as its control */
-.ctl { display: contents; }
-/* the sidebar's links (`nav-<page>`): text, not underlined; the page shown
-   marked */
-.side a { color: var(--crow-text); text-decoration: none; }
-.side a.navlink { display: block; padding: 0.35rem 0.6rem; border-radius: 6px; border: 1px solid transparent; }
-.side a.navlink:hover { border-color: var(--crow-border); }
-.side a.navlink.on { font-weight: 600; background: var(--crow-bg); border-color: var(--crow-border); }
+/* Myna's own sizes, written once: the kit's (kit.css: the pixel sizes on
+   a desktop, Crow's tokens on the mobile surface). A size below is never
+   written in pixels but through these */
+:root { --myna-mono-field: var(--kit-mono-field); }
 
+/* a bound control carries the design's id and the class `ctl` itself
+   (`workspace`, `search`, `theme` in the frame, workbench.co); a div still
+   wrapped round one to carry them is laid out as its control */
+.ctl:where(div:not(.crow-field, .crow-select, .crow-radio, .crow-tabs)) { display: contents; }
 /* a cell's editor writes Crow: the code face, wide and tall enough */
 .code textarea { font-family: ui-monospace, Menlo, monospace; font-size: var(--myna-mono-field); width: 100%; min-height: 12em; }
 
 /* History holds two tables: the drawer is wide enough for them */
 .drawer { width: min(760px, 94vw); }
 
-/* a long line of a cell or of its output scrolls inside its card, never
-   past it: the page's columns may be narrower than their longest line */
-.main, .cells { min-width: 0; }
-.cells pre { overflow-x: auto; }
-
 /* a heading that begins a card, a drawer or a dialog needs no space above
    it (the runtime's margin is for headings between paragraphs) */
 h2:first-child { margin-top: 0; }
-
-/* the sidebar runs the page's height and stays in view as the page scrolls */
-.side { position: sticky; top: 0; min-height: 100vh; box-sizing: border-box; flex-shrink: 0; }
 
 /* a link that does what a button does is drawn as one (the top bar's
    New notebook on the pages that are not the notebooks) */
 a.button { display: inline-block; font-size: var(--crow-control-font); color: var(--crow-text); background: var(--crow-surface); border: 1px solid var(--crow-border); border-radius: 4px; padding: 0.42rem 0.95rem; text-decoration: none; white-space: nowrap; }
 a.button:hover { border-color: var(--crow-accent); }
 
-/* a cell's number, status and time stay on one line each; its buttons
-   go under them when the card is narrow */
-.cellbar p, .main button { white-space: nowrap; }
-.cells pre { margin: 0; }
-
-/* the New notebook dialog: its field over its buttons, each as wide as
-   the dialog */
-.naming { min-width: min(360px, 80vw); }
-.naming form { display: flex; flex-direction: column; gap: 0.75rem; }
-.naming .crow-field { display: flex; flex-direction: column; align-items: stretch; gap: 0.35rem; }
-.naming label { text-align: left; }
-.naming input { width: 100%; box-sizing: border-box; }
-.naming button { width: 100%; }
-
-/* narrower than a tablet the side panel goes under the cells, as wide */
-@media (max-width: 1023px) {
-  .about { width: auto !important; }
-}
-
-/* on a phone the sidebar is a bar over the page: the mark, then the
-   sections in a row that wraps */
-@media (max-width: 599px) {
-  .side { position: static; min-height: 0; width: auto !important; flex-direction: row !important; flex-wrap: wrap; align-items: center; }
-  .side .navlist { flex-direction: row !important; flex-wrap: wrap; align-items: center; width: 100%; }
-  .side .navlist > .navgroup { width: 100%; }
-  .side a { padding: 0.3rem 0.5rem !important; }
-  .main { padding: 12px !important; }
-  .tools { flex-wrap: wrap; }
-  .tools .crow-field { flex: 1 1 140px; }
-  .tools input { width: 100%; box-sizing: border-box; }
-  table { display: block; overflow-x: auto; }
-}
-
-/* a summary's bars: a label, the bar as wide as its share of the largest,
-   and the number */
-/* (the bar is the vocabulary's progress, its value the share: drawn as
-   the accent bar it was, with no track behind it) */
-:is(.ttrack, .bartrack) > progress.crow-progress { height: 14px; border-radius: 2px; background: transparent; }
-:is(.ttrack, .bartrack) > progress.crow-progress::-webkit-progress-bar { background: transparent; }
-:is(.ttrack, .bartrack) > progress.crow-progress::-webkit-progress-value { background: var(--crow-accent); border-radius: 2px; }
-:is(.ttrack, .bartrack) > progress.crow-progress::-moz-progress-bar { background: var(--crow-accent); border-radius: 2px; }
-.barlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
-.barvalue { text-align: right; flex-shrink: 0; }
-.bartrack { flex-shrink: 0; }
-@media (max-width: 599px) { .barlabel { width: 80px !important; } .bartrack { zoom: 0.5; } .barvalue { width: 48px !important; } }
+/* a dashboard's answer (the kit's tile, views.co): it scrolls inside its
+   card, and a tall one scrolls down inside it too */
 .answer { min-width: 0; overflow-x: auto; }
-
-/* the query's form: every label over its control, set alike */
-.qform .crow-field { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-.qform .crow-field label, .qform .qlabel { font-size: var(--myna-label-small); line-height: 18px; color: var(--crow-muted); font-weight: 600; margin: 0; }
-.qform .crow-field input { width: 150px; box-sizing: border-box; }
-
-/* a dashboard's tiles: as many columns as fit, each at least 280px */
-.tiles { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important; }
-.tile { min-width: 0; }
-.tile .tlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
-.tile .tvalue { text-align: right; flex-shrink: 0; }
-.tile .ttrack { min-width: 0; }
-.tilebar button { padding: 0.15rem 0.5rem; }
-/* the dashboards as tabs: a link each, the one shown underlined */
-.boardtabs { border-bottom: 1px solid var(--crow-border); }
-.boardtab { padding: 0.5rem 0.9rem; color: var(--crow-muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.boardtab:hover { color: var(--crow-text); }
-.boardtab.on { color: var(--crow-text); font-weight: 600; border-bottom-color: var(--crow-accent); }
-/* experiments: the runs table and its charts */
-.runname { white-space: nowrap; }
-.sorthead { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-transform: inherit; letter-spacing: inherit; }
-.pick { padding: 0.1rem 0.45rem; min-width: 0; }
-.mchart { width: 100%; height: auto; display: block; }
-.spanbox pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-.fileline { text-align: left; justify-content: flex-start; font-family: var(--crow-mono, ui-monospace, monospace); font-size: var(--myna-mono-control); padding: 0.2rem 0.5rem; }
-.fileline.on { border-color: var(--crow-accent); }
-.runfacts { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important; }
-.runfacts p { overflow-wrap: anywhere; }
-.mchart.scatter { max-width: 560px; }
-/* a description or a model's input, written in a box as wide as its card */
-.wide textarea { width: 100%; min-height: 4em; }
-.wide.mono textarea { font-family: ui-monospace, Menlo, monospace; font-size: var(--myna-mono-field); }
-/* a dashboard's table tile spans the dashboard, and a long one scrolls in
-   its card */
-.tiles .widetile { grid-column: 1 / -1; }
 .answer.tall { max-height: 440px; overflow: auto; }
-/* a program dashboard's Run: its parameters on one line, wrapped where long */
-.runpanel p { overflow-wrap: anywhere; }
-/* the Code page: the tree, the tabs, the console */
-.tree { flex: 0 0 220px; }
-.tree .treefile { display: block; width: 100%; text-align: left; font-family: ui-monospace, Menlo, monospace; font-size: var(--myna-mono-control); padding: 2px 8px; }
-.tree .treefolder { margin-top: 6px; }
-.tabs .tab button:first-child { font-family: ui-monospace, Menlo, monospace; font-size: var(--myna-mono-control); }
-.console pre { margin: 0; white-space: pre-wrap; }
-.opened { min-width: 0; }
-@media (max-width: 900px) { .tree { flex-basis: auto; width: auto !important; } }
+/* a comparison's charts (Myna's charts.co, a picture each): as wide as
+   their card, a scatter at most 560 px */
+.mchart { width: 100%; height: auto; display: block; }
+.mchart.scatter { max-width: 560px; }
+/* (the Code page's editor and a text read as a listing are drawn by the
+   kit's components, code-editor.yaml and text.yaml's `lays: listing`:
+   their rules are the kit's, kit/css/kit.css) */
+/* (the page's colour scheme, the system's unless the reader chose a
+   theme: what the listing's `light-dark` colours read) */
+:root { color-scheme: light dark; }
 
-/* the Code page's editor, drawn by Lory in a canvas (widgets/editor.js):
-   a cell's grows with its lines; a file's is tall and scrolls inside */
-.code .crow-widget { display: block; }
-.editor-canvas { display: block; width: 100%; border-radius: 4px; touch-action: none; }
-.editor-file { height: min(70vh, 900px); min-height: 320px; }
+/* (the frame — the sidebar, the top bar, the bar over an app's page, the
+   theme chosen, the phone's Menu and the layout on a phone and in a
+   narrow window — is the kit's: kit/framing.co, kit/css/kit.css) */
 
-/* a cell or a file as it is read (the Code page): the numbers of its lines
-   beside it, its Crow coloured as the editor colours it (the classes are
-   doc's highlighter's: k a keyword, s text, n a number, c a comment); a
-   long line scrolls inside its card */
-/* (each colour is written once, light then dark: `light-dark` takes the
-   one of the page's colour scheme, which is the system's unless the
-   reader chose a theme — see the theme's rules at the end) */
-:root { color-scheme: light dark; --myna-code-k: light-dark(#7c3aed, #c792ea); --myna-code-s: light-dark(#1a7f37, #a5d6a7); --myna-code-n: light-dark(#b45309, #f78c6c); --myna-code-c: light-dark(#6e7781, #6b7d8f); --myna-code-line: light-dark(#8c959f, #4b5a6a); }
-.src { min-width: 0; align-items: flex-start !important; }
-.src pre { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font-family: ui-monospace, Menlo, monospace; font-size: var(--myna-code); line-height: 19px; white-space: pre; overflow: visible; }
-.src pre code { font: inherit; background: none; padding: 0; border: 0; }
-.src pre.lines { flex: 0 0 auto; min-width: 2ch; padding-right: 14px; text-align: right; color: var(--myna-code-line); user-select: none; -webkit-user-select: none; }
-.src .text { min-width: 0; overflow-x: auto; }
-.src .k { color: var(--myna-code-k); }
-.src .s { color: var(--myna-code-s); }
-.src .n { color: var(--myna-code-n); }
-.src .c { color: var(--myna-code-c); }
-
-/* the sidebar's width; closed (`sidebar-close`), it is not drawn and the
-   top bar's Show sidebar brings it back */
-.side { width: 236px; }
-.sideflip { font-size: var(--myna-quiet-control); padding: 0.2rem 0.5rem; background: none; border: 1px solid transparent; color: var(--crow-muted); flex-shrink: 0; }
-.sideflip:hover { border-color: var(--crow-border); color: var(--crow-text); }
-.sidehead { justify-content: flex-end !important; }
-
-/* the theme the reader chose (the sidebar's switch, Settings): the page's
-   shell carries it as a class, and the tokens Crow's stylesheet sets for
-   the system's theme are set here for the one chosen — Crow's own values
-   (crow_runtime/src/layout.rs: keep them alike) — and the page's colour
-   scheme with them, which every `light-dark` colour of this stylesheet
-   and of an app's follows */
-:root:has(.theme-dark) {
-  color-scheme: dark;
-  --crow-bg: #0f1317; --crow-surface: #171d24; --crow-text: #e6e9ec; --crow-muted: #8b95a1; --crow-border: #28313c; --crow-accent: #e8a940; --crow-up: #3dbd85; --crow-down: #e06060;
-  --crow-series-2: #5b9cf0; --crow-series-3: #a884ee; --crow-series-4: #3cc0c0; --crow-series-5: #ee6fa8; --crow-series-6: #f09a4a;
-}
-:root:has(.theme-light) {
-  color-scheme: light;
-  --crow-bg: #f6f7f9; --crow-surface: #ffffff; --crow-text: #1b222b; --crow-muted: #5d6773; --crow-border: #dce1e8; --crow-accent: #9a6519; --crow-up: #177a4e; --crow-down: #bd3a3a;
-  --crow-series-2: #2f6fb5; --crow-series-3: #7c4dbd; --crow-series-4: #178a8a; --crow-series-5: #c23d7a; --crow-series-6: #d2701a;
-}
-
-/* the sidebar on the mobile surface: shut as a page opens, its head
-   alone with the Menu (workbench.co's `_phone_menu`, a disclosure hidden in
-   the view and shown here); Menu opens the links as the bar that wraps and
-   shuts them again. `sidebar-close` is the desktop's. (Each rule twice: for
-   Crow's mobile theme's media query, and for data-surface="mobile".) */
-@media (pointer:coarse) and (max-width:599px), (pointer:coarse) and (max-height:599px) {
-  :root:not([data-surface="desktop"]) .shell .sideflip, .shell #sidebar-open { display: none; }
-  :root:not([data-surface="desktop"]) .phonemenu[hidden] { display: block; }
-  :root:not([data-surface="desktop"]) .shell:not(:has(.phonemenu[open])) > .side { display: none !important; }
-  :root:not([data-surface="desktop"]) .shell:not(:has(.phonemenu[open])) .topbar > .tools { display: none !important; }
-  :root:not([data-surface="desktop"]) .shell { display: flex !important; flex-direction: column !important; }
-  :root:not([data-surface="desktop"]) .shell > .main { order: -1; }
-  :root:not([data-surface="desktop"]) .shell:has(.phonemenu[open]) > .main > .topwrap { order: -2; }
-  :root:not([data-surface="desktop"]) .side { width: auto !important; min-height: 0; position: static; }
-  :root:not([data-surface="desktop"]) .topbar { flex-direction: column !important; align-items: stretch !important; }
-  :root:not([data-surface="desktop"]) .topbar > .tools { flex-wrap: wrap; }
-}
-:root[data-surface="mobile"] .shell .sideflip, .shell #sidebar-open { display: none; }
-:root[data-surface="mobile"] .phonemenu[hidden] { display: block; }
-:root[data-surface="mobile"] .shell:not(:has(.phonemenu[open])) > .side { display: none !important; }
-:root[data-surface="mobile"] .shell:not(:has(.phonemenu[open])) .topbar > .tools { display: none !important; }
-:root[data-surface="mobile"] .shell { display: flex !important; flex-direction: column !important; }
-:root[data-surface="mobile"] .shell > .main { order: -1; }
-:root[data-surface="mobile"] .shell:has(.phonemenu[open]) > .main > .topwrap { order: -2; }
-:root[data-surface="mobile"] .side { width: auto !important; min-height: 0; position: static; }
-:root[data-surface="mobile"] .topbar { flex-direction: column !important; align-items: stretch !important; }
-:root[data-surface="mobile"] .topbar > .tools { flex-wrap: wrap; }
-/* the Menu is the phone's: hidden elsewhere */
-.phonemenu[hidden] { display: none; }
-/* the Menu's summary: a button's look, as tall as a target */
-.phonemenu > summary { display: inline-flex; align-items: center; list-style: none; cursor: pointer; min-height: var(--crow-target); box-sizing: border-box; padding: 0.55rem 1rem; font-size: var(--crow-control-font); border: 1px solid var(--crow-border); border-radius: 6px; }
-.phonemenu > summary::-webkit-details-marker { display: none; }
-
-/* the sidebar's group headings (Myna, an app's group): quiet, small caps
-   of a kind, a little air above; shown where the sidebar is open */
-.side .navgroup { padding: 0.2rem 0.4rem 0.3rem; }
-/* the sidebar's theme and the top bar's workspace: a select, labelled */
-.themepick, .wspick { display: flex; align-items: center; gap: 0.5rem; font-size: var(--myna-quiet-control); color: var(--crow-muted); }
-.themepick { padding: 0.2rem 0.5rem; }
-:is(.themepick, .wspick) select { font-size: var(--myna-quiet-control); padding: 0.15rem 0.3rem; }
-/* the bar over an app's own page: its name, the chip, its status */
-.appbar { min-height: 0; }
-.appchip { padding: 0 0.5rem; white-space: nowrap; border: 1px solid var(--crow-border); border-radius: 999px; }
-.appstatus { text-transform: uppercase; letter-spacing: 0.04em; }
-/* the account's panel, under the top bar */
-.accountpanel { color: var(--crow-muted); }
-
-/* ---- the frame as the design draws it (myna/spec, Lory Studio's wireframe) ----
-   the top bar across the whole frame, the sidebar and the page under it;
-   a group of the navigation headed by its mark and name, a line between
-   groups; the frame's own controls at the sidebar's foot */
-.shell { display: grid !important; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: stretch !important; }
-.shell > .main { display: contents !important; }
-.shell > .main > .topwrap { grid-column: 1 / -1; grid-row: 1; padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--crow-border); background: var(--crow-surface); }
-.shell > .side { grid-column: 1; grid-row: 2; min-height: 0; position: static; border-right: 1px solid var(--crow-border); }
-.shell > .main > .mainbody { grid-column: 2; grid-row: 2; min-width: 0; }
-.shell:not(:has(> .side)) > .main > .mainbody { grid-column: 1 / -1; }
-.dmark { display: inline-block; width: 9px; height: 9px; border-radius: 3px; background: #4f8cff; transform: rotate(45deg); flex-shrink: 0; margin: 0 3px; }
-.guest .dmark { background: #3fb6a8; }
-.side .navlist + .navlist { border-top: 1px solid var(--crow-border); padding-top: 0.5rem; }
-.side .sidetools { margin-top: auto; border-top: 1px solid var(--crow-border); padding-top: 0.5rem; }
-.side .sidetools .sideflip { text-align: left; }
-.appstatus { text-transform: none; letter-spacing: 0; display: flex; align-items: center; gap: 6px; }
-.appstatus::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #3dd68c; }
-.main .pagetitle { margin: 0; font-size: 1.25rem; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--crow-text); }
-.topbar #account { background: var(--crow-accent); color: var(--crow-bg); border-color: var(--crow-accent); }
-
-/* Catalog page (rebuilt from spec/pages/catalog.yaml): wide tables scroll inside themselves */
-.cat-page { min-width: 0; }
-.cat-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
-
-/* Code page (rebuilt from spec/pages/code.yaml): its cards, and nothing sideways at a phone's width */
-.code-page .code-card { min-width: 0; max-width: 100%; box-sizing: border-box; }
-.code-page .code-card > h3 { margin: 0; }
-.code-scrollx { overflow-x: auto; max-width: 100%; }
-#code-tabs .tab { max-width: 100%; }
-#code-tabs .tab button:first-child { white-space: normal; overflow-wrap: anywhere; text-align: left; }
-#code-file p, #code-about-path p, #code-console-for { overflow-wrap: anywhere; }
-#code-console pre, #code-run-output pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* runs page (run-): the run's page and the comparison, rebuilt from spec/pages/runs.yaml */
-.run-tabs { border-bottom: 1px solid var(--crow-border); }
-.run-tabs .run-tab { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 0.5rem 0.9rem; color: var(--crow-muted); }
-.run-tabs .run-tab:hover { color: var(--crow-text); }
-.run-tabs .run-tab.on { color: var(--crow-text); font-weight: 600; border-bottom-color: var(--crow-accent); }
-.run-facts > * { min-width: 8rem; }
-.run-files { max-width: 100%; }
-.run-files p { overflow-wrap: anywhere; }
-.run-table { max-width: 100%; overflow-x: auto; }
+/* (the Code page's console, what was run and what it printed, wrap where
+   long by the kit's looks `lays: wrapped` and `lays: wrapped-block`; a
+   path read in its labelled line by the kit's rule on .kit-labelled p) */
+/* the run's page (design/pages/runs.yaml): a file's text and a run's note
+   wrap where long */
 .run-file-text pre, #run-note pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
-.run-files-side { width: 280px; max-width: 100%; }
-.run-page, .run-card, .run-preview-side { min-width: 0; max-width: 100%; }
-.run-page img.mchart { max-width: 100%; height: auto; }
-@media (max-width: 768px) {
-  .run-files-side { width: 100%; }
-  .run-chartgrid { grid-template-columns: 1fr !important; }
-}
 
-/* Experiments (/experiments), rebuilt from spec/pages/experiments.yaml */
-.exp-page { width: 100%; min-width: 0; }
-.exp-main { min-width: 0; }
-.exp-listcard { width: 220px; flex: none; box-sizing: border-box; }
-.exp-links { display: flex; flex-direction: column; gap: 0.25rem; }
-.exp-links .explink { text-align: left; overflow-wrap: anywhere; }
-.exp-links .explink.on { font-weight: 600; }
-.exp-card { min-width: 0; box-sizing: border-box; }
-.exp-table { max-width: 100%; overflow-x: auto; }
+/* Experiments (design/pages/experiments.yaml): the grammar's words break
+   where long */
 .exp-grammar { overflow-wrap: anywhere; }
-.exp-drawer { width: min(520px, 100vw); box-sizing: border-box; }
-.exp-drawer pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 640px) {
-  .exp-listcard { width: 100%; }
-  .exp-chartgrid { grid-template-columns: 1fr !important; }
-}
 
-/* Users (users.co, spec/pages/users.yaml): a row's name and buttons wrap
-   on a phone, and the token just made breaks inside its box rather than
-   pushing the page sideways */
-.usr-row, .usr-who { min-width: 0; }
-.usr-who p { overflow-wrap: anywhere; }
-.usr-token-box pre { white-space: pre-wrap; word-break: break-all; margin: 0; }
-
-/* Access (grants.co, spec/pages/access.yaml): a project's name and folder
-   break where they are long, never pushing the page sideways */
-.acc-value { overflow-wrap: anywhere; min-width: 0; }
-
-/* Query page (rebuilt from spec/pages/query.yaml): answer and saved tables scroll inside themselves; fields fit a phone */
-.qry-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
-@media (max-width: 599px) { #qry-query .crow-field input, #qry-saved-queries .crow-field input { width: 100%; max-width: 100%; } }
-
-/* Jobs (spec/pages/jobs.yaml): the Schedules and Runs tables scroll
-   inside their cards on a narrow screen, never the page */
-.job-table { max-width: 100%; overflow-x: auto; }
-
-/* models (spec/pages/models.yaml): the Models and Prompts tabs, a button
-   each, the one shown underlined; the tables scroll inside themselves */
-.mdl-tabs { border-bottom: 1px solid var(--crow-border); }
-.mdl-tabs .mdl-tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--crow-muted); margin-bottom: -1px; }
-.mdl-tabs .mdl-tab.on { color: var(--crow-text); font-weight: 600; border-bottom-color: var(--crow-accent); }
-.mdl-scroll { max-width: 100%; overflow-x: auto; }
-.mdl-page .mdl-source p { overflow-wrap: anywhere; }
-
-/* ---- Dashboards (spec/pages/dashboards.yaml), rebuilt 2026-11-18 ---- */
-/* a text or stat's value wraps rather than pushing the page sideways; the
-   parameters' box is as wide as its card */
-.dashboard-fact p { overflow-wrap: anywhere; }
+/* ---- Dashboards (design/pages/dashboards.yaml), rebuilt 2026-11-18 ---- */
+/* the parameters' box is as wide as its card (a stat's value wraps: the
+   kit's) */
 .dashboard-params textarea { width: 100%; box-sizing: border-box; }
-.dashboard-add-card .crow-field input { max-width: 100%; }
 
-/* ---- Projects (spec/pages/projects.yaml), rebuilt 2026-11-18 ---- */
-/* a table scrolls inside itself on a phone; a folder's path wraps */
-.proj-table { min-width: 0; max-width: 100%; }
-.proj-name p { overflow-wrap: anywhere; }
-.proj-workspace-card .crow-field input, .card.qform .crow-field input { max-width: 100%; }
-
-/* ---- a page as its design's wireframe draws it (Lory Studio, studio/web/design.css) ----
-   a card's heading in the case it is written, a field's label over its box,
-   a figure (class `stat`) a boxed tile with its label small and its value large */
-/* v2 */
-.mainbody .card h3 { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--crow-text); margin: 0; }
-.mainbody .crow-field { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-.mainbody .crow-field > label, .mainbody .ctl > label:has(select) { font-size: 11px; line-height: 14px; color: var(--crow-muted); margin: 0; }
-.mainbody .ctl > label:has(select) { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-/* (a dashboard's number tile is a figure too) */
-.mainbody .stat, .mainbody .dashboard-tile-number { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; border: 1px solid var(--crow-border); border-radius: 9px; background: var(--crow-bg); padding: 8px 12px; min-width: 120px; box-sizing: border-box; gap: 2px; }
-.mainbody .stat > :first-child, .mainbody .dashboard-tile-number > :first-child { font-size: 11px; color: var(--crow-muted); text-transform: none; letter-spacing: 0; }
-/* (its value is its second part: a note may follow it) */
-.mainbody .stat > :nth-child(2), .mainbody .stat > :nth-child(2) *, .mainbody .dashboard-tile-number > :nth-child(2), .mainbody .dashboard-tile-number > :nth-child(2) * { font-size: 18px !important; font-weight: 600; }
+/* (a card's heading, a field's label over its box and a stat's tile, as
+   the design's wireframe draws them, are the kit's: kit/css/kit.css) */

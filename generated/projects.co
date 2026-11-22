@@ -1,0 +1,871 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page projects, "Projects".
+--- Its flows: keep-the-projects.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use custom.project as custom_project
+
+--- ---- what the flows take: each input, bound to its control ----
+
+proj_join_folder = ''
+proj_open_path = ''
+proj_new_folder = ''
+proj_new_name = ''
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+proj_known_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+known_rounds = 0
+ws_rounds = 0
+open_one_rounds = 0
+none_open_rounds = 0
+closable_rounds = 0
+programs_rounds = 0
+compiling_rounds = 0
+compile_log_rounds = 0
+boards_rounds = 0
+front_rounds = 0
+joinable_rounds = 0
+leavable_rounds = 0
+
+--- ---- what the flows give ----
+
+--- making: rows, to its flow (flow keep-the-projects)
+making = frame.new[]
+
+--- ---- flow keep-the-projects: The workspace's projects are listed, opened, made, closed and compiled ----
+
+--- asks admin: custom code project.admin, handed reader-role
+derive admin
+    asked_at = now[]
+    return custom_project.admin[access.reader_role]
+
+--- asks ws: custom code project.workspace_row, handed nothing
+derive ws
+    asked_at = now[]
+    rounds = ws_rounds
+    return custom_project.workspace_row[]
+
+--- asks own-server: custom code project.own_server, handed nothing
+derive own_server
+    asked_at = now[]
+    return custom_project.own_server[]
+
+--- asks front: custom code project.front, handed nothing
+derive front
+    asked_at = now[]
+    rounds = front_rounds
+    return custom_project.front[]
+
+--- asks joinable: custom code project.joinable, handed reader-role
+derive joinable
+    asked_at = now[]
+    rounds = joinable_rounds
+    return custom_project.joinable[access.reader_role]
+
+--- asks leavable: custom code project.leavable, handed reader-role
+derive leavable
+    asked_at = now[]
+    rounds = leavable_rounds
+    return custom_project.leavable[access.reader_role]
+
+--- asks open-one: custom code project.opened, handed nothing
+derive open_one
+    asked_at = now[]
+    rounds = open_one_rounds
+    return custom_project.opened[]
+
+--- asks none-open: custom code project.closed, handed nothing
+derive none_open
+    asked_at = now[]
+    rounds = none_open_rounds
+    return custom_project.closed[]
+
+--- asks closable: custom code project.closable, handed nothing
+derive closable
+    asked_at = now[]
+    rounds = closable_rounds
+    return custom_project.closable[]
+
+--- asks programs: custom code project.programs, handed nothing
+derive programs
+    asked_at = now[]
+    rounds = programs_rounds
+    return custom_project.programs[]
+
+--- asks compiling: custom code project.compiling, handed nothing
+derive compiling
+    asked_at = now[]
+    rounds = compiling_rounds
+    return custom_project.compiling[]
+
+--- asks compile-log: custom code project.compile_log, handed nothing
+derive compile_log
+    asked_at = now[]
+    rounds = compile_log_rounds
+    return custom_project.compile_log[]
+
+--- asks boards: custom code project.boards, handed nothing
+derive boards
+    asked_at = now[]
+    rounds = boards_rounds
+    return custom_project.boards[]
+
+--- asks known: custom code project.known, handed nothing
+derive known
+    asked_at = now[]
+    rounds = known_rounds
+    return custom_project.known[]
+
+--- does new: custom code project.making, when proj-new is pressed
+fn proj_new_pressed[]
+    done_words = ''
+    got = custom_project.making[]
+    if not got.ok
+        notice['New project: `got.reason`']
+        return
+    making = got
+
+--- does create: custom code project.create, when proj-create is pressed
+fn proj_create_pressed[]
+    done_words = ''
+    got = custom_project.create[proj_new_folder, proj_new_name, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Create: `got.reason`']
+        return
+    making = frame.new[]
+    proj_new_folder = ''
+    proj_new_name = ''
+    known_rounds = known_rounds + 1
+    ws_rounds = ws_rounds + 1
+    done_words = 'Made the project, with a Hello dashboard: open it, then Dashboards, and press Run'
+    done_for = done_reader
+
+--- does cancel: custom code project.put_away, when proj-new-cancel is pressed
+fn proj_new_cancel_pressed[]
+    done_words = ''
+    got = custom_project.put_away[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    making = frame.new[]
+
+--- does open: custom code project.open_typed, when proj-open is pressed
+fn proj_open_pressed[]
+    done_words = ''
+    got = custom_project.open_typed[proj_open_path, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Open: `got.reason`']
+        return
+    proj_open_path = ''
+    open_one_rounds = open_one_rounds + 1
+    none_open_rounds = none_open_rounds + 1
+    closable_rounds = closable_rounds + 1
+    programs_rounds = programs_rounds + 1
+    compiling_rounds = compiling_rounds + 1
+    compile_log_rounds = compile_log_rounds + 1
+    boards_rounds = boards_rounds + 1
+    known_rounds = known_rounds + 1
+    done_words = 'Opened: its dashboards are on the Dashboards page'
+    done_for = done_reader
+
+--- does open-known: custom code project.open_picked, when proj-open-known is pressed
+fn proj_open_known_pressed[]
+    done_words = ''
+    if proj_known_picked eq ''
+        notice['Open: pick a row of Projects of this workspace first']
+        return
+    got = custom_project.open_picked[proj_known_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Open: `got.reason`']
+        return
+    open_one_rounds = open_one_rounds + 1
+    none_open_rounds = none_open_rounds + 1
+    closable_rounds = closable_rounds + 1
+    programs_rounds = programs_rounds + 1
+    compiling_rounds = compiling_rounds + 1
+    compile_log_rounds = compile_log_rounds + 1
+    boards_rounds = boards_rounds + 1
+    known_rounds = known_rounds + 1
+    done_words = 'Opened: its dashboards are on the Dashboards page'
+    done_for = done_reader
+
+--- does forget: custom code project.forget_picked, when proj-forget is pressed
+fn proj_forget_pressed[]
+    done_words = ''
+    if proj_known_picked eq ''
+        notice['Take out: pick a row of Projects of this workspace first']
+        return
+    got = custom_project.forget_picked[proj_known_picked, access.reader_role]
+    if not got.ok
+        notice['Take out: `got.reason`']
+        return
+    known_rounds = known_rounds + 1
+    ws_rounds = ws_rounds + 1
+    done_words = 'Taken out of the workspace; its folder is as it was'
+    done_for = done_reader
+
+--- does close: custom code project.close_open, when proj-close is pressed
+fn proj_close_pressed[]
+    done_words = ''
+    got = custom_project.close_open[access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Close: `got.reason`']
+        return
+    open_one_rounds = open_one_rounds + 1
+    none_open_rounds = none_open_rounds + 1
+    closable_rounds = closable_rounds + 1
+    programs_rounds = programs_rounds + 1
+    compiling_rounds = compiling_rounds + 1
+    compile_log_rounds = compile_log_rounds + 1
+    boards_rounds = boards_rounds + 1
+    known_rounds = known_rounds + 1
+    done_words = 'Closed: this server works in its scratch project again'
+    done_for = done_reader
+
+--- does compile: custom code project.compile_open, when proj-compile is pressed
+fn proj_compile_pressed[]
+    done_words = ''
+    got = custom_project.compile_open[access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Compile: `got.reason`']
+        return
+    programs_rounds = programs_rounds + 1
+    compiling_rounds = compiling_rounds + 1
+    compile_log_rounds = compile_log_rounds + 1
+    done_words = 'Compiling every program into bin/: the log follows it'
+    done_for = done_reader
+
+--- does join: custom code project.join_folder, when proj-join is pressed
+fn proj_join_pressed[]
+    done_words = ''
+    got = custom_project.join_folder[proj_join_folder, access.reader_role]
+    if not got.ok
+        notice['Join: `got.reason`']
+        return
+    proj_join_folder = ''
+    ws_rounds = ws_rounds + 1
+    front_rounds = front_rounds + 1
+    joinable_rounds = joinable_rounds + 1
+    leavable_rounds = leavable_rounds + 1
+    known_rounds = known_rounds + 1
+    done_words = 'Joined: this project\'s users, grants, projects and shares are that workspace\'s now'
+    done_for = done_reader
+
+--- does leave: custom code project.leave_joined, when proj-leave is pressed
+fn proj_leave_pressed[]
+    done_words = ''
+    got = custom_project.leave_joined[access.reader_role]
+    if not got.ok
+        notice['Leave: `got.reason`']
+        return
+    ws_rounds = ws_rounds + 1
+    front_rounds = front_rounds + 1
+    joinable_rounds = joinable_rounds + 1
+    leavable_rounds = leavable_rounds + 1
+    known_rounds = known_rounds + 1
+    done_words = 'Left: this project is a workspace of its own again'
+    done_for = done_reader
+
+--- shows proj-ws-folder: the folder of ws
+view _proj_ws_folder[r]
+    if len[r] eq 0
+        return views.labelled['proj-ws-folder', 'Folder', '—']
+    return views.labelled['proj-ws-folder', 'Folder', '`r.folder[0]`']
+
+--- shows proj-ws-projects: the projects of ws
+view _proj_ws_projects[r]
+    if len[r] eq 0
+        return views.stat['proj-ws-projects', 'Projects', '—']
+    return views.stat['proj-ws-projects', 'Projects', '`r.projects[0]`']
+
+--- shows proj-ws-server: the server of ws
+view _proj_ws_server[r]
+    if len[r] eq 0
+        return views.labelled['proj-ws-server', 'This server', '—']
+    return views.labelled['proj-ws-server', 'This server', '`r.server[0]`']
+
+--- shows proj-folder: the folder of open-one
+view _proj_folder[r]
+    if len[r] eq 0
+        return views.labelled['proj-folder', 'Folder', '—']
+    return views.labelled['proj-folder', 'Folder', '`r.folder[0]`']
+
+--- shows proj-data: the data of open-one
+view _proj_data[r]
+    if len[r] eq 0
+        return views.labelled['proj-data', 'Data', '—']
+    return views.labelled['proj-data', 'Data', '`r.data[0]`']
+
+--- shows proj-tables: the tables of open-one
+view _proj_tables[r]
+    if len[r] eq 0
+        return views.stat['proj-tables', 'Tables', '—']
+    return views.stat['proj-tables', 'Tables', '`r.tables[0]`']
+
+--- shows proj-programs: programs as the design names and formats its columns
+fn proj_programs_shown[f]
+    g = f
+    return g
+
+view _proj_programs[]
+    asked = programs
+    if not asked.ok
+        return views.refused['programs could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['The manifest names no program']
+    return table[proj_programs_shown[asked], page = 50]
+
+--- shows proj-compile-state: the line of compiling
+view _proj_compile_state[r]
+    if len[r] eq 0
+        return views.labelled['proj-compile-state', 'Last compile', '—']
+    return views.labelled['proj-compile-state', 'Last compile', '`r.line[0]`']
+
+--- shows proj-compile-log: the line of compile-log
+view _proj_compile_log[r]
+    if len[r] eq 0
+        return views.block['proj-compile-log', 'The compile\'s log', '']
+    return views.block['proj-compile-log', 'The compile\'s log', '`r.line[0]`']
+
+--- shows proj-boards: boards as the design names and formats its columns
+fn proj_boards_shown[f]
+    g = f
+    return g
+
+view _proj_boards[]
+    asked = boards
+    if not asked.ok
+        return views.refused['boards could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No dashboards yet']
+    return table[proj_boards_shown[asked], page = 50]
+
+--- shows proj-known: known as the design names and formats its columns
+--- (and marks the row picked: its folder is proj_known_picked)
+fn proj_known_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.folder[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _proj_known[]
+    asked = known
+    if not asked.ok
+        return views.refused['known could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['No projects yet']
+    return table[proj_known_shown[asked, proj_known_picked], click = proj_known_chose, key = 'folder', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of proj-known pressed: it is the row picked
+fn proj_known_chose[k]
+    proj_known_picked = '`k`'
+
+--- the row picked in proj-known, none where none is
+fn proj_known_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.folder[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive proj_known_row
+    f = known
+    if not f.ok
+        return f
+    return proj_known_row_of[f, proj_known_picked]
+
+--- ---- the page's groups ----
+
+view _proj_workspace[]
+    r_ws = ws
+    return views.card['proj-workspace', 'Workspace', stack[
+        row[
+            _proj_users_while[],
+            _proj_access_while[],
+            gap = 's', align = 'end', wrap = true],
+        _proj_ws_folder[r_ws],
+        row[
+            _proj_ws_projects[r_ws],
+            gap = 's', align = 'end', wrap = true],
+        _proj_ws_server[r_ws],
+        row[
+            _proj_ws_own_server_while[],
+            _proj_leave_while[],
+            _proj_join_folder_while[],
+            _proj_join_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- proj-users: shown while admin has rows
+derive proj_users_showing
+    asked = admin
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_users_while[]
+    if not proj_users_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Users', href = '/users', id = 'proj-users', class = 'button kit-go']
+
+--- proj-access: shown while admin has rows
+derive proj_access_showing
+    asked = admin
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_access_while[]
+    if not proj_access_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Access', href = '/access', id = 'proj-access', class = 'button kit-go']
+
+--- where proj-ws-own-server goes: the server at the address of front
+derive proj_ws_own_server_at
+    asked = front
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.address[0]`'
+
+--- proj-ws-own-server: shown while front has rows
+derive proj_ws_own_server_showing
+    asked = front
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_ws_own_server_while[]
+    if not proj_ws_own_server_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['The workspace\'s own server ↗', href = '`proj_ws_own_server_at`/projects', id = 'proj-ws-own-server', class = 'button kit-go']
+
+--- proj-leave: shown while leavable has rows
+derive proj_leave_showing
+    asked = leavable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_leave_while[]
+    if not proj_leave_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Leave', click = proj_leave_pressed, confirm = 'Leave this workspace? The project becomes a workspace of its own again; its grants and shares stay in the workspace it leaves.', id = 'proj-leave']
+
+--- proj-join-folder: shown while joinable has rows
+derive proj_join_folder_showing
+    asked = joinable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_join_folder_while[]
+    if not proj_join_folder_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Workspace folder', proj_join_folder, type = 'text', id = 'proj-join-folder', class = 'ctl']
+
+--- proj-join: shown while joinable has rows
+derive proj_join_showing
+    asked = joinable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_join_while[]
+    if not proj_join_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Join', click = proj_join_pressed, id = 'proj-join', class = 'primary']
+
+view _proj_open_project[]
+    if not (proj_compile_showing or proj_dashboards_showing or proj_close_showing or proj_none_showing or proj_folder_showing or proj_data_showing or proj_tables_showing or proj_programs_showing or proj_compile_state_showing or proj_compile_log_showing or proj_boards_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_open_one = open_one
+    r_compiling = compiling
+    r_compile_log = compile_log
+    return views.card['proj-open-project', 'Open project', stack[
+        row[
+            _proj_compile_while[],
+            _proj_dashboards_while[],
+            _proj_close_while[],
+            gap = 's', align = 'end', wrap = true],
+        _proj_none_while[],
+        _proj_folder_while[r_open_one],
+        _proj_data_while[r_open_one],
+        row[
+            _proj_tables_while[r_open_one],
+            gap = 's', align = 'end', wrap = true],
+        _proj_programs_while[],
+        _proj_compile_state_while[r_compiling],
+        _proj_compile_log_while[r_compile_log],
+        _proj_boards_while[],
+        gap = 's']]
+
+--- proj-compile: shown while open-one has rows
+derive proj_compile_showing
+    asked = open_one
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_compile_while[]
+    if not proj_compile_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Compile', click = proj_compile_pressed, id = 'proj-compile', class = 'primary']
+
+--- proj-dashboards: shown while open-one has rows
+derive proj_dashboards_showing
+    asked = open_one
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_dashboards_while[]
+    if not proj_dashboards_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Dashboards', href = '/dashboards', id = 'proj-dashboards', class = 'button kit-go']
+
+--- proj-close: shown while closable has rows
+derive proj_close_showing
+    asked = closable
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_close_while[]
+    if not proj_close_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Close', click = proj_close_pressed, id = 'proj-close']
+
+--- proj-none: shown while none-open has rows
+derive proj_none_showing
+    asked = none_open
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_none_while[]
+    if not proj_none_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['proj-none', 'No project is open: this server works in its scratch project. Open a project\'s folder, or make a new project.']
+
+--- proj-folder: shown while open-one has rows
+derive proj_folder_showing
+    asked = open_one
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_folder_while[r_open_one]
+    if not proj_folder_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _proj_folder[r_open_one]
+
+--- proj-data: shown while open-one has rows
+derive proj_data_showing
+    asked = open_one
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_data_while[r_open_one]
+    if not proj_data_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _proj_data[r_open_one]
+
+--- proj-tables: shown while open-one has rows
+derive proj_tables_showing
+    asked = open_one
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_tables_while[r_open_one]
+    if not proj_tables_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _proj_tables[r_open_one]
+
+--- proj-programs: shown while open-one has rows
+derive proj_programs_showing
+    asked = open_one
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_programs_while[]
+    if not proj_programs_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['proj-programs', 'Programs', _proj_programs[]]
+
+--- proj-compile-state: shown while open-one has rows
+derive proj_compile_state_showing
+    asked = open_one
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_compile_state_while[r_compiling]
+    if not proj_compile_state_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _proj_compile_state[r_compiling]
+
+--- proj-compile-log: shown while compile-log has rows
+derive proj_compile_log_showing
+    asked = compile_log
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_compile_log_while[r_compile_log]
+    if not proj_compile_log_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _proj_compile_log[r_compile_log]
+
+--- proj-boards: shown while open-one has rows
+derive proj_boards_showing
+    asked = open_one
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_boards_while[]
+    if not proj_boards_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['proj-boards', 'Dashboards', _proj_boards[]]
+
+view _proj_open_a_folder[]
+    if not (proj_open_path_showing or proj_open_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['proj-open-a-folder', 'Open a folder', form[
+        row[
+            _proj_open_path_while[],
+            _proj_open_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = proj_open_pressed]]
+
+--- proj-open-path: shown while own-server has rows
+derive proj_open_path_showing
+    asked = own_server
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_open_path_while[]
+    if not proj_open_path_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Folder', proj_open_path, type = 'text', id = 'proj-open-path', class = 'ctl']
+
+--- proj-open: shown while own-server has rows
+derive proj_open_showing
+    asked = own_server
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_open_while[]
+    if not proj_open_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Open', click = proj_open_pressed, id = 'proj-open', class = 'primary']
+
+view _proj_projects_of_this_workspace[]
+    if not (proj_known_showing or proj_open_known_showing or proj_forget_showing or proj_done_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['proj-projects-of-this-workspace', 'Projects of this workspace', stack[
+        _proj_known_while[],
+        row[
+            _proj_open_known_while[],
+            _proj_forget_while[],
+            _proj_done_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- proj-known: shown while known has rows
+derive proj_known_showing
+    asked = known
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_known_while[]
+    if not proj_known_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_proj_known[], id = 'proj-known']
+
+--- proj-open-known: shown while own-server has rows
+derive proj_open_known_showing
+    asked = own_server
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_open_known_while[]
+    if not proj_open_known_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Open', click = proj_open_known_pressed, disabled = proj_known_picked eq '', id = 'proj-open-known']
+
+--- proj-forget: shown while own-server has rows
+derive proj_forget_showing
+    asked = own_server
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_forget_while[]
+    if not proj_forget_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Take out', click = proj_forget_pressed, disabled = proj_known_picked eq '', confirm = 'Take this project out of the workspace? Its folder stays as it is.', id = 'proj-forget']
+
+--- proj-done: shown while the page tells what was done
+derive proj_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _proj_done_while[]
+    if not proj_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['proj-done', done_words, 'success']
+
+view _proj_new_project[]
+    if not (proj_new_folder_showing or proj_new_name_showing or proj_create_showing or proj_new_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['proj-new-project', 'New project', form[
+        row[
+            _proj_new_folder_while[],
+            _proj_new_name_while[],
+            _proj_create_while[],
+            _proj_new_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = proj_create_pressed]]
+
+--- proj-new-folder: shown while making has rows
+derive proj_new_folder_showing
+    asked = making
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_new_folder_while[]
+    if not proj_new_folder_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Folder', proj_new_folder, type = 'text', id = 'proj-new-folder', class = 'ctl']
+
+--- proj-new-name: shown while making has rows
+derive proj_new_name_showing
+    asked = making
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_new_name_while[]
+    if not proj_new_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Name', proj_new_name, type = 'text', id = 'proj-new-name', class = 'ctl']
+
+--- proj-create: shown while making has rows
+derive proj_create_showing
+    asked = making
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_create_while[]
+    if not proj_create_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Create', click = proj_create_pressed, id = 'proj-create', class = 'primary']
+
+--- proj-new-cancel: shown while making has rows
+derive proj_new_cancel_showing
+    asked = making
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_new_cancel_while[]
+    if not proj_new_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = proj_new_cancel_pressed, id = 'proj-new-cancel']
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _proj_workspace[],
+        _proj_open_project[],
+        _proj_open_a_folder[],
+        _proj_projects_of_this_workspace[],
+        _proj_new_project[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        _proj_new_while[],
+        gap = 's', align = 'center']
+
+--- proj-new: shown while own-server has rows
+derive proj_new_showing
+    asked = own_server
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_new_while[]
+    if not proj_new_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New project', click = proj_new_pressed, id = 'proj-new']
+
+view render[]
+    return workbench.screen['Projects', 'Projects', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/projects.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_keep_the_projects_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="proj-ws-folder"' in html[a], 'proj-ws-folder is shown']
+    assert['id="proj-none"' in html[a], 'proj-none is shown']
+    click[a, proj_new_pressed]
+    assert['id="proj-new-folder"' in html[a], 'proj-new-folder is shown']
+    change[a, 'proj_new_folder', '/tmp/a-made-up-project']
+    click[a, proj_new_cancel_pressed]
+    assert['id="proj-none"' in html[a], 'proj-none is shown']

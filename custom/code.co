@@ -1,0 +1,1047 @@
+--- The Code page's own reading and doing (design/flows/keep-the-code.yaml):
+--- the project's files (myna/workspace.co), each opened in place — a `.co`
+--- file as cells of Crow (marked by `--- %%` lines; a file without marks
+--- is one cell) or as text, any other file as text — with the notebooks
+--- first in the tree. Cells run top to bottom as one program
+--- (myna/engine.co), under each what it printed, how it ended and how long
+--- it took; a `.co` file is also run, tested and type-checked whole
+--- (myna/projects.co), its output in the console. Every save writes the
+--- file; every run is a row of the runs log, keyed by the notebook's name
+--- or the file's path, so History lists the runs and, where the code is
+--- in git, the file's commits, and restores one. A schedule is kept in the
+--- manifest for the scheduler (myna/scheduler.co, started from Jobs).
+---
+--- What the page holds and hands here: `current` (the file the reader
+--- chose, '' for none), `closed` ('true' once every tab was closed: no
+--- file is shown until one is opened) and `tabbed` (the open files, a
+--- list: the address keeps them joined by bars), all kept in the page's
+--- address; `editing` (the cell being edited: one row, its place, its
+--- text) and the editor's text as it is now (`draft`); `ran` (the cells'
+--- last run, the session's, by the cells' places: a change to their order
+--- or number forgets it). A cell is known by its place, 1 the first.
+---
+--- Every guard is here, on the server, whatever the page sends: `role` is
+--- the reader's role in the workspace (access.reader_role), `who` the
+--- reader the frame knows (workbench.shell_who). Writing a file, a cell or
+--- a schedule, making and deleting a file, running anything, a restore and
+--- every git command but reading need an editor's grant on the open
+--- project; reading, opening, History and Git's state need none beyond
+--- the page's. Build writes the page (generated/code.co); this is what no
+--- query says.
+use frame
+use myna.workspace
+use myna.engine
+use myna.access
+use myna.projects
+
+fn _no_words[]
+    return slice[[''], 0, 0]
+
+fn _none[]
+    return frame.new[line = _no_words[]]
+
+fn _one[words]
+    return frame.new[line = [words]]
+
+--- ---- who may ----
+
+--- the reader's grant on the open project, as access.granted reads it
+fn _granted[role, who]
+    if role eq '' or role eq 'admin'
+        return ''
+    name = projects.current_name[]
+    if name ne '' and not projects.holds[name, projects.current[]]
+        return ''
+    return access.role_in[who, name]
+
+--- whether the reader may do a verb (`read`, `write`) in the open project
+fn _may[role, who, verb]
+    if role eq ''
+        return false
+    return access.allowed[role, _granted[role, who], projects.current_name[], verb]
+
+fn _editor_only[]
+    return error['this needs an editor\'s grant on the open project']
+
+--- who ran it, as the runs log keeps it: the reader, else the account
+--- Myna runs as where nobody signs in
+fn _by[who]
+    if who eq '*' or who eq ''
+        return env['USER', 'you']
+    return who
+
+--- ---- the file shown ----
+
+--- the file shown: the one chosen where it still exists; else none where
+--- the reader closed every tab; else the first file (the notebooks come
+--- first), else none
+fn _shown_of[chosen, none, files]
+    if chosen ne ''
+        if chosen in files
+            return chosen
+    if none
+        return ''
+    return join[slice[files, 0, 1], '']
+
+--- every file of the project, the notebooks first (none where the
+--- project cannot be read)
+fn _files[]
+    files = workspace.code_files[]
+    if not files.ok
+        return _no_words[]
+    return files
+
+fn _shown[current, closed]
+    return _shown_of[current, closed eq 'true', _files[]]
+
+fn _is_crow[path]
+    return ends[path, '.co']
+
+fn _base_of[path]
+    pieces = split[path, '/']
+    return join[slice[pieces, len[pieces] - 1, len[pieces]], '']
+
+--- a text that may have come from a value that can fail, as plain text
+fn _plain[t]
+    return '`t`'
+
+--- the open files as the address keeps them, each once (a path that
+--- holds the bar between them is not kept as a tab)
+fn _tabs_of[paths]
+    found = _no_words[]
+    for p in paths
+        if p ne '' and p not in found and '|' not in p
+            found = push[found, p]
+    return found
+
+fn _with[paths, path]
+    if path in paths
+        return paths
+    return push[paths, path]
+
+fn _without[paths, path]
+    kept = _no_words[]
+    for p in paths
+        if p ne path
+            kept = push[kept, p]
+    return kept
+
+--- the address's new state: the file chosen, the open files (joined by
+--- bars, as the address keeps them) and whether every tab was closed
+fn _state[chosen, tabs, none]
+    shut = ''
+    if none
+        shut = 'true'
+    joined = join[_tabs_of[tabs], '|']
+    return frame.new[current = [chosen], tabbed = [joined], closed = [shut]]
+
+--- every file of the project, the notebooks first
+fn tree[]
+    return frame.new[path = _files[]]
+
+--- one row while the project has no file at all
+fn no_files[]
+    if len[_files[]] gt 0
+        return _none[]
+    return _one['No files yet']
+
+--- one row while the project has files and none is shown
+fn none_open[current, closed]
+    if len[_files[]] eq 0
+        return _none[]
+    if _shown[current, closed] ne ''
+        return _none[]
+    return _one['No file is open']
+
+--- the file shown, one row: its path and its name with its kind
+fn shown[current, closed]
+    path = _shown[current, closed]
+    if path eq ''
+        return frame.new[path = _no_words[], title = _no_words[]]
+    kind = 'file'
+    if _is_crow[path]
+        kind = 'Crow'
+    if starts[path, 'notebooks/']
+        kind = 'notebook'
+    return frame.new[path = [path], title = ['`_base_of[path]` · `kind`']]
+
+--- the open files, in the order they were opened, the file shown among
+--- them where the reader opened none yet
+fn tabs[tabbed, current, closed]
+    files = _files[]
+    showing = _shown_of[current, closed eq 'true', files]
+    held = _no_words[]
+    for p in _tabs_of[tabbed]
+        if p in files
+            held = push[held, p]
+    if showing ne '' and showing not in held
+        held = push[held, showing]
+    return frame.new[path = held]
+
+fn is_code[current, closed]
+    if _is_crow[_shown[current, closed]]
+        return _one['Crow']
+    return _none[]
+
+--- what the view switch says: a Crow file is shown as cells or as text
+fn switch_words[current, closed, as_text]
+    if not _is_crow[_shown[current, closed]]
+        return frame.new[words = _no_words[]]
+    if len[as_text] gt 0
+        return frame.new[words = ['As cells']]
+    return frame.new[words = ['As text']]
+
+fn as_cells[current, closed, as_text]
+    if _is_crow[_shown[current, closed]] and len[as_text] eq 0
+        return _one['cells']
+    return _none[]
+
+fn _as_text[current, closed, as_text]
+    path = _shown[current, closed]
+    if path eq ''
+        return false
+    return not _is_crow[path] or len[as_text] gt 0
+
+fn as_text_shown[current, closed, as_text]
+    if _as_text[current, closed, as_text]
+        return _one['text']
+    return _none[]
+
+fn text_reading[current, closed, as_text, text_editing]
+    if _as_text[current, closed, as_text] and len[text_editing] eq 0
+        return _one['text']
+    return _none[]
+
+fn text_state[current, closed, as_text, text_editing]
+    if not _as_text[current, closed, as_text]
+        return _none[]
+    if len[text_editing] gt 0
+        return _one['editing']
+    return _one['text']
+
+--- the file's text while it is read, and whether it is Crow (coloured)
+fn file_text[current, closed, as_text, text_editing]
+    if not _as_text[current, closed, as_text] or len[text_editing] gt 0
+        return frame.new[text = _no_words[], crow = _no_words[]]
+    path = _shown[current, closed]
+    t = workspace.text_at[path]
+    said = ''
+    if t.ok
+        said = '`t`'
+    crow = ''
+    if _is_crow[path]
+        crow = 'true'
+    return frame.new[text = [said], crow = [crow]]
+
+--- ---- the cells ----
+
+--- the cells' texts of the file shown
+fn _sources[path]
+    if path eq ''
+        return _no_words[]
+    return workspace.cells_at[path]
+
+--- the cell being edited, by its place from 0 (-1 for none)
+fn _editing_at[editing]
+    if len[editing] eq 0
+        return -1
+    n = int['`editing.cell[0]`']
+    if not n.ok
+        return -1
+    return n
+
+--- a cell's place from 0, from its key (its place from 1); -1 for none
+fn _place_of[key]
+    n = int[key]
+    if not n.ok
+        return -1
+    return n - 1
+
+--- a column's cells as text
+fn _strs[col]
+    found = _no_words[]
+    for c in col
+        found = push[found, _plain[c]]
+    return found
+
+--- the last run's lists, by the cells' places (none before a run: its
+--- frame then has no columns)
+fn _texts[f, col]
+    if len[f] eq 0
+        return _no_words[]
+    if col eq 'output'
+        return _strs[f.output]
+    if col eq 'ended'
+        return _strs[f.ended]
+    if col eq 'ms'
+        return _strs[f.ms]
+    return _strs[f.source]
+
+fn _wholes[f, col]
+    found = []
+    for t in _texts[f, col]
+        n = int[t]
+        if n.ok
+            found = push[found, n]
+        else
+            found = push[found, -1]
+    return found
+
+fn _took[ms]
+    if ms lt 0
+        return ''
+    if ms lt 1000
+        return '`ms` ms'
+    return '`round[float[ms] / 100.0] / 10.0` s'
+
+--- how a cell's last run ended, where it ran since its text last changed
+fn _word_of[i, ended, ran_srcs, srcs]
+    if i gte len[ended]
+        return 'not run'
+    if ended[i] eq ''
+        return 'not run'
+    if i lt len[ran_srcs] and ran_srcs[i] ne srcs[i]
+        return 'changed since it ran'
+    return ended[i]
+
+--- the file's cells, a row each: its place (the key), its number as
+--- shown, how its last run ended and how long it took, its text, what it
+--- printed, and whether it is the one being edited
+fn cell_rows[current, closed, as_text, ran, editing]
+    path = _shown[current, closed]
+    if not _is_crow[path] or len[as_text] gt 0
+        return frame.new[at = _no_words[], number = _no_words[], status = _no_words[], took = _no_words[], source = _no_words[], output = _no_words[], editing = _no_words[]]
+    srcs = _sources[path]
+    ended = _texts[ran, 'ended']
+    outs = _texts[ran, 'output']
+    ran_srcs = _texts[ran, 'source']
+    ms = _wholes[ran, 'ms']
+    open_at = _editing_at[editing]
+    ats = _no_words[]
+    numbers = _no_words[]
+    states = _no_words[]
+    tooks = _no_words[]
+    said = _no_words[]
+    edited = _no_words[]
+    i = 0
+    while i lt len[srcs]
+        ats = push[ats, '`i + 1`']
+        numbers = push[numbers, '[`i + 1`]']
+        w = _word_of[i, ended, ran_srcs, srcs]
+        if i eq open_at
+            w = 'editing'
+        states = push[states, w]
+        t = ''
+        if i lt len[ms] and w ne 'not run' and w ne 'changed since it ran'
+            t = _took[ms[i]]
+        tooks = push[tooks, t]
+        o = ''
+        if i lt len[outs]
+            o = outs[i]
+            if o eq '' and i lt len[ended] and ended[i] eq 'ok'
+                o = 'printed nothing'
+        said = push[said, o]
+        e = ''
+        if i eq open_at
+            e = 'true'
+        edited = push[edited, e]
+        i = i + 1
+    return frame.new[at = ats, number = numbers, status = states, took = tooks, source = srcs, output = said, editing = edited]
+
+--- the cell's text saved where the editor changed it: the draft kept as
+--- the reader leaves the cell (a viewer's is refused)
+fn _kept_draft[path, editing, draft, role, who]
+    at = _editing_at[editing]
+    if at lt 0 or path eq ''
+        return true
+    srcs = _sources[path]
+    if at gte len[srcs]
+        return true
+    if srcs[at] eq draft
+        return true
+    if not _may[role, who, 'write']
+        return error['the change was not saved: this needs an editor\'s grant on the open project']
+    w = workspace.put_cell_at[path, at, draft, true]
+    if not w.ok
+        return error['the cell was not saved: `w.reason`']
+    return true
+
+--- what Edit, Add and a new notebook give: the cell being edited (its
+--- place from 0, its key, its text) and the address's state
+fn _editing_row[at, source, current, tabbed, closed, naming]
+    return frame.new[cell = ['`at`'], at = ['`at + 1`'], source = [source], current = [current], tabbed = [tabbed], closed = [closed], naming = [naming]]
+
+--- ---- the files: opened, closed, made, deleted ----
+
+--- the file pressed opened and shown (the cell being edited kept first)
+fn opened[path, tabbed, current, closed, editing, draft, role, who]
+    k = _kept_draft[_shown[current, closed], editing, draft, role, who]
+    if not k.ok
+        return k
+    return _state[path, _with[_tabs_of[tabbed], path], false]
+
+--- the file shown closed: the tab opened last before it shown, and with
+--- no tab left no file open (the file shown at first, before any was
+--- opened, is a tab too, and closes as one)
+fn closed_shown[tabbed, current, closed, editing, draft, role, who]
+    was = _shown[current, closed]
+    k = _kept_draft[was, editing, draft, role, who]
+    if not k.ok
+        return k
+    kept = _without[_tabs_of[tabbed], was]
+    if len[kept] gt 0
+        return _state[kept[len[kept] - 1], kept, false]
+    return _state['', kept, true]
+
+--- a notebook made, empty, shown, its first cell open in the editor
+fn create[name_given, tabbed, current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    name = trim[name_given]
+    if name eq ''
+        return error['name the notebook first']
+    if name in workspace.names[]
+        return error['a notebook called `name` exists: open it from the tree']
+    k = _kept_draft[_shown[current, closed], editing, draft, role, who]
+    if not k.ok
+        return k
+    w = workspace.put_cell[name, 0, '', true, str[now[]]]
+    if not w.ok
+        return error['the notebook was not saved: `w.reason`']
+    path = workspace.notebook_path[name]
+    joined = join[_tabs_of[_with[_tabs_of[tabbed], path]], '|']
+    return _editing_row[0, '', path, joined, '', '']
+
+--- the New file form opened
+fn creating[]
+    return _one['a new file']
+
+fn put_away[]
+    return true
+
+--- a file made at a path of the project, empty, and shown
+fn create_file[path_given, tabbed, current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = trim[path_given]
+    if not workspace.good_path[path]
+        return error['a file is a path inside the project, as app/orders.co']
+    if path in _files[]
+        return error['`path` exists: open it from the tree']
+    k = _kept_draft[_shown[current, closed], editing, draft, role, who]
+    if not k.ok
+        return k
+    w = workspace.put_text_at[path, '']
+    if not w.ok
+        return error['the file was not made: `w.reason`']
+    return _state[path, _with[_tabs_of[tabbed], path], false]
+
+--- the file shown deleted, and its schedule; its runs stay in the log
+fn delete_shown[tabbed, current, closed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    if path eq ''
+        return error['no file is shown']
+    key = workspace.key_of[path]
+    w = workspace.remove_at[path]
+    if not w.ok
+        return error['the file was not deleted: `w.reason`']
+    s = workspace.put_schedule[key, 0, str[now[]]]
+    kept = _without[_tabs_of[tabbed], path]
+    if len[kept] gt 0
+        return _state[kept[len[kept] - 1], kept, false]
+    return _state['', kept, true]
+
+--- a Crow file shown as one text, or as its cells again (the cell being
+--- edited kept first; the text being edited saved or put away first)
+fn switched[as_text, text_editing, editing, draft, current, closed, role, who]
+    if len[as_text] gt 0
+        if len[text_editing] gt 0
+            return error['save or cancel the text first']
+        return _none[]
+    k = _kept_draft[_shown[current, closed], editing, draft, role, who]
+    if not k.ok
+        return k
+    return _one['text']
+
+fn toggled[was]
+    if len[was] gt 0
+        return _none[]
+    return _one['open']
+
+--- ---- the cells: edited, saved, moved, added, deleted ----
+
+--- the cell picked opened in the editor (the one being edited kept first)
+fn edit[picked, current, closed, editing, draft, role, who]
+    path = _shown[current, closed]
+    at = _place_of[picked]
+    srcs = _sources[path]
+    if at lt 0 or at gte len[srcs]
+        return error['pick a cell first']
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    now_srcs = _sources[path]
+    return _editing_row[at, now_srcs[at], current, '', closed, '']
+
+--- the cell being edited saved
+fn save_cell[editing, draft, current, closed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    return _kept_draft[_shown[current, closed], editing, draft, role, who]
+
+--- a cell added at the end, open in the editor
+fn add_cell[current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    if path eq ''
+        return error['create a notebook first']
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    at = len[_sources[path]]
+    w = workspace.put_cell_at[path, at, '', true]
+    if not w.ok
+        return error['the cell was not added: `w.reason`']
+    return _editing_row[at, '', current, '', closed, '']
+
+--- the cell picked deleted; none is picked after
+fn delete_cell[picked, current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    at = _place_of[picked]
+    if at lt 0 or at gte len[_sources[path]]
+        return error['pick a cell first']
+    if _editing_at[editing] ne at
+        k = _kept_draft[path, editing, draft, role, who]
+        if not k.ok
+            return k
+    w = workspace.put_cell_at[path, at, '', false]
+    if not w.ok
+        return error['the cell was not deleted: `w.reason`']
+    return frame.new[at = ['']]
+
+--- two cells' texts swapped: a cell moves by taking its neighbour's
+--- place, and stays picked at its new place
+fn _swapped[path, a, b]
+    srcs = _sources[path]
+    wa = workspace.put_cell_at[path, a, srcs[b], true]
+    if not wa.ok
+        return error['the cell was not moved: `wa.reason`']
+    wb = workspace.put_cell_at[path, b, srcs[a], true]
+    if not wb.ok
+        return error['the cell was not moved: `wb.reason`']
+    return true
+
+fn moved_up[picked, current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    at = _place_of[picked]
+    if at lt 0 or at gte len[_sources[path]]
+        return error['pick a cell first']
+    if at eq 0
+        return frame.new[at = [picked]]
+    s = _swapped[path, at - 1, at]
+    if not s.ok
+        return s
+    return frame.new[at = ['`at`']]
+
+fn moved_down[picked, current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    at = _place_of[picked]
+    n = len[_sources[path]]
+    if at lt 0 or at gte n
+        return error['pick a cell first']
+    if at + 1 gte n
+        return frame.new[at = [picked]]
+    s = _swapped[path, at, at + 1]
+    if not s.ok
+        return s
+    return frame.new[at = ['`at + 2`']]
+
+--- ---- runs ----
+
+--- how long a run may take, in seconds: the workspace's setting
+fn _seconds[written_as]
+    n = int[written_as]
+    if not n.ok
+        return 60
+    m = n
+    if m lt 1
+        m = 60
+    if m gt 3600
+        m = 3600
+    return m
+
+fn _limit[]
+    return _seconds[workspace.setting['limit', '60']]
+
+--- a run's lists over the cells: the run's own for the cells it ran, the
+--- earlier run's for the rest, `filler` where there is none
+fn _merged[had, got, n, filler]
+    found = _no_words[]
+    i = 0
+    while i lt n
+        if i lt len[got]
+            found = push[found, got[i]]
+        else if i lt len[had]
+            found = push[found, had[i]]
+        else
+            found = push[found, filler]
+        i = i + 1
+    return found
+
+fn _total[ms]
+    total = 0
+    for m in ms
+        if m gt 0
+            total = total + m
+    if total lt 0
+        total = 0
+    if total gt 1000000000000000
+        total = 1000000000000000
+    return total
+
+fn _ms_texts[ms]
+    found = _no_words[]
+    for m in ms
+        found = push[found, '`m`']
+    return found
+
+--- the cells before `upto` run as one program; what each printed, how it
+--- ended and its milliseconds are kept for the cells it ran (the earlier
+--- run's for the rest), and the run is written to the runs log
+fn _execute[path, upto, ran, who]
+    if path eq ''
+        return error['no file is shown']
+    srcs = _sources[path]
+    n = len[srcs]
+    count = upto
+    if count gt n
+        count = n
+    if count lte 0
+        return error['there is no cell to run']
+    file = '`engine.slug[path]`.page'
+    r = engine.run[workspace.home[], file, engine.program[srcs, count], _limit[], workspace.base_path[]]
+    if not r.ok
+        return error['the cells did not run: `r.reason`']
+    firsts = engine.starts_at[srcs, count]
+    ended = engine.states[r.stdout, count, r.status, file, firsts]
+    ms = engine.times[r.stdout, count]
+    outs = _merged[_texts[ran, 'output'], engine.outputs[r.stdout, count, file, firsts], n, '']
+    ends_ = _merged[_texts[ran, 'ended'], ended, n, '']
+    mss = _merged[_texts[ran, 'ms'], _ms_texts[ms], n, '-1']
+    ran_srcs = _merged[_texts[ran, 'source'], slice[srcs, 0, count], n, '']
+    names = join[engine.kinds[r.stdout], '|']
+    total = _total[ms]
+    how = engine.verdict[ended]
+    key = workspace.key_of[path]
+    kept = workspace.put_run[key, str[now[]], _by[who], count, how, total, slice[r.stdout, 0, 100000]]
+    line = '`count` of `n` cells · `how` · `total` ms (not recorded: the runs log refused it)'
+    if kept.ok
+        line = 'run `kept` · `count` of `n` cells · `how` · `total` ms'
+    ats = _no_words[]
+    namess = _no_words[]
+    notes = _no_words[]
+    i = 0
+    while i lt n
+        ats = push[ats, '`i + 1`']
+        namess = push[namess, names]
+        notes = push[notes, line]
+        i = i + 1
+    return frame.new[at = ats, output = outs, ended = ends_, ms = mss, source = ran_srcs, names = namess, told = notes]
+
+fn run_all[current, closed, ran, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    return _execute[path, len[_sources[path]], ran, who]
+
+fn run_to[picked, current, closed, ran, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    at = _place_of[picked]
+    if at lt 0
+        return error['pick a cell first']
+    return _execute[path, at + 1, ran, who]
+
+--- how the cells last ran, one row once they have
+fn run_note[ran]
+    if len[ran] eq 0
+        return _none[]
+    return _one['`ran.told[0]`']
+
+--- the names the last run left, a row each: the name and its kind
+fn variables[ran]
+    if len[ran] eq 0
+        return frame.new[pair = _no_words[]]
+    found = _no_words[]
+    for one in split['`ran.names[0]`', '|']
+        if one ne ''
+            found = push[found, one]
+    return frame.new[pair = found]
+
+--- ---- the console: a file run, tested or type-checked whole ----
+
+fn _said[r, what]
+    out = r.output
+    if r.status eq 0
+        return '`out`\n[`what` finished in `r.ms` ms]'
+    if r.status eq 124
+        return '`out`\n[`what` was stopped after the time limit]'
+    return '`out`\n[`what` ended with status `r.status`]'
+
+--- the file run whole (its text saved first where it is being edited)
+fn run_file[current, closed, editing, draft, text_editing, text_draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    if path eq ''
+        return error['no file is shown']
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    if len[text_editing] gt 0
+        w = workspace.put_text_at[path, text_draft]
+        if not w.ok
+            return error['the file was not saved: `w.reason`']
+    r = projects.run_program[workspace.code[], path, [], _limit[]]
+    if not r.ok
+        return error['`r.reason`']
+    return frame.new[what = [_plain['run `path` (`r.mode`)']], said = [_plain[_said[r, 'the run']]]]
+
+fn test_file[current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    if path eq ''
+        return error['no file is shown']
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    r = projects.run_tool[workspace.code[], 'test', path, _limit[]]
+    if not r.ok
+        return error['`r.reason`']
+    return frame.new[what = ['test `path`'], said = [_plain[_said[r, 'crow test']]]]
+
+fn check_file[current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    if path eq ''
+        return error['no file is shown']
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    r = projects.run_tool[workspace.code[], 'build', path, _limit[]]
+    if not r.ok
+        return error['`r.reason`']
+    return frame.new[what = ['check `path`'], said = [_plain[_said[r, 'crow build --ir']]]]
+
+--- ---- the schedule ----
+
+fn _choice_words[]
+    return ['Only when run by hand', 'Every 15 minutes', 'Every hour', 'Every day']
+
+fn _choice_seconds[]
+    return [0, 900, 3600, 86400]
+
+fn schedule_choices[]
+    return frame.new[words = _choice_words[]]
+
+fn _every_words[seconds]
+    if seconds eq 900
+        return 'every 15 minutes'
+    if seconds eq 3600
+        return 'every hour'
+    if seconds eq 86400
+        return 'every day'
+    if seconds lte 0
+        return 'only when run by hand'
+    return 'every `seconds` seconds'
+
+--- when the file shown runs by itself, kept for the scheduler
+fn schedule[words, current, closed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    if path eq ''
+        return error['no file is shown']
+    choices = _choice_words[]
+    gaps = _choice_seconds[]
+    seconds = -1
+    i = 0
+    while i lt len[choices]
+        if choices[i] eq words
+            seconds = gaps[i]
+        i = i + 1
+    if seconds lt 0
+        return error['`words` is no schedule']
+    w = workspace.put_schedule[workspace.key_of[path], seconds, str[now[]]]
+    if not w.ok
+        return error['the schedule was not saved: `w.reason`']
+    return true
+
+--- ---- This file ----
+
+fn _when[at]
+    t = moment[at]
+    if not t.ok
+        return at
+    told = fmt[t, style = 'datetime']
+    if not told.ok
+        return at
+    shown_at = told
+    return '`shown_at` UTC'
+
+fn _schedule_words[gap, due]
+    if gap lte 0
+        return 'only when run by hand'
+    if due eq ''
+        return _every_words[gap]
+    return '`_every_words[gap]` · next `_when[due]`'
+
+fn _listed[names, none]
+    if len[names] eq 0
+        return none
+    return join[names, ', ']
+
+fn _counted[n, word]
+    if n eq 1
+        return '1 `word`'
+    return '`n` `word`s'
+
+--- the commits History read, of the file shown ('none' alone where it has
+--- none), and how many
+fn _commits[history]
+    n = 0
+    i = 0
+    while i lt len[history]
+        if '`history.version[i]`' ne 'none'
+            n = n + 1
+        i = i + 1
+    return n
+
+--- what the file is: its path, its cells, its commits (once History read
+--- them), the tables its cells read and write, its schedule, its last run
+fn about[current, closed, history, ran]
+    path = _shown[current, closed]
+    if path eq ''
+        return frame.new[path = _no_words[], cells = _no_words[], versions = _no_words[], reads = _no_words[], writes = _no_words[], schedule = _no_words[], last_run = _no_words[]]
+    srcs = _sources[path]
+    count = '`len[srcs]`'
+    saved = 'History lists its commits'
+    if len[history] gt 0 and '`history.path[0]`' eq path
+        saved = _counted[_commits[history], 'commit']
+    key = workspace.key_of[path]
+    when = _schedule_words[workspace.every[key], workspace.due[key]]
+    r = workspace.runs[key]
+    last = 'never'
+    if len[r] gt 0
+        last = 'run `r.run[0]` · `r.status[0]` · `r.ms[0]` ms · `r.at[0]` · by `r.by[0]`'
+    return frame.new[path = [path], cells = [count], versions = [_plain[saved]], reads = [_plain[_listed[engine.reads[srcs], 'no table']]], writes = [_plain[_listed[engine.writes[srcs], 'no table']]], schedule = [_plain[when]], last_run = [_plain[last]]]
+
+--- ---- History ----
+
+--- the file's runs, newest first (asked again after each run)
+fn runs[current, closed, ran]
+    path = _shown[current, closed]
+    r = workspace.runs[workspace.key_of[path]]
+    if path eq '' or len[r] eq 0
+        return frame.new[run = _no_words[], at = _no_words[], by = _no_words[], cells = _no_words[], status = _no_words[], ms = _no_words[]]
+    return frame.new[run = _strs[r.run], at = _strs[r.at], by = _strs[r.by], cells = _strs[r.cells], status = _strs[r.status], ms = _strs[r.ms]]
+
+--- the run picked and what it printed
+fn run_shown[picked]
+    n = int[picked]
+    if not n.ok
+        return frame.new[title = _no_words[], said = _no_words[]]
+    said = engine.cleaned[workspace.run_output[n]]
+    if not said.ok
+        return frame.new[title = ['Run `picked`'], said = ['']]
+    return frame.new[title = ['Run `picked`'], said = [said]]
+
+--- the file's commits, read as History opens (git answers them, which a
+--- question may not ask): a row each, `none` alone where it has none
+fn _history_of[path]
+    held = workspace.versions_at[path]
+    vs = _strs[held.version]
+    ats = _strs[held.at]
+    chs = _strs[held.change]
+    if len[vs] eq 0
+        return frame.new[version = ['none'], at = [''], change = [''], path = [path]]
+    paths = _no_words[]
+    for v in vs
+        paths = push[paths, path]
+    return frame.new[version = vs, at = ats, change = chs, path = paths]
+
+fn history[current, closed, editing, draft, role, who]
+    path = _shown[current, closed]
+    k = _kept_draft[path, editing, draft, role, who]
+    if not k.ok
+        return k
+    return _history_of[path]
+
+--- the commits as History lists them
+fn versions[history]
+    vs = _no_words[]
+    ats = _no_words[]
+    chs = _no_words[]
+    i = 0
+    while i lt len[history]
+        v = '`history.version[i]`'
+        if v ne 'none'
+            vs = push[vs, v]
+            ats = push[ats, '`history.at[i]`']
+            chs = push[chs, '`history.change[i]`']
+        i = i + 1
+    return frame.new[version = vs, at = ats, change = chs]
+
+--- the commit picked's text made the file's again (uncommitted)
+fn restore[version, current, closed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    if path eq '' or version eq ''
+        return error['pick a commit first']
+    t = workspace.version_text_at[path, version]
+    if not t.ok
+        return error['`t.reason`']
+    w = workspace.put_text_at[path, t]
+    if not w.ok
+        return error['the version was not restored: `w.reason`']
+    return _history_of[path]
+
+--- ---- Git ----
+
+--- git's state: whether the code is a repository, its branch and its
+--- changes (read by an action: a question may not run git)
+fn _git_state[]
+    if not workspace.in_git[]
+        return frame.new[repo = [''], branch = [''], changes = ['']]
+    at_branch = 'on `workspace.git_branch[]`'
+    if workspace.git_branch[] eq ''
+        at_branch = 'no commits yet'
+    changes = workspace.git_status[]
+    if changes eq ''
+        changes = 'nothing to commit'
+    return frame.new[repo = ['true'], branch = [at_branch], changes = [changes]]
+
+fn git_read[current, closed, editing, draft, role, who]
+    k = _kept_draft[_shown[current, closed], editing, draft, role, who]
+    if not k.ok
+        return k
+    return _git_state[]
+
+fn git_in[git]
+    if len[git] eq 0
+        return frame.new[branch = _no_words[], changes = _no_words[]]
+    if '`git.repo[0]`' ne 'true'
+        return frame.new[branch = _no_words[], changes = _no_words[]]
+    return frame.new[branch = ['`git.branch[0]`'], changes = ['`git.changes[0]`']]
+
+fn git_out[git]
+    if len[git] eq 0
+        return _none[]
+    if '`git.repo[0]`' eq 'true'
+        return _none[]
+    return _one['The code is not a git repository']
+
+fn git_init[role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    r = workspace.git_init[]
+    if not r.ok
+        return error['`r.reason`']
+    return _git_state[]
+
+fn git_commit[message, current, closed, editing, draft, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    k = _kept_draft[_shown[current, closed], editing, draft, role, who]
+    if not k.ok
+        return k
+    r = workspace.git_commit[message]
+    if not r.ok
+        return error['`r.reason`']
+    return _git_state[]
+
+fn git_pull[role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    r = workspace.git_pull[]
+    if not r.ok
+        return error['`r.reason`']
+    return _git_state[]
+
+fn git_push[role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    r = workspace.git_push[]
+    if not r.ok
+        return error['`r.reason`']
+    return _git_state[]
+
+--- ---- the file's text: edited and saved ----
+
+--- the file's text put in its editor
+fn text_edit[current, closed]
+    path = _shown[current, closed]
+    if path eq ''
+        return error['no file is shown']
+    t = workspace.text_at[path]
+    said = ''
+    if t.ok
+        said = '`t`'
+    return frame.new[text = [said]]
+
+fn save_text[draft, current, closed, role, who]
+    if not _may[role, who, 'write']
+        return _editor_only[]
+    path = _shown[current, closed]
+    if path eq ''
+        return error['no file is shown']
+    w = workspace.put_text_at[path, draft]
+    if not w.ok
+        return error['the file was not saved: `w.reason`']
+    return true
+
+--- ---- tests ----
+
+test the_file_shown_is_the_one_chosen_else_the_first[]
+    assert[_shown_of['b', false, ['a', 'b']] eq 'b']
+    assert[_shown_of['gone', false, ['a', 'b']] eq 'a']
+    assert[_shown_of['', true, ['a', 'b']] eq '']
+    assert[_shown_of['', false, slice[[''], 0, 0]] eq '']
+    assert[_tabs_of[['a', '', 'a', 'x|y', 'b']] eq ['a', 'b']]
+
+test a_runs_lists_are_kept_for_the_cells_it_did_not_run[]
+    assert[_merged[['a', 'b', 'c'], ['x'], 3, ''] eq ['x', 'b', 'c']]
+    assert[_merged[slice[[''], 0, 0], ['x'], 2, '-'] eq ['x', '-']]
+    assert[_took[-1] eq '']
+    assert[_took[12] eq '12 ms']
+    assert[_took[2500] eq '2.5 s']
+
+test a_cells_last_run_word_says_whether_it_changed_since[]
+    assert[_word_of[0, ['ok'], ['a'], ['a']] eq 'ok']
+    assert[_word_of[0, ['ok'], ['a'], ['b']] eq 'changed since it ran']
+    assert[_word_of[1, ['ok'], ['a'], ['a', 'b']] eq 'not run']

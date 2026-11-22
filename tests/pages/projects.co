@@ -1,0 +1,240 @@
+--- The Projects page's behaviour, the hand page's tests carried over to
+--- the page Build writes (generated/projects.co): a project opened by its
+--- path, its programs and dashboards listed, compiled and closed; a
+--- project picked, opened and taken out; a new project made and its form
+--- put away; an app's server, which holds its own project, joining a
+--- workspace by its folder and leaving it; every refusal a member meets on
+--- the server; and the page its design on every display, in each state.
+--- Made-up names and passwords only. Run from Myna's folder with
+--- MYNA_DATA set.
+use web, ui, frame
+use myna.workspace
+use myna.workbench
+use myna.access
+use myna.projects
+use myna.design
+use generated.projects as projects_page
+
+--- the page opens a project by its path, lists its programs and its
+--- dashboards, compiles it and closes it; a project picked is opened and
+--- taken out of the workspace
+test the_projects_page_opens_and_closes_a_project[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    a = app[projects_page.render, wide = true]
+    assert['No project is open' in html[a]]
+    assert['the workspace\'s own' in html[a]]
+    change[a, 'projects_page.proj_open_path', '`folder`']
+    click[a, projects_page.proj_open_pressed]
+    assert[projects.current[] eq folder]
+    assert[a.proj_open_path eq '', 'the path is emptied once opened']
+    drawn = html[a]
+    assert['Proj' in drawn]
+    assert['dashboards/hello.co' in drawn]
+    assert['not compiled' in drawn]
+    assert['Hello' in drawn]
+    assert['Opened: its dashboards are on the Dashboards page' in drawn]
+    assert['href="/dashboards"' in drawn]
+    click[a, projects_page.proj_close_pressed]
+    assert[projects.current[] eq '']
+    assert['Projects of this workspace' in html[a]]
+    --- (a row picked, then the page's button)
+    click[a, projects_page.proj_known_chose[folder]]
+    click[a, projects_page.proj_open_known_pressed]
+    assert[projects.current[] eq folder]
+    click[a, projects_page.proj_compile_pressed]
+    assert['Compiling every program' in html[a]]
+    c = projects.close_project[]
+    click[a, projects_page.proj_known_chose[folder]]
+    click[a, projects_page.proj_forget_pressed]
+    assert[len[projects.projects[]] eq 0, 'taken out of the workspace']
+    assert[exists[folder], 'its folder stays']
+    --- (a new project: the form opened, and put away)
+    click[a, projects_page.proj_new_pressed]
+    assert['id="proj-new-folder"' in html[a]]
+    click[a, projects_page.proj_new_cancel_pressed]
+    assert['id="proj-new-folder"' not in html[a]]
+    assert[workspace.scratch[]]
+    gone = rm[workspace.base[]]
+
+--- a new project is made at a folder with a Hello dashboard, and is
+--- listed; on a workspace with users its maker is its owner
+test a_new_project_is_made_and_its_maker_owns_it[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'made-up-pass', 'member'].ok]
+    there = shell['pwd']
+    folder = '`trim[there.stdout]`/`workspace.base[]`/made'
+    a = app[projects_page.render, wide = true]
+    change[a, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    click[a, projects_page.proj_new_pressed]
+    change[a, 'projects_page.proj_new_folder', folder]
+    change[a, 'projects_page.proj_new_name', 'Made']
+    click[a, projects_page.proj_create_pressed]
+    assert[len[projects.projects[]] eq 1, html[a]]
+    name = projects.project_of[folder].name
+    assert[access.role_in['vi', name] eq 'owner', 'its maker owns it']
+    assert['id="proj-new-folder"' not in html[a], 'the form is put away']
+    assert['Made the project' in html[a]]
+    gone = rm[workspace.base[]]
+
+--- an app's server holds its own project, which nothing closes; it is a
+--- workspace of its own until it joins one by the workspace's folder, and
+--- is one again when it leaves
+test an_apps_page_joins_a_workspace_and_leaves_it[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    w = write['`workspace.base[]`/.app', folder]
+    assert[projects.open_folder[folder].ok]
+    a = app[projects_page.render, wide = true]
+    assert[workspace.own_project[] eq folder]
+    assert['a workspace of its own' in html[a]]
+    assert['id="proj-close"' not in html[a], 'an app\'s project is not closed here']
+    click[a, projects_page.proj_close_pressed]
+    assert[projects.current[] eq folder, 'nor by a page that sends Close anyway']
+    hub = '`slice[folder, 0, len[folder] - 5]`/hub'
+    made = mkdir[hub]
+    wj = write['`hub`/workspace.json', '{"name": "Hub"}\n']
+    change[a, 'projects_page.proj_join_folder', hub]
+    click[a, projects_page.proj_join_pressed]
+    assert[workspace.ws_dir[] ne workspace.base[]]
+    assert[workspace.ws_path[] eq hub]
+    assert['Hub' in html[a] or hub in html[a]]
+    assert['joined to this workspace' in html[a]]
+    n = projects.note_server['', 3800]
+    assert['id="proj-ws-own-server"' in html[a]]
+    assert['/projects"' in html[a] and '3800' in html[a], 'a link to the workspace\'s own server']
+    click[a, projects_page.proj_leave_pressed]
+    assert[workspace.ws_dir[] eq workspace.base[]]
+    assert['a workspace of its own' in html[a]]
+    gone2 = rm['`workspace.base[]`/.app']
+    gone = rm[workspace.base[]]
+
+--- every guard holds on the server, whatever the page sends: a member with
+--- no grant opens nothing, a viewer neither compiles nor closes, a member
+--- takes nothing out and joins or leaves nothing, a reader who must sign
+--- in makes nothing; a member sees no Users or Access link
+test a_member_is_refused_on_the_server[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    name = projects.project_of[folder].name
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'made-up-pass', 'member'].ok]
+    m = app[projects_page.render, wide = true]
+    change[m, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    assert['id="proj-users"' not in html[m] and 'id="proj-access"' not in html[m]]
+    change[m, 'projects_page.proj_open_path', '`folder`']
+    click[m, projects_page.proj_open_pressed]
+    assert[projects.current[] eq '', 'no grant, nothing opened']
+    assert['no grant on that project' in html[m]]
+    change[m, 'projects_page.proj_known_picked', '`folder`']
+    click[m, projects_page.proj_open_known_pressed]
+    assert[projects.current[] eq '']
+    assert[projects.open_folder[folder].ok]
+    c = projects.close_project[]
+    held = len[projects.projects[]]
+    assert[held eq 1]
+    click[m, projects_page.proj_forget_pressed]
+    assert[len[projects.projects[]] eq held, 'a member takes nothing out']
+    assert[access.grant['vi', name, 'viewer'].ok]
+    click[m, projects_page.proj_open_known_pressed]
+    assert[projects.current[] eq folder, 'a viewer opens it']
+    click[m, projects_page.proj_compile_pressed]
+    assert[not exists['`folder`/.myna/compile.log'], 'a viewer compiles nothing']
+    click[m, projects_page.proj_close_pressed]
+    assert[projects.current[] eq folder, 'a viewer closes nothing']
+    change[m, 'projects_page.proj_join_folder', '/nowhere']
+    click[m, projects_page.proj_join_pressed]
+    assert[workspace.ws_dir[] eq workspace.base[]]
+    click[m, projects_page.proj_leave_pressed]
+    assert[workspace.ws_dir[] eq workspace.base[]]
+    s = app[projects_page.render, wide = true]
+    change[s, 'projects_page.making', frame.new[line = ['making']]]
+    change[s, 'projects_page.proj_new_folder', '`folder`2']
+    click[s, projects_page.proj_create_pressed]
+    assert[len[projects.projects[]] eq held, 'nobody signed in makes nothing']
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+--- where the page is not its design (design/pages/projects.yaml), on the
+--- four displays: the desk's render for web, vr and ar, the 390-wide for
+--- mobile, each fault said with the state's name
+fn _off[state, desk, phone]
+    spec = 'design/pages/projects.yaml'
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    out = for f in found
+        '`state`: `f`'
+    return out
+
+fn _gone[desk]
+    return design.missing['design/pages/projects.yaml', desk, 'web', '']
+
+--- the page is its design on every display, in each state it shows: the
+--- workspace's own server with no project open, then a project open and
+--- compiled and the New project form; then an app's server, a workspace
+--- of its own (Join), then joined to one whose own server is noted (its
+--- link, Leave)
+test the_page_is_its_design_on_every_display[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    a = app[projects_page.render, wide = true]
+    m = app[projects_page.render, width = 390, wide = true]
+    found = _off['closed', html[a], html[m]]
+    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-compile', 'proj-dashboards', 'proj-close', 'proj-folder', 'proj-data', 'proj-tables', 'proj-programs', 'proj-compile-state', 'proj-compile-log', 'proj-boards', 'proj-known', 'proj-done', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'closed: `join[_gone[html[a]], \' \']`']
+    change[a, 'projects_page.proj_open_path', '`folder`']
+    click[a, projects_page.proj_open_pressed]
+    made = mkdir['`folder`/.myna']
+    wl = write['`folder`/.myna/compile.log', 'compiling dashboards/hello.co\n']
+    wc = write['`folder`/.myna/compile.code', '0\n']
+    m = app[projects_page.render, width = 390, wide = true]
+    found = concat[found, _off['open', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-none', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'open: `join[_gone[html[a]], \' \']`']
+    click[a, projects_page.proj_new_pressed]
+    click[m, projects_page.proj_new_pressed]
+    found = concat[found, _off['new', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-none', 'proj-done'], 'new: `join[_gone[html[a]], \' \']`']
+    click[a, projects_page.proj_new_cancel_pressed]
+    click[a, projects_page.proj_close_pressed]
+    w = write['`workspace.base[]`/.app', folder]
+    assert[projects.open_folder[folder].ok]
+    b = app[projects_page.render, wide = true]
+    bm = app[projects_page.render, width = 390, wide = true]
+    found = concat[found, _off['app', html[b], html[bm]]]
+    assert[_gone[html[b]] eq ['proj-new', 'proj-ws-own-server', 'proj-leave', 'proj-close', 'proj-none', 'proj-open-path', 'proj-open', 'proj-open-known', 'proj-forget', 'proj-done', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'app: `join[_gone[html[b]], \' \']`']
+    hub = '`slice[folder, 0, len[folder] - 5]`/hub'
+    madeh = mkdir[hub]
+    wj = write['`hub`/workspace.json', '{"name": "Hub"}\n']
+    change[b, 'projects_page.proj_join_folder', hub]
+    click[b, projects_page.proj_join_pressed]
+    n = projects.note_server['', 3800]
+    bm = app[projects_page.render, width = 390, wide = true]
+    found = concat[found, _off['joined', html[b], html[bm]]]
+    assert[_gone[html[b]] eq ['proj-new', 'proj-join-folder', 'proj-join', 'proj-close', 'proj-none', 'proj-open-path', 'proj-open', 'proj-open-known', 'proj-forget', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'joined: `join[_gone[html[b]], \' \']`']
+    click[b, projects_page.proj_leave_pressed]
+    assert[len[found] eq 0, join[found, '\n']]
+    gone2 = rm['`workspace.base[]`/.app']
+    gone = rm[workspace.base[]]

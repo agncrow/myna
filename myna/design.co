@@ -3,12 +3,13 @@
 --- running app in a browser. A test renders its page (`html[a]` of
 --- `app[render, wide = true]`, or `width = 390` for a phone) and asks
 ---
----     design.faults['spec/pages/simulation.yaml', html[a], 'web', '']
+---     design.faults['design/pages/simulation.yaml', html[a], 'web', '']
 ---
 --- for the sentences that say where the page is not its design: none
 --- when it is. The design is a page's YAML (studio/README.md: `groups`,
---- `elements`, `tabs` with their own `elements`), read here line by line
---- by its indentation; the page is its HTML, read here as a tree of tags.
+--- `elements`, `tabs` with their own `elements`), read by the design
+--- package's YAML reader (design.yaml); the page is its HTML, read here as
+--- a tree of tags.
 --- Every element of the page carries its design id (`id="…"`), and each
 --- group's card the group's.
 ---
@@ -77,6 +78,25 @@
 --- The phone is the same checks on the 390-wide render: HTML proves
 --- nothing of widths.
 
+use frame as frames
+use myna.workspace
+use design.yaml as design_yaml
+
+--- an output of a page's test as text whole, every row and every cell as
+--- it is, so a step that `changes` it or leaves it as it `stays` is seen
+--- wherever it lies (a frame's printed form cuts each cell at 17
+--- characters and shows its first and last five rows): the frame written
+--- as CSV beside the test's workspace and read back; one that cannot be
+--- (an output that failed) as it prints
+fn whole[f]
+    path = '`workspace.base[]`/.whole.csv'
+    done = frames.save[f, path]
+    if not done.ok
+        return '`f`'
+    said = read[path]
+    gone = rm[path]
+    return said
+
 struct Group [id, label]
 
 struct Tab [id, label, on]
@@ -84,7 +104,9 @@ struct Tab [id, label, on]
 --- (`caption` false: its label names the value it shows and is not
 --- written on the page; `free`: it stands where its row or its panel does,
 --- not where the list has it)
-struct Element [id, type, label, group, on, place, tab, caption, free]
+--- `shows` and `icon`: its `look`, what a button shows (`text`, `icon`,
+--- `both`; '' where the design picks none) and the icon it names)
+struct Element [id, type, label, group, on, place, tab, caption, free, shows, icon]
 
 struct Page [id, groups, tabs, elements]
 
@@ -98,7 +120,9 @@ struct Doc [tags, heads, texts, closes, ups, ids]
 --- what an element's markup holds: counts of the controls by kind, its
 --- words, the widgets in it and its raw HTML a headset draws as a
 --- placeholder
-struct Facts [date, time, number, check, range, field, choose, button, grid, chart, controls, words, widgets, raw]
+--- (and the icons in it, each its name (`icon-<name>`), and the words it
+--- shows as text, not its titles' and labels')
+struct Facts [date, time, number, check, range, field, choose, button, grid, chart, controls, words, widgets, raw, icons, shown]
 
 fn surfaces[]
     return ['web', 'mobile', 'vr', 'ar']
@@ -107,213 +131,145 @@ fn _no_texts[]
     return slice[[''], 0, 0]
 
 fn _blank[]
-    return Element['', '', '', '', _no_texts[], '', '', true, false]
+    return Element['', '', '', '', _no_texts[], '', '', true, false, '', '']
 
 --- ---- the design: a page's YAML ----
 
---- a line without its comment (a `#` at its start or after a space,
---- outside quotes)
-fn _uncommented[line]
-    if not ('#' in line)
-        return line
-    cs = split[line, '']
-    q = ''
-    i = 0
-    while i lt len[cs]
-        c = cs[i]
-        if q ne ''
-            if c eq q
-                q = ''
-        else if c eq '"' or c eq '\''
-            q = c
-        else if c eq '#' and (i eq 0 or cs[max[0, i - 1]] eq ' ')
-            return slice[line, 0, i]
-        i = i + 1
-    return line
-
---- a plain or quoted word as it reads
-fn _scalar[s]
-    t = trim[s]
-    n = len[t]
-    if n gte 2 and starts[t, '"'] and ends[t, '"']
-        return replace[replace[slice[t, 1, n - 1], '\\"', '"'], '\\\\', '\\']
-    if n gte 2 and starts[t, '\''] and ends[t, '\'']
-        return replace[slice[t, 1, n - 1], '\'\'', '\'']
-    return t
-
---- `[a, b]` written on a line, or one word, as a list of words
-fn _listed[s]
-    t = trim[s]
-    if starts[t, '['] and ends[t, ']']
-        inner = trim[slice[t, 1, len[t] - 1]]
-        if inner eq ''
-            return _no_texts[]
-        out = for w in split[inner, ',']
-            _scalar[w]
-        return out
-    return [_scalar[t]]
-
---- the key of `key: value` ('' where the line is a word alone)
-fn _key_of[body]
-    cut = split[body, ':']
-    if len[cut] lt 2
-        return ''
-    k = trim[cut[0]]
-    if k eq '' or ' ' in k or starts[k, '"'] or starts[k, '\'']
-        return ''
-    return k
-
-fn _value_of[body]
-    cut = split[body, ':']
-    return trim[join[slice[cut, 1, len[cut]], ':']]
-
---- an element read whole: the four displays where it names none
-fn _settled[e]
-    if len[e.on] eq 0
-        e.on = surfaces[]
-    return e
-
-fn _kept_element[els, e]
-    if e.id eq ''
-        return els
-    return push[els, _settled[e]]
-
-fn _kept_group[gs, g]
-    if g.id eq ''
-        return gs
-    return push[gs, g]
-
-fn _kept_tab[ts, t]
-    if t.id eq ''
-        return ts
-    if len[t.on] eq 0
-        t.on = surfaces[]
-    return push[ts, t]
-
---- where a line stands: the keys and list items over it, as a path
---- (`elements/-`, `tabs/-/elements/-/on`), without the `page` they are in
-fn _path_of[names]
-    p = join[names, '/']
-    if p eq 'page'
-        return ''
-    if starts[p, 'page/']
-        return slice[p, 5, len[p]]
-    return p
-
 --- `read_page[text]`: a page's design, from the text of its YAML — its
 --- id, its groups, its tabs and its elements (a tab's with the tab's id
---- in `tab`, the page's own with ''). The YAML is the Studio's part of it:
---- maps and lists by indentation, `- ` items, plain and quoted words,
---- `[a, b]` on a line, `#` comments. Any other key (`required`,
---- `primary`, a chart's own `chart:` map) is read past.
+--- in `tab`, the page's own with ''). The YAML is read by the design
+--- package's reader (`design.yaml`, the one Build and describe read a
+--- definition with); what is taken from it here is what the checks ask.
+--- Any other key (`required`, `primary`, a chart's own `chart:` map) is
+--- passed by. A page whose YAML does not read has no id and nothing in it.
 fn read_page[spec]
-    s_ind = []
-    s_name = _no_texts[]
-    page_id = ''
-    gs = slice[[Group['', '']], 0, 0]
-    ts = slice[[Tab['', '', _no_texts[]]], 0, 0]
-    els = slice[[_blank[]], 0, 0]
-    g = Group['', '']
-    t = Tab['', '', _no_texts[]]
+    t = design_yaml.to_json[spec]
+    if not t.ok
+        return Page['', slice[[Group['', '']], 0, 0], slice[[Tab['', '', _no_texts[]]], 0, 0], slice[[_blank[]], 0, 0]]
+    return _page_read[_field[json[t], 'page']]
+
+--- ---- the parsed design, read a step at a time (a parsed value indexed
+--- once and checked is plain; indexed again it can fail) ----
+
+--- a field's own value; the value it was asked of where it has none
+fn _field[j, key]
+    v = j[key]
+    if not v.ok
+        return j
+    return v
+
+--- an item of a list by its place
+fn _item[xs, i]
+    v = xs[i]
+    if not v.ok
+        return xs
+    return v
+
+--- a field as text, '' where the value has none
+fn _text[j, key]
+    v = j[key]
+    if not v.ok
+        return ''
+    return '`v`'
+
+--- how many items a field's list holds, 0 where there is none (or it
+--- is a word: a list is written `[…]`)
+fn _count[j, key]
+    v = j[key]
+    if not v.ok
+        return 0
+    if not starts['`v`', '[']
+        return 0
+    return len[v]
+
+--- a field that is one word or a list of words, as a list of words
+fn _words[j, key]
+    found = _no_texts[]
+    if _count[j, key] eq 0
+        one = _text[j, key]
+        if one ne ''
+            found = push[found, one]
+        return found
+    xs = _field[j, key]
+    i = 0
+    while i lt _count[j, key]
+        found = push[found, '`_item[xs, i]`']
+        i = i + 1
+    return found
+
+--- an element of the design (`tab` the id of the tab it is in, '' none)
+fn _element_read[j, tab]
     e = _blank[]
-    rows = split[replace[spec, '\r', ''], '\n']
-    k = 0
-    while k lt len[rows]
-        raw = replace[_uncommented[rows[k]], '\t', '    ']
-        k = k + 1
-        body = trim[raw]
-        if body eq ''
-            continue
-        ind = len[split[raw, body][0]]
-        dash = starts[body, '- '] or body eq '-'
-        col = ind
-        if dash
-            body = trim[slice[body, 1, len[body]]]
-            col = ind + 2
-            --- (an item closes what is deeper, and the item before it)
-            while len[s_ind] gt 0 and s_ind[-1] gt ind
-                s_ind = pop[s_ind]
-                s_name = pop[s_name]
-            if len[s_ind] gt 0 and s_ind[-1] eq ind and s_name[-1] eq '-'
-                s_ind = pop[s_ind]
-                s_name = pop[s_name]
-        else
-            while len[s_ind] gt 0 and s_ind[-1] gte col
-                s_ind = pop[s_ind]
-                s_name = pop[s_name]
-        here = _path_of[s_name]
-        key = _key_of[body]
-        if dash
-            if here eq 'groups'
-                els = _kept_element[els, e]
-                e = _blank[]
-                gs = _kept_group[gs, g]
-                g = Group['', '']
-            else if here eq 'elements' or here eq 'tabs/-/elements'
-                els = _kept_element[els, e]
-                gs = _kept_group[gs, g]
-                g = Group['', '']
-                e = _blank[]
-                if here ne 'elements'
-                    e.tab = t.id
-            else if here eq 'tabs'
-                els = _kept_element[els, e]
-                e = _blank[]
-                gs = _kept_group[gs, g]
-                g = Group['', '']
-                ts = _kept_tab[ts, t]
-                t = Tab['', '', _no_texts[]]
-            else if key eq '' and (here eq 'elements/-/on' or here eq 'tabs/-/elements/-/on')
-                e.on = push[e.on, _scalar[body]]
-            else if key eq '' and here eq 'tabs/-/on'
-                t.on = push[t.on, _scalar[body]]
-            s_ind = push[s_ind, ind]
-            s_name = push[s_name, '-']
-            here = _path_of[s_name]
-        if key eq ''
-            continue
-        value = _value_of[body]
-        if value eq ''
-            s_ind = push[s_ind, col]
-            s_name = push[s_name, key]
-            continue
-        if here eq '' and key eq 'id'
-            page_id = _scalar[value]
-        else if here eq 'groups/-'
-            if key eq 'id'
-                g.id = _scalar[value]
-            else if key eq 'label'
-                g.label = _scalar[value]
-        else if here eq 'tabs/-'
-            if key eq 'id'
-                t.id = _scalar[value]
-            else if key eq 'label'
-                t.label = _scalar[value]
-            else if key eq 'on'
-                t.on = _listed[value]
-        else if here eq 'elements/-' or here eq 'tabs/-/elements/-'
-            if key eq 'id'
-                e.id = _scalar[value]
-                if here ne 'elements/-'
-                    e.tab = t.id
-            else if key eq 'type'
-                e.type = _scalar[value]
-            else if key eq 'label'
-                e.label = _scalar[value]
-            else if key eq 'group'
-                e.group = _scalar[value]
-            else if key eq 'place'
-                e.place = _scalar[value]
-            else if key eq 'caption'
-                e.caption = _scalar[value] ne 'false'
-            else if key eq 'order'
-                e.free = _scalar[value] eq 'free'
-            else if key eq 'on'
-                e.on = _listed[value]
-    els = _kept_element[els, e]
-    gs = _kept_group[gs, g]
-    ts = _kept_tab[ts, t]
-    return Page[page_id, gs, ts, els]
+    e.id = _text[j, 'id']
+    e.type = _text[j, 'type']
+    e.label = _text[j, 'label']
+    e.group = _text[j, 'group']
+    e.place = _text[j, 'place']
+    e.tab = tab
+    e.caption = _text[j, 'caption'] ne 'false'
+    e.free = _text[j, 'order'] eq 'free'
+    e.on = _words[j, 'on']
+    if len[e.on] eq 0
+        e.on = surfaces[]
+    lk = _field[j, 'look']
+    if _text[j, 'look'] ne ''
+        e.shows = _text[lk, 'shows']
+        e.icon = _text[lk, 'icon']
+    return e
+
+--- the elements of a list of them that have an id
+fn _elements_read[j, key, tab]
+    found = slice[[_blank[]], 0, 0]
+    xs = _field[j, key]
+    i = 0
+    while i lt _count[j, key]
+        e = _element_read[_item[xs, i], tab]
+        if e.id ne ''
+            found = push[found, e]
+        i = i + 1
+    return found
+
+--- the page: its groups, its tabs, its elements and each tab's
+fn _page_read[pg]
+    gs = slice[[Group['', '']], 0, 0]
+    xs = _field[pg, 'groups']
+    i = 0
+    while i lt _count[pg, 'groups']
+        g = _item[xs, i]
+        if _text[g, 'id'] ne ''
+            gs = push[gs, Group[_text[g, 'id'], _text[g, 'label']]]
+        i = i + 1
+    els = _elements_read[pg, 'elements', '']
+    ts = slice[[Tab['', '', _no_texts[]]], 0, 0]
+    ys = _field[pg, 'tabs']
+    i = 0
+    while i lt _count[pg, 'tabs']
+        t = _item[ys, i]
+        if _text[t, 'id'] ne ''
+            on = _words[t, 'on']
+            if len[on] eq 0
+                on = surfaces[]
+            ts = push[ts, Tab[_text[t, 'id'], _text[t, 'label'], on]]
+            els = concat[els, _elements_read[t, 'elements', _text[t, 'id']]]
+        i = i + 1
+    return Page[_text[pg, 'id'], gs, ts, _toolbars_placed[els]]
+
+--- a button whose group is a toolbar of the page stands in that toolbar's
+--- group: the card around it is the toolbar's
+fn _toolbars_placed[els]
+    bars = map[]
+    for e in els
+        if e.type eq 'toolbar'
+            bars = set[bars, e.id, e.group]
+    found = slice[[_blank[]], 0, 0]
+    i = 0
+    while i lt len[els]
+        e = els[i]
+        i = i + 1
+        if e.group in bars
+            e.group = bars[e.group]
+        found = push[found, e]
+    return found
 
 --- whether a tag carries the class `stat`
 fn _is_stat[head]
@@ -457,6 +413,26 @@ fn _words_in[tags, heads, texts, closes, at]
         j = j + 1
     return words
 
+--- the words the tags from `at` to its end show as text (no title's,
+--- label's or placeholder's)
+fn _texts_in[tags, texts, closes, at]
+    words = _no_texts[]
+    last = closes[at]
+    j = at
+    while j lte last
+        t = tags[j]
+        if j lt last and t ne 'title' and t ne 'script' and t ne 'style'
+            words = push[words, texts[j]]
+        j = j + 1
+    return words
+
+--- the name of an icon of Crow's (`<svg class="icon icon-play" …>`)
+fn _icon_name[cls]
+    for w in split[cls, ' ']
+        if starts[w, 'icon-']
+            return slice[w, 5, len[w]]
+    return ''
+
 --- what the markup of the tag at `at` holds, to its end
 fn _facts[tags, heads, texts, closes, ups, at]
     date = 0
@@ -472,6 +448,7 @@ fn _facts[tags, heads, texts, closes, ups, at]
     controls = 0
     gadgets = _no_texts[]
     raw = _no_texts[]
+    drawn_icons = _no_texts[]
     last = closes[at]
     j = at
     while j lte last
@@ -531,6 +508,8 @@ fn _facts[tags, heads, texts, closes, ups, at]
             grid = grid + 1
         if t eq 'svg'
             drawing = drawing + 1
+            if ' icon ' in cls
+                drawn_icons = push[drawn_icons, _icon_name[named]]
         if t eq 'iframe' or t eq 'video' or t eq 'audio' or t eq 'canvas'
             raw = push[raw, t]
         else if (t eq 'input' or t eq 'textarea' or t eq 'select') and not _in_control[tags, heads, ups, j - 1, t]
@@ -544,7 +523,7 @@ fn _facts[tags, heads, texts, closes, ups, at]
             u = -1
         else
             u = ups[u]
-    return Facts[date, time_, number, check, ranged, field, choose, button, grid, drawing, controls, words, gadgets, raw]
+    return Facts[date, time_, number, check, ranged, field, choose, button, grid, drawing, controls, words, gadgets, raw, drawn_icons, join[_texts_in[tags, texts, closes, at], ' ']]
 
 --- the words of a text, as the checks compare them: its letters and
 --- digits in lower case
@@ -617,9 +596,13 @@ fn _found[f, tag]
     return join[parts, ', ']
 
 --- why a widget is not drawn in a headset ('' where it is): its module
---- names a drawn form the headset has, in `widgets`/<name>.drawn.json
+--- names a drawn form the headset has, in `widgets`/<name>.drawn.json, or
+--- in Myna's own widgets, which the host links in beside an app's when it
+--- serves (the kit's chart among them: a test serves nothing)
 fn _undrawn[widgets, name]
     path = '`widgets`/`name`.drawn.json'
+    if not exists[path] and exists['crow_modules/myna/widgets/`name`.drawn.json']
+        path = 'crow_modules/myna/widgets/`name`.drawn.json'
     t = read[path]
     if not t.ok
         return 'its module names no drawn form (no `path`): the headset draws a box'
@@ -633,6 +616,32 @@ fn _undrawn[widgets, name]
     if w eq 'kite.charts' or w eq 'lory.table' or w eq 'lory.text'
         return ''
     return '`path` draws it as `w`, a form the headset does not have'
+
+--- where an element's markup is not the look its design picks (none
+--- said where it picks none): for `shows: icon` an icon in it, the label
+--- its name (a title or an aria-label holding enough of its words) and
+--- no words shown; for `shows: both` an icon and the words; and the icon
+--- the design names where it names one
+fn _look_faults[e, f, need, enough]
+    out = _no_texts[]
+    if e.shows ne 'icon' and e.shows ne 'both'
+        return out
+    if len[f.icons] eq 0
+        out = push[out, 'the design shows it as `e.shows`; no icon is drawn in it']
+    else if e.icon ne '' and not (e.icon in f.icons)
+        drawn = join[f.icons, ', ']
+        out = push[out, 'the design\'s icon is `e.icon`; here it is `drawn`']
+    shown = tokens[f.shown]
+    if e.shows eq 'icon'
+        if len[shown] gt 0
+            words = trim[slice[f.shown, 0, 70]]
+            out = push[out, 'the design shows an icon alone; it shows the words “`words`”']
+        named = tokens[join[f.words, ' ']]
+        if len[need] gt 0 and _count_in[need, named] lt enough
+            out = push[out, 'an icon alone is named by its label, “`e.label`”, as its tip; it has no such name']
+    if e.shows eq 'both' and len[need] gt 0 and _count_in[need, shown] lt enough
+        out = push[out, 'the design shows its icon and its words, “`e.label`”; the words are not shown']
+    return out
 
 --- the first place of each id in the page
 fn _places[ids]
@@ -756,6 +765,10 @@ fn faults_of[page, html, surface, tab, widgets = 'widgets']
         if e.caption and len[need] gt 0 and not headed and _count_in[need, have] lt enough
             reads = trim[slice[trim[sub[_unescaped[said], '\\s+', ' ']], 0, 70]]
             found = push[found, '`surface`: `e.id` (label): the design labels it “`e.label`”; here it reads “`reads`”']
+        --- (a button's look: an icon alone named by its tip, or an icon and
+        --- its words; a headset draws the same tree, so the same holds there)
+        for said_look in _look_faults[e, f, need, enough]
+            found = push[found, '`surface`: `e.id` (look): `said_look`']
         if e.group ne '' and e.place eq '' and ingroup ne e.group
             where_ = ingroup
             if where_ eq ''
@@ -829,7 +842,7 @@ fn missing[spec_path, html, surface, tab]
 
 --- ---- tests ----
 
---- a page's design shaped as spec/pages/*.yaml are: groups, an element
+--- a page's design shaped as design/pages/*.yaml are: groups, an element
 --- off the desk, a chart's own map, a tab with its own elements
 fn _demo_spec[]
     return join[[
@@ -923,18 +936,19 @@ test the_reader_reads_a_pages_design[]
     p.elements[5].tab eq 'demo-more'
     p.elements[5].on eq ['web', 'vr']
 
---- the Experiments page's design, as Myna keeps it: tabs, each with its
---- elements (read from where Myna's tests run)
-test the_reader_reads_a_real_design_with_tabs[]
-    p = page_of['spec/pages/experiments.yaml']
+--- the Experiments page's design, as Myna keeps it: its groups, the ones
+--- drawn as a dialog or a drawer among them, and its elements, each with
+--- an id and a type, its view a tabs element (read from where Myna's
+--- tests run)
+test the_reader_reads_a_real_design[]
+    p = page_of['design/pages/experiments.yaml']
     assert[p.ok, p.reason]
     p.id eq 'experiments'
     len[p.groups] gt 0
-    len[p.tabs] gt 0
-    tabbed = for e in p.elements
-        if e.tab eq p.tabs[0].id
+    tabs_el = for e in p.elements
+        if e.id eq 'exp-tab' and e.type eq 'tabs'
             e
-    len[tabbed] gt 0
+    len[tabs_el] eq 1
     untyped = for e in p.elements
         if e.id eq '' or e.type eq ''
             e
@@ -1059,3 +1073,85 @@ test raw_html_and_an_undrawn_widget_are_faults_in_the_headset[]
     'demo-chart (drawn): its widget nosuch is not drawn in the headset' in said
     --- (and an unknown display is said)
     faults_of[p, _demo_html[], 'tv', ''] eq ['tv is no display: web, mobile, vr or ar']
+
+--- a page whose buttons pick a look: an icon alone (on a line), an icon
+--- and words (as a block), words
+fn _look_spec[]
+    return join[[
+        'page:',
+        '  id: lk',
+        '  groups:',
+        '    - id: lk-bar',
+        '      label: Tools',
+        '  elements:',
+        '    - id: lk-again',
+        '      type: button',
+        '      label: Ask again',
+        '      group: lk-bar',
+        '      look: { shows: icon, icon: refresh }',
+        '    - id: lk-start',
+        '      type: button',
+        '      label: Start session',
+        '      group: lk-bar',
+        '      look:',
+        '        shows: both',
+        '        icon: play',
+        '    - id: lk-words',
+        '      type: button',
+        '      label: Words only',
+        '      group: lk-bar'], '\n']
+
+fn _icon_html[name]
+    return '<svg aria-hidden="true" class="icon icon-`name`" fill="none" height="20" stroke="currentColor" viewBox="0 0 24 24" width="20"><path d="M0 0"></path></svg>'
+
+fn _look_html[]
+    again = _icon_html['refresh']
+    play = _icon_html['play']
+    return join[[
+        '<div class="stack card kit-group" id="lk-bar"><h3>Tools</h3>',
+        '<button data-crow-click="a" id="lk-again" title="Ask again">`again`</button>',
+        '<button data-crow-click="s" id="lk-start">`play`Start session</button>',
+        '<button data-crow-click="w" id="lk-words">Words only</button>',
+        '</div>'], '']
+
+test a_buttons_look_is_held_on_every_display[]
+    p = read_page[_look_spec[]]
+    p.elements[0].shows eq 'icon'
+    p.elements[0].icon eq 'refresh'
+    p.elements[1].shows eq 'both'
+    p.elements[1].icon eq 'play'
+    p.elements[2].shows eq ''
+    h = _look_html[]
+    for surface in surfaces[]
+        got = faults_of[p, h, surface, '']
+        assert[len[got] eq 0, join[got, ' | ']]
+    --- (an icon alone that shows words, or is named by nothing)
+    worded = replace[h, 'title="Ask again">', 'title="Ask again">Ask again']
+    said = join[faults_of[p, worded, 'vr', ''], ' | ']
+    'vr: lk-again (look): the design shows an icon alone; it shows the words “Ask again”' in said
+    nameless = replace[h, ' title="Ask again"', '']
+    'lk-again (look): an icon alone is named by its label' in join[faults_of[p, nameless, 'ar', ''], ' | ']
+    --- (no icon drawn, another icon, the words of both not shown)
+    bare = replace[h, _icon_html['play'], '']
+    'web: lk-start (look): the design shows it as both; no icon is drawn in it' in join[faults_of[p, bare, 'web', ''], ' | ']
+    other = replace[h, 'icon-refresh', 'icon-plus']
+    'mobile: lk-again (look): the design\'s icon is refresh; here it is plus' in join[faults_of[p, other, 'mobile', ''], ' | ']
+    pl = _icon_html['play']
+    mute = replace[h, '`pl`Start session', pl]
+    'lk-start (look): the design shows its icon and its words' in join[faults_of[p, mute, 'web', ''], ' | ']
+
+--- a change past a cell's first 17 characters, or in a row the printed
+--- frame leaves out, is seen in the frame whole
+test an_output_whole_shows_every_cell_and_row[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
+    workspace.ready[]
+    long_a = frames.new[said = ['sell, 7, on, 2026-11-05, Rows, page 1']]
+    long_b = frames.new[said = ['sell, 7, on, 2026-11-06, Rows, page 1']]
+    assert['`long_a`' eq '`long_b`', 'the printed frames are alike']
+    assert[whole[long_a] ne whole[long_b], whole[long_a]]
+    assert[whole[long_a] eq whole[frames.new[said = ['sell, 7, on, 2026-11-05, Rows, page 1']]], 'one frame, one text']
+    many_a = frames.new[n = range[60]]
+    many_b = frames.new[n = range[60]]
+    many_b.n = frames.where[many_b.n eq 30, 99, many_b.n]
+    assert['`many_a`' eq '`many_b`', 'the printed frames are alike']
+    assert[whole[many_a] ne whole[many_b], 'row 30 is seen']

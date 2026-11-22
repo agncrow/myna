@@ -1,0 +1,256 @@
+--- The Users page's own reading and doing (design/flows/keep-the-users.yaml
+--- and make-a-token.yaml): the workspace's users and the tokens that call
+--- its HTTP routes (myna/access.co, myna/tokens.co). It is an admin's page:
+--- every question answers no rows to anyone else, and every action refuses
+--- anyone else, here on the server whatever the page sends (`role` is the
+--- reader's role in the workspace, `who` whose the frame's preferences are:
+--- the signed-in reader). A workspace with no users is one person's, its
+--- admin: the first user added is an admin, and the reader is signed in as
+--- them. A password is handed to access.add_user and access.set_password,
+--- which hash it, and goes nowhere else. Build writes the page
+--- (generated/users.co); this is what no query says.
+use frame
+use myna.workspace
+use myna.access
+use myna.tokens
+
+fn _admin[role]
+    return role eq 'admin'
+
+--- one row while the reader is an admin (the page's parts are drawn then),
+--- none for anyone else (the Admins only card)
+fn admin[role]
+    if not _admin[role]
+        return frame.new[line = slice[[''], 0, 0]]
+    return frame.new[line = ['an admin']]
+
+--- one row while the workspace has no users yet (an admin's alone, as a
+--- workspace with none is its one reader's)
+fn first[role]
+    if not _admin[role] or access.has_users[]
+        return frame.new[line = slice[[''], 0, 0]]
+    return frame.new[line = ['no users yet']]
+
+--- one row while the reader is an admin of a workspace with users: the
+--- tokens are made for them
+fn with_users[role]
+    if not _admin[role] or not access.has_users[]
+        return frame.new[line = slice[[''], 0, 0]]
+    return frame.new[line = ['users']]
+
+fn _state_words[u]
+    if u.active
+        return u.role
+    return '`u.role` · deactivated'
+
+--- a user's name and, where one is kept, their email
+fn _who_words[u]
+    if u.email eq ''
+        return u.name
+    return '`u.name` · `u.email`'
+
+--- the users, by name: an admin's to see
+fn listing[role]
+    users = slice[[''], 0, 0]
+    names = slice[[''], 0, 0]
+    states = slice[[''], 0, 0]
+    if _admin[role]
+        for u in access.users[]
+            users = push[users, u.user]
+            names = push[names, _who_words[u]]
+            states = push[states, _state_words[u]]
+    return frame.new[user = users, who = names, state = states]
+
+--- the roles a user is added with, a member first
+fn roles[]
+    return frame.new[option = ['member', 'admin']]
+
+--- the users a token can be made for: those who can sign in
+fn token_users[role]
+    found = slice[[''], 0, 0]
+    if _admin[role]
+        for u in access.users[]
+            if u.active
+                found = push[found, u.user]
+    return frame.new[user = found]
+
+--- the tokens made, an admin's to see: what each is for, whose, when
+fn token_rows[role]
+    ids = slice[[''], 0, 0]
+    names = slice[[''], 0, 0]
+    owners = slice[[''], 0, 0]
+    ats = slice[[''], 0, 0]
+    if _admin[role]
+        for t in tokens.tokens[]
+            ids = push[ids, t.id]
+            names = push[names, t.name]
+            owners = push[owners, t.user]
+            ats = push[ats, t.at]
+    return frame.new[id = ids, purpose = names, user = owners, made = ats]
+
+--- one row while an admin's workspace has users and no token yet
+fn no_tokens[role]
+    if not _admin[role] or not access.has_users[] or len[tokens.tokens[]] gt 0
+        return frame.new[line = slice[[''], 0, 0]]
+    return frame.new[line = ['no tokens yet']]
+
+--- the form that adds a user, opened: an admin's alone
+fn adding[role]
+    if not _admin[role]
+        return error['only an admin adds users']
+    return frame.new[line = ['adding']]
+
+--- a form put away, nothing done
+fn closed[]
+    return 1
+
+--- a user added, the password handed to access.add_user (which hashes
+--- it): an admin's alone. The first user of a workspace is an admin, and
+--- the reader is signed in as them: the one row answered names them (none
+--- for any other user added)
+fn add[user, shown, email, password, new_role, role]
+    if not _admin[role]
+        return error['only an admin adds users']
+    was_first = not access.has_users[]
+    r = access.add_user[user, shown, email, password, new_role]
+    if not r.ok
+        return error[r.reason]
+    u = access.user_named[trim[user]]
+    if not u.ok
+        return error['the user was not kept: `u.reason`']
+    if not was_first
+        return frame.new[id = slice[[''], 0, 0], name = slice[[''], 0, 0], role = slice[[''], 0, 0]]
+    return frame.new[id = [u.user], name = [u.name], role = [u.role]]
+
+--- the form that gives the user picked a new password, opened
+fn resetting[picked, role]
+    if not _admin[role]
+        return error['only an admin gives a password']
+    if picked eq ''
+        return error['pick a user first']
+    return frame.new[line = [picked]]
+
+--- the user picked given a new password, handed to access.set_password
+--- (which hashes it): an admin's alone
+fn reset[picked, password, role]
+    if not _admin[role]
+        return error['only an admin gives a password']
+    r = access.set_password[picked, password]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+--- the user picked made an admin or a member: an admin's alone, and
+--- never one's own role (`who`, the reader signed in)
+fn _role_to[picked, role, who, to]
+    if not _admin[role]
+        return error['only an admin changes a role']
+    if picked eq who
+        return error['your own role is for another admin to change']
+    u = access.user_named[picked]
+    if not u.ok
+        return error[u.reason]
+    r = access.set_role[picked, to]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+fn make_admin[picked, role, who]
+    return _role_to[picked, role, who, 'admin']
+
+fn make_member[picked, role, who]
+    return _role_to[picked, role, who, 'member']
+
+--- the user picked deactivated (signed out, and kept from signing in) or
+--- activated again: an admin's alone, and never oneself
+fn _active_to[picked, role, who, live]
+    if not _admin[role]
+        return error['only an admin deactivates a user']
+    if picked eq who
+        return error['you cannot deactivate yourself']
+    u = access.user_named[picked]
+    if not u.ok
+        return error[u.reason]
+    r = access.set_active[picked, live]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+fn deactivate[picked, role, who]
+    return _active_to[picked, role, who, false]
+
+fn activate[picked, role, who]
+    return _active_to[picked, role, who, true]
+
+--- a token made for the user picked (the first who can sign in where none
+--- is) and answered, to be shown once: the workspace keeps its hash alone.
+--- An admin's alone
+fn make_token[owner, purpose, role]
+    if not _admin[role]
+        return error['only an admin makes tokens']
+    whom = trim[owner]
+    if whom eq ''
+        live = token_users[role]
+        if len[live] gt 0
+            whom = '`live.user[0]`'
+    t = tokens.make[whom, purpose]
+    if not t.ok
+        return error[t.reason]
+    return frame.new[token = [t]]
+
+--- the token picked taken back: a call that carries it is refused from
+--- then on. An admin's alone
+fn take_back[picked, role]
+    if not _admin[role]
+        return error['only an admin takes a token back']
+    r = tokens.revoke[picked]
+    if not r.ok
+        return error[r.reason]
+    return 1
+
+--- a member sees no user and no token, and every action refuses them; an
+--- admin adds, changes and makes tokens, never their own role
+test the_users_are_an_admins_and_every_refusal_holds[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[len[first['admin']] eq 1 and len[first['member']] eq 0]
+    assert[not adding['member'].ok and adding['admin'].ok]
+    made = add['ann', 'Ann', '', 'made-up-pass', 'member', 'admin']
+    assert[made.ok]
+    assert[len[made] eq 1 and '`made.role[0]`' eq 'admin', 'the first user is an admin, and named to sign in as']
+    second = add['bo', 'Bo', '', 'made-up-pass', 'member', 'admin']
+    assert[second.ok and len[second] eq 0, 'a second signs nobody in']
+    assert[not add['cy', 'Cy', '', 'made-up-pass', 'member', 'member'].ok]
+    assert[not access.user_named['cy'].ok, 'a member adds no user']
+    assert[len[listing['member']] eq 0 and len[listing['admin']] eq 2]
+    assert[len[admin['member']] eq 0 and len[admin['admin']] eq 1]
+    --- (a role: an admin's to change, never their own)
+    assert[not make_admin['bo', 'member', 'vi'].ok]
+    assert[access.user_named['bo'].role eq 'member']
+    assert[not make_member['ann', 'admin', 'ann'].ok]
+    assert[make_admin['bo', 'admin', 'ann'].ok]
+    assert[access.user_named['bo'].role eq 'admin']
+    assert[make_member['bo', 'admin', 'ann'].ok]
+    --- (a password: an admin's to give, hashed by access)
+    assert[not reset['bo', 'another-made-up', 'member'].ok]
+    assert[not access.check['bo', 'another-made-up']]
+    assert[reset['bo', 'another-made-up', 'admin'].ok]
+    assert[access.check['bo', 'another-made-up']]
+    assert[not resetting['', 'admin'].ok and not resetting['bo', 'member'].ok]
+    --- (deactivated and activated: an admin's, never oneself)
+    assert[not deactivate['bo', 'member', 'vi'].ok and access.user_named['bo'].active]
+    assert[not deactivate['ann', 'admin', 'ann'].ok]
+    assert[deactivate['bo', 'admin', 'ann'].ok and not access.user_named['bo'].active]
+    assert[activate['bo', 'admin', 'ann'].ok and access.user_named['bo'].active]
+    --- (a token: an admin's to make and to take back)
+    assert[len[no_tokens['admin']] eq 1]
+    assert[not make_token['bo', 'runs', 'member'].ok and len[tokens.tokens[]] eq 0]
+    t = make_token['bo', 'runs', 'admin']
+    assert[t.ok and starts['`t.token[0]`', 'myna_']]
+    assert[len[token_rows['admin']] eq 1 and len[token_rows['member']] eq 0]
+    listed = token_rows['admin']
+    id = '`listed.id[0]`'
+    assert[not take_back[id, 'member'].ok and len[tokens.tokens[]] eq 1]
+    assert[take_back[id, 'admin'].ok and len[tokens.tokens[]] eq 0]
+    gone = rm[workspace.base[]]

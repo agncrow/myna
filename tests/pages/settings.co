@@ -1,0 +1,150 @@
+--- The Settings page's behaviour, the hand page's tests carried over to
+--- the page Build writes (generated/settings.co): the settings kept and
+--- refused, a member's save refused on the server, the page its design
+--- kept and editing, and the theme the reader's own, kept by the frame as
+--- it is picked. Run from Myna's folder with MYNA_DATA set.
+use web, ui, frame
+use myna.workspace
+use myna.workbench
+use myna.access
+use myna.design
+use generated.settings
+
+--- the workspace's name is kept in the workspace's folder and the time
+--- limit in the project's manifest, a limit out of bounds is refused,
+--- and Saved is said once it is kept, until the next action
+test settings_are_kept[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[settings.render, wide = true]
+    assert['Myna' in html[a]]
+    click[a, settings.set_edit_pressed]
+    assert[a.set_name eq 'Myna']
+    assert[a.set_time_limit eq 60]
+    change[a, 'settings.set_name', 'Research']
+    change[a, 'settings.set_time_limit', 0]
+    click[a, settings.set_save_pressed]
+    assert[workspace.ws_name[] eq 'Myna']
+    assert['id="set-saved"' not in html[a]]
+    assert['id="set-name"' in html[a], 'a refused save keeps the form']
+    change[a, 'settings.set_time_limit', 90]
+    click[a, settings.set_save_pressed]
+    assert[workspace.ws_name[] eq 'Research']
+    assert[exists['`workspace.ws_dir[]`/workspace.json']]
+    assert[workspace.setting['limit', '60'] eq '90']
+    assert['Research' in html[a]]
+    assert['id="set-saved"' in html[a]]
+    assert['id="set-name"' not in html[a], 'a save gives the lines back']
+    assert[workbench.place_name eq 'Research']
+    click[a, settings.set_edit_pressed]
+    assert['id="set-saved"' not in html[a], 'the next action empties Saved']
+    b = app[settings.render, wide = true]
+    assert[b.place_name eq 'Research']
+    assert['Research' in html[b]]
+    gone = rm[workspace.base[]]
+
+--- the settings are an admin's to save: a member's Save is refused on the
+--- server and keeps nothing; an admin's is kept
+test only_an_admin_saves_the_settings[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'longenough', 'member'].ok]
+    b = app[settings.render, wide = true]
+    change[b, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    click[b, settings.set_edit_pressed]
+    change[b, 'settings.set_name', 'Taken']
+    click[b, settings.set_save_pressed]
+    assert[workspace.ws_name[] eq 'Myna', 'a member saves nothing']
+    assert['id="set-saved"' not in html[b]]
+    c = app[settings.render, wide = true]
+    change[c, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    click[c, settings.set_edit_pressed]
+    change[c, 'settings.set_name', 'Kept']
+    click[c, settings.set_save_pressed]
+    assert[workspace.ws_name[] eq 'Kept', 'an admin saves']
+    gone = rm[workspace.base[]]
+
+--- where a state of the page is not its design (design/pages/settings.yaml)
+--- on any display, each fault said with the state's name
+fn _off[state, desk, phone]
+    spec = 'design/pages/settings.yaml'
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    out = for f in found
+        '`state`: `f`'
+    return out
+
+--- the ids the design puts on the web page that a state does not show
+fn _gone[desk]
+    return design.missing['design/pages/settings.yaml', desk, 'web', '']
+
+--- the page is its design on every display: what is kept and Edit until
+--- Edit is pressed, the form after, and Saved once it is kept
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[settings.render, wide = true]
+    m = app[settings.render, width = 390, wide = true]
+    found = _off['kept', html[a], html[m]]
+    assert[_gone[html[a]] eq ['set-name', 'set-time-limit', 'set-save', 'set-saved'], 'kept: `_gone[html[a]]`']
+    click[a, settings.set_edit_pressed]
+    click[m, settings.set_edit_pressed]
+    found = concat[found, _off['editing', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['set-workspace', 'set-folder', 'set-limit', 'set-runner', 'set-edit', 'set-saved'], 'editing: `_gone[html[a]]`']
+    click[a, settings.set_save_pressed]
+    click[m, settings.set_save_pressed]
+    found = concat[found, _off['saved', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['set-name', 'set-time-limit', 'set-save'], 'saved: `_gone[html[a]]`']
+    assert[len[found] eq 0, join[found, '\n']]
+    gone = rm[workspace.base[]]
+
+--- the theme a reader chose is kept in the workspace and classes the
+--- page's shell; Settings' select keeps the one picked as it is picked,
+--- through the frame's own handler, the one kept first
+test the_theme_is_the_readers_own[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[settings.render, wide = true]
+    assert[a.shell_theme eq 'system']
+    first = html[a]
+    for one in ['theme', 'sidebar-close', 'nav-settings', 'nav-code']
+        assert['id="`one`"' in first, 'no `one` in the frame']
+    change[a, '#set-theme', 'Dark']
+    assert[a.shell_theme eq 'dark']
+    assert[workspace.prefs_of['*']['theme'] eq 'dark']
+    assert['class="row shell theme-dark"' in html[a]]
+    assert[a.themes.option[0] eq 'Dark']
+    assert[a.set_theme eq '', 'the select is emptied, and shows the theme kept']
+    change[a, '#set-theme', 'Light']
+    assert[a.shell_theme eq 'light']
+    assert['class="row shell theme-light"' in html[a]]
+    --- (the frame's switch keeps it the same way)
+    click[a, workbench.shell_set_theme['system']]
+    assert[a.shell_theme eq 'system']
+    --- (a theme that is none is refused, and the one kept stays)
+    assert[not workspace.put_pref['*', 'theme', 'purple'].ok]
+    assert[not workspace.put_pref['*', 'colour', 'dark'].ok]
+    assert[a.shell_theme eq 'system']
+    --- (the sidebar closed: gone, and the way back in the top bar)
+    click[a, workbench.shell_flip]
+    assert[a.shell_closed]
+    small = html[a]
+    assert['id="sidebar-close"' not in small]
+    assert['id="nav-catalog"' not in small]
+    assert['id="sidebar-open"' in small]
+    click[a, workbench.shell_flip]
+    assert[not a.shell_closed]
+    assert['id="sidebar-open"' not in html[a]]
+    --- (a reader's own are theirs, over the workspace's)
+    assert[workspace.put_pref['ann', 'theme', 'dark'].ok]
+    assert[workspace.prefs_of['ann']['theme'] eq 'dark']
+    assert[workspace.prefs_of['ann']['side'] eq 'open']
+    assert[workspace.prefs_of['bo']['theme'] eq 'system']
+    --- (another session of the workspace is drawn alike)
+    b = app[settings.render, wide = true]
+    assert[b.shell_theme eq 'system']
+    gone = rm[workspace.base[]]

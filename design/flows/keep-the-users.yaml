@@ -1,0 +1,134 @@
+# Users: the workspace's users and the tokens that call its HTTP routes,
+# an admin's page. Every question is custom code (custom/users.co) handed
+# the reader's role, which answers no rows to anyone but an admin, and
+# every action refuses anyone but an admin on the server. A workspace with
+# no users is its one reader's, an admin: the first user added is an admin
+# and the reader is signed in as them. A row picked, then the page's
+# button: New password, Make admin or member, Deactivate or Activate (never
+# one's own role, never oneself: handed the reader), Take back. A password
+# is handed to custom code alone, which hands it to access to hash, and is
+# emptied once handed. A token made is shown until Done, and never again.
+# The steps add nobody: a play on a scratch Myna leaves it with no users.
+flow:
+  id: keep-the-users
+  label: The workspace's users and tokens are listed, added and changed by an admin
+  page: users
+  takes:
+    - { element: usr-new-user }
+    - { element: usr-new-name }
+    - { element: usr-new-email }
+    - { element: usr-new-password }
+    - { element: usr-new-role, default: member }
+    - { element: usr-reset-password }
+    - { element: usr-token-user }
+    - { element: usr-token-for }
+    - { row: usr-list }
+    - { row: usr-tokens }
+    - { press: usr-add }
+    - { press: usr-new-add }
+    - { press: usr-new-cancel }
+    - { press: usr-reset }
+    - { press: usr-reset-save }
+    - { press: usr-reset-cancel }
+    - { press: usr-make-admin }
+    - { press: usr-make-member }
+    - { press: usr-deactivate }
+    - { press: usr-activate }
+    - { press: usr-make-token }
+    - { press: usr-token-done }
+    - { press: usr-take-back }
+  asks:
+    - { id: admin, label: One row for an admin, custom: users.admin, with: [reader-role], columns: [line] }
+    - { id: first, label: One row while there are no users, custom: users.first, with: [reader-role], columns: [line], fresh: true }
+    - { id: with-users, label: One row while there are users, custom: users.with_users, with: [reader-role], columns: [line], fresh: true }
+    - { id: listing, label: The users, custom: users.listing, with: [reader-role], columns: [user, who, state], key: [user], fresh: true }
+    - { id: roles, label: The roles a user is added with, custom: users.roles, with: [], columns: [option] }
+    - { id: token-users, label: The users who can sign in, custom: users.token_users, with: [reader-role], columns: [user], fresh: true }
+    - { id: tokens, label: The tokens made, custom: users.token_rows, with: [reader-role], columns: [id, purpose, user, made], key: [id], fresh: true }
+    - { id: no-tokens, label: One row while there is no token, custom: users.no_tokens, with: [reader-role], columns: [line], fresh: true }
+  does:
+    - { id: open-add, label: Open the form that adds a user, trigger: { press: usr-add }, custom: users.adding, as: function, with: [reader-role], gives: adding }
+    - id: add
+      label: Add a user
+      trigger: { press: usr-new-add }
+      custom: users.add
+      as: function
+      with: [usr-new-user, usr-new-name, usr-new-email, usr-new-password, usr-new-role, reader-role]
+      gives: added
+      signs-in: true
+      clears: [adding, usr-new-user, usr-new-name, usr-new-email, usr-new-password, usr-new-role]
+      again: [admin, first, with-users, listing, token-users, no-tokens]
+      done: User added
+    - { id: close-add, label: Put the form away, trigger: { press: usr-new-cancel }, custom: users.closed, as: function, with: [], clears: [adding, usr-new-password, usr-new-role] }
+    - { id: open-reset, label: Open the form that gives a new password, trigger: { press: usr-reset }, custom: users.resetting, as: function, with: [usr-list, reader-role], row: usr-list, gives: resetting }
+    - { id: reset, label: Give the user picked a new password, trigger: { press: usr-reset-save }, custom: users.reset, as: function, with: [usr-list, usr-reset-password, reader-role], row: usr-list, clears: [resetting, usr-reset-password], done: The new password is kept }
+    - { id: close-reset, label: Put the form away, trigger: { press: usr-reset-cancel }, custom: users.closed, as: function, with: [], clears: [resetting, usr-reset-password] }
+    - { id: make-admin, label: Make the user picked an admin, trigger: { press: usr-make-admin }, custom: users.make_admin, as: function, with: [usr-list, reader-role, reader], row: usr-list, again: [listing], done: Made an admin }
+    - { id: make-member, label: Make the user picked a member, trigger: { press: usr-make-member }, custom: users.make_member, as: function, with: [usr-list, reader-role, reader], row: usr-list, again: [listing], done: Made a member }
+    - { id: deactivate, label: Deactivate the user picked, trigger: { press: usr-deactivate }, custom: users.deactivate, as: function, with: [usr-list, reader-role, reader], row: usr-list, ask-first: 'Deactivate the user picked? They cannot sign in until activated again.', again: [listing, token-users], done: Deactivated }
+    - { id: activate, label: Activate the user picked, trigger: { press: usr-activate }, custom: users.activate, as: function, with: [usr-list, reader-role, reader], row: usr-list, again: [listing, token-users], done: Active again }
+    - { id: make-token, label: Make a token, trigger: { press: usr-make-token }, custom: users.make_token, as: function, with: [usr-token-user, usr-token-for, reader-role], gives: token-made, clears: [usr-token-for], again: [tokens, no-tokens] }
+    - { id: hide-token, label: Put the token away, trigger: { press: usr-token-done }, custom: users.closed, as: function, with: [], clears: [token-made] }
+    - { id: take-back, label: Take back the token picked, trigger: { press: usr-take-back }, custom: users.take_back, as: function, with: [usr-tokens, reader-role], row: usr-tokens, ask-first: 'Take back the token picked? A call that carries it is refused from then on.', again: [tokens, no-tokens], done: The token is taken back }
+  gives:
+    - { id: admin, shape: rows, reach: flow }
+    - { id: first, shape: rows, reach: flow }
+    - { id: with-users, shape: rows, reach: flow }
+    - { id: listing, shape: rows, reach: flow }
+    - { id: roles, shape: rows, reach: flow }
+    - { id: token-users, shape: rows, reach: flow }
+    - { id: tokens, shape: rows, reach: flow }
+    - { id: no-tokens, shape: rows, reach: flow }
+    - { id: adding, shape: rows, reach: flow, columns: [line] }
+    - { id: added, shape: row, reach: flow, columns: [id, name, role] }
+    - { id: resetting, shape: rows, reach: flow, columns: [line] }
+    - { id: token-made, shape: row, reach: flow, columns: [token] }
+  shows:
+    - { element: usr-add, while: { rows: admin } }
+    - { element: usr-admins-only, while: { no-rows: admin } }
+    - { element: usr-about, while: { rows: admin } }
+    - { element: usr-none, while: { rows: first } }
+    - element: usr-list
+      reads: listing
+      empty: No users yet
+      columns: [{ column: user }, { column: who }, { column: state }]
+      while: { rows: with-users }
+    - { element: usr-reset, while: { rows: with-users } }
+    - { element: usr-make-member, while: { rows: with-users } }
+    - { element: usr-make-admin, while: { rows: with-users } }
+    - { element: usr-deactivate, while: { rows: with-users } }
+    - { element: usr-activate, while: { rows: with-users } }
+    - { element: usr-done, tells: done }
+    - { element: usr-one-sign-in, while: { rows: admin } }
+    - { element: usr-tokens-about, while: { rows: with-users } }
+    - { element: usr-token-user, reads: token-users, column: user, while: { rows: with-users } }
+    - { element: usr-token-for, while: { rows: with-users } }
+    - { element: usr-make-token, while: { rows: with-users } }
+    - { element: usr-token-made, reads: token-made, column: token, while: { rows: token-made } }
+    - { element: usr-token-how, while: { rows: token-made } }
+    - { element: usr-token-done, while: { rows: token-made } }
+    - { element: usr-tokens-empty, while: { rows: no-tokens } }
+    - element: usr-tokens
+      reads: tokens
+      empty: No tokens yet
+      columns: [{ column: id }, { column: purpose }, { column: user }, { column: made }]
+      while: { rows: tokens }
+    - { element: usr-take-back, while: { rows: tokens } }
+    - { element: usr-new-user, while: { rows: adding } }
+    - { element: usr-new-name, while: { rows: adding } }
+    - { element: usr-new-email, while: { rows: adding } }
+    - { element: usr-new-password, while: { rows: adding } }
+    - { element: usr-new-role, reads: roles, column: option, while: { rows: adding } }
+    - { element: usr-new-add, while: { rows: adding } }
+    - { element: usr-new-rules, while: { rows: adding } }
+    - { element: usr-new-cancel, while: { rows: adding } }
+    - { element: usr-reset-password, while: { rows: resetting } }
+    - { element: usr-reset-save, while: { rows: resetting } }
+    - { element: usr-reset-cancel, while: { rows: resetting } }
+  steps:
+    - shows: usr-none
+    - press: usr-add
+    - shows: usr-new-user
+    - enter: usr-new-user
+    - press: usr-new-cancel
+    - shows: usr-none

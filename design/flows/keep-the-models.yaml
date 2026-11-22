@@ -1,0 +1,86 @@
+# Models: MLflow's model registry, the list. Its tabs hold the registered
+# models and the prompts, each filtered by name; a model picked is opened
+# on its own page (/models/<name>, flows/read-a-model.yaml). Register a
+# model opens a form in its own card, put away by Register or Cancel.
+# Every question is custom code (custom/models.co) answering no rows while
+# its part is not shown. Registering is an editor's of the open project,
+# refused by the custom code on the server (handed the reader's role and
+# the reader).
+flow:
+  id: keep-the-models
+  label: The registered models and the prompts are listed, filtered, opened and registered
+  page: models
+  takes:
+    - { element: mdl-tab, default: Models }
+    - { element: mdl-filter }
+    - { element: mdl-prompt-filter }
+    - { element: mdl-new-name }
+    - { element: mdl-new-description }
+    - { row: mdl-list }
+    - { row: mdl-prompts }
+    - { press: mdl-register }
+    - { press: mdl-new-register }
+    - { press: mdl-new-cancel }
+    - { press: mdl-open }
+    - { press: mdl-prompt-open }
+  asks:
+    - { id: tab-names, label: The tabs, custom: models.tabs, with: [], columns: [option] }
+    - { id: on-models, label: One row while the models are shown, custom: models.on_models, with: [mdl-tab], columns: [line] }
+    - { id: on-prompts, label: One row while the prompts are shown, custom: models.on_prompts, with: [mdl-tab], columns: [line] }
+    - { id: models-listed, label: The registered models whose names hold the filter, custom: models.models_listed, with: [mdl-filter, mdl-tab], columns: [name, latest, aliases, updated, description], key: [name], fresh: true }
+    - { id: prompts-listed, label: The prompts whose names hold the filter, custom: models.prompts_listed, with: [mdl-prompt-filter, mdl-tab], columns: [name, latest, aliases, updated, description], key: [name], fresh: true }
+    - { id: no-models, label: One row while no registered model is listed, custom: models.no_models, with: [mdl-filter, mdl-tab], columns: [line], fresh: true }
+    - { id: no-prompts, label: One row while no prompt is listed, custom: models.no_prompts, with: [mdl-prompt-filter, mdl-tab], columns: [line], fresh: true }
+  does:
+    - { id: register, label: Open the form that registers a model, trigger: { press: mdl-register }, custom: models.registering, as: function, with: [], gives: registering }
+    - id: register-now
+      label: Register the model named
+      trigger: { press: mdl-new-register }
+      custom: models.register_model
+      as: function
+      with: [mdl-new-name, mdl-new-description, reader-role, reader]
+      clears: [registering, mdl-new-name, mdl-new-description]
+      again: [models-listed, no-models]
+      done: 'Registered: pick it in the list and open it for its versions'
+    - { id: cancel, label: Put the form away, trigger: { press: mdl-new-cancel }, custom: models.closed, as: function, with: [], clears: [registering] }
+    - { id: open, label: Open the model picked, trigger: { press: mdl-open }, go: model, with: [{ input: model_name, is: mdl-list }] }
+    - { id: open-prompt, label: Open the prompt picked, trigger: { press: mdl-prompt-open }, go: model, with: [{ input: model_name, is: mdl-prompts }] }
+  gives:
+    - { id: tab-names, shape: rows, reach: flow }
+    - { id: on-models, shape: row, reach: flow, columns: [line] }
+    - { id: on-prompts, shape: row, reach: flow, columns: [line] }
+    - { id: models-listed, shape: rows, reach: flow }
+    - { id: prompts-listed, shape: rows, reach: flow }
+    - { id: no-models, shape: row, reach: flow, columns: [line] }
+    - { id: no-prompts, shape: row, reach: flow, columns: [line] }
+    - { id: registering, shape: row, reach: flow, columns: [line] }
+  shows:
+    - { element: mdl-tab, reads: tab-names, column: option }
+    - { element: mdl-done, tells: done }
+    - { element: mdl-new-name, while: { rows: registering } }
+    - { element: mdl-new-description, while: { rows: registering } }
+    - { element: mdl-new-register, while: { rows: registering } }
+    - { element: mdl-new-cancel, while: { rows: registering } }
+    - { element: mdl-filter, while: { rows: on-models } }
+    - { element: mdl-models-empty, reads: no-models, column: line, while: { rows: no-models } }
+    - element: mdl-list
+      reads: models-listed
+      empty: No registered models yet.
+      columns: [{ column: name, label: Name }, { column: latest, label: Latest }, { column: aliases, label: Aliases }, { column: updated, label: Updated }, { column: description, label: Description }]
+      while: { rows: models-listed }
+    - { element: mdl-open, while: { picked: mdl-list } }
+    - { element: mdl-prompt-filter, while: { rows: on-prompts } }
+    - { element: mdl-prompts-empty, reads: no-prompts, column: line, while: { rows: no-prompts } }
+    - element: mdl-prompts
+      reads: prompts-listed
+      empty: No prompts yet.
+      columns: [{ column: name, label: Name }, { column: latest, label: Latest }, { column: aliases, label: Aliases }, { column: updated, label: Updated }, { column: description, label: Description }]
+      while: { rows: prompts-listed }
+    - { element: mdl-prompt-open, while: { picked: mdl-prompts } }
+  steps:
+    - shows: mdl-models-empty
+    - press: mdl-register
+    - shows: mdl-new-name
+    - enter: mdl-new-name
+    - press: mdl-new-cancel
+    - shows: mdl-models-empty

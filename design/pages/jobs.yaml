@@ -1,0 +1,48 @@
+# Drafted from the current page (myna/jobs.co, 2026-11-18); not yet reviewed.
+page:
+  id: jobs
+  groups:
+    - id: job-scheduler
+      label: Scheduler
+    - id: job-schedules-group
+      label: Schedules
+    - id: job-runs-group
+      label: Runs
+    - id: job-run
+      label: Run
+  elements:
+    - id: job-new-notebook
+      type: button
+      label: New notebook
+      place: top
+
+    - id: job-scheduler-state
+      type: text
+      label: Scheduler
+      group: job-scheduler
+      look: { lays: labelled }
+    - id: job-scheduler-start
+      type: button
+      label: Start the scheduler
+      group: job-scheduler
+    - id: job-scheduler-stop
+      type: button
+      label: Stop the scheduler
+      group: job-scheduler
+    - id: job-schedules
+      type: table
+      label: Schedules
+      group: job-schedules-group
+    - id: job-runs
+      type: table
+      label: Runs
+      group: job-runs-group
+    - id: job-run-output
+      type: text
+      label: Output
+      group: job-run
+      look: { lays: block }
+    - id: job-run-close
+      type: button
+      label: Close
+      group: job-run

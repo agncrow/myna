@@ -1,0 +1,1126 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page dashboards, "Dashboards".
+--- Its flows: keep-the-dashboards, open-a-dashboard.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use custom.dashboards as custom_dashboards
+
+--- ---- what the flows take: each input, bound to its control ----
+
+dashboard_list = ''
+dashboard_params_text = ''
+dashboard_every = ''
+dashboard_add_query = ''
+dashboard_add_draw = 'bars'
+dashboard_add_title = ''
+dashboard_name = ''
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+dashboard_tiles_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+board_names_rounds = 0
+no_boards_rounds = 0
+board_shown_rounds = 0
+board_tiles_rounds = 0
+tile_bars_rounds = 0
+tile_cells_rounds = 0
+last_run_rounds = 0
+has_run_rounds = 0
+run_output_rounds = 0
+board_program_rounds = 0
+
+--- ---- what the flows give ----
+
+--- tab-moved: one row, to its flow (flow keep-the-dashboards)
+tab_moved = frame.new[]
+
+--- naming: one row, to its flow (flow keep-the-dashboards)
+naming = frame.new[]
+
+--- created: one row, to its flow (flow keep-the-dashboards)
+created = frame.new[]
+
+--- editing: one row, to its flow (flow keep-the-dashboards)
+editing = frame.new[]
+
+--- output-open: one row, to its flow (flow keep-the-dashboards)
+output_open = frame.new[]
+
+--- adding: one row, to its flow (flow keep-the-dashboards)
+adding = frame.new[]
+
+--- dropped: one row, to its flow (flow keep-the-dashboards)
+dropped = frame.new[]
+
+--- moved: one row, to its flow (flow keep-the-dashboards)
+moved = frame.new[]
+
+--- opening: one row, to its flow (flow open-a-dashboard)
+opening = frame.new[]
+
+--- ---- flow keep-the-dashboards: Saved queries are tiles of a dashboard, refreshed, moved and removed, and a dashboard's program is run ----
+
+--- asks board-names: custom code dashboards.board_names, handed nothing
+derive board_names
+    asked_at = now[]
+    rounds = board_names_rounds
+    return custom_dashboards.board_names[]
+
+--- asks no-boards: custom code dashboards.no_boards, handed nothing
+derive no_boards
+    asked_at = now[]
+    rounds = no_boards_rounds
+    return custom_dashboards.no_boards[]
+
+--- asks board-shown: custom code dashboards.board_shown, handed dashboard-list
+derive board_shown
+    asked_at = now[]
+    rounds = board_shown_rounds
+    return custom_dashboards.board_shown[dashboard_list]
+
+--- asks board-about: custom code dashboards.board_about, handed dashboard-list
+derive board_about
+    asked_at = now[]
+    return custom_dashboards.board_about[dashboard_list]
+
+--- asks board-program: custom code dashboards.board_program, handed dashboard-list
+derive board_program
+    asked_at = now[]
+    rounds = board_program_rounds
+    return custom_dashboards.board_program[dashboard_list]
+
+--- asks last-run: custom code dashboards.last_run, handed dashboard-list
+derive last_run
+    asked_at = now[]
+    rounds = last_run_rounds
+    return custom_dashboards.last_run[dashboard_list]
+
+--- asks has-run: custom code dashboards.has_run, handed dashboard-list
+derive has_run
+    asked_at = now[]
+    rounds = has_run_rounds
+    return custom_dashboards.has_run[dashboard_list]
+
+--- asks run-output: custom code dashboards.run_output, handed dashboard-list, output-open
+derive run_output
+    asked_at = now[]
+    rounds = run_output_rounds
+    return custom_dashboards.run_output[dashboard_list, output_open]
+
+--- asks every-choices: custom code dashboards.every_choices, handed nothing
+derive every_choices
+    return custom_dashboards.every_choices[]
+
+--- asks query-choices: custom code dashboards.query_choices, handed adding
+derive query_choices
+    asked_at = now[]
+    return custom_dashboards.query_choices[adding]
+
+--- asks draw-choices: custom code dashboards.draw_choices, handed adding
+derive draw_choices
+    return custom_dashboards.draw_choices[adding]
+
+--- asks with-queries: custom code dashboards.with_queries, handed adding
+derive with_queries
+    asked_at = now[]
+    return custom_dashboards.with_queries[adding]
+
+--- asks without-queries: custom code dashboards.without_queries, handed adding
+derive without_queries
+    asked_at = now[]
+    return custom_dashboards.without_queries[adding]
+
+--- asks board-tiles: custom code dashboards.board_tiles, handed dashboard-list
+derive board_tiles
+    asked_at = now[]
+    rounds = board_tiles_rounds
+    return custom_dashboards.board_tiles[dashboard_list]
+
+--- asks tile-bars: custom code dashboards.tile_bars, handed dashboard-list
+derive tile_bars
+    asked_at = now[]
+    rounds = tile_bars_rounds
+    return custom_dashboards.tile_bars[dashboard_list]
+
+--- asks tile-cells: custom code dashboards.tile_cells, handed dashboard-list
+derive tile_cells
+    asked_at = now[]
+    rounds = tile_cells_rounds
+    return custom_dashboards.tile_cells[dashboard_list]
+
+--- does pick: custom code dashboards.picked, when dashboard-list is changed
+fn dashboard_list_changed[]
+    done_words = ''
+    got = custom_dashboards.picked[dashboard_list]
+    if not got.ok
+        notice['Dashboards: `got.reason`']
+        return
+    tab_moved = got
+    if len[got] gt 0
+        dashboard_every = '`got.every[0]`'
+    naming = frame.new[]
+    editing = frame.new[]
+    adding = frame.new[]
+    output_open = frame.new[]
+
+--- does new: custom code dashboards.naming, when dashboard-new is pressed
+fn dashboard_new_pressed[]
+    done_words = ''
+    got = custom_dashboards.naming[]
+    if not got.ok
+        notice['New dashboard: `got.reason`']
+        return
+    naming = got
+
+--- does first-new: custom code dashboards.naming, when dashboard-first-new is pressed
+fn dashboard_first_new_pressed[]
+    done_words = ''
+    got = custom_dashboards.naming[]
+    if not got.ok
+        notice['New dashboard: `got.reason`']
+        return
+    naming = got
+
+--- does create: custom code dashboards.create, when dashboard-create is pressed
+fn dashboard_create_pressed[]
+    done_words = ''
+    got = custom_dashboards.create[dashboard_name, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Create: `got.reason`']
+        return
+    created = got
+    if len[got] gt 0
+        dashboard_list = '`got.name[0]`'
+        dashboard_every = '`got.every[0]`'
+    naming = frame.new[]
+    dashboard_name = ''
+    board_names_rounds = board_names_rounds + 1
+    no_boards_rounds = no_boards_rounds + 1
+    board_shown_rounds = board_shown_rounds + 1
+    board_tiles_rounds = board_tiles_rounds + 1
+
+--- does create-cancel: custom code dashboards.put_away, when dashboard-create-cancel is pressed
+fn dashboard_create_cancel_pressed[]
+    done_words = ''
+    got = custom_dashboards.put_away[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    naming = frame.new[]
+    dashboard_name = ''
+
+--- does run: custom code dashboards.run_saved, when dashboard-run is pressed
+fn dashboard_run_pressed[]
+    done_words = ''
+    got = custom_dashboards.run_saved[dashboard_list, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Run: `got.reason`']
+        return
+    board_tiles_rounds = board_tiles_rounds + 1
+    tile_bars_rounds = tile_bars_rounds + 1
+    tile_cells_rounds = tile_cells_rounds + 1
+    last_run_rounds = last_run_rounds + 1
+    has_run_rounds = has_run_rounds + 1
+    run_output_rounds = run_output_rounds + 1
+    done_words = 'Ran the program and refreshed the tiles'
+    done_for = done_reader
+
+--- does params: custom code dashboards.editing, when dashboard-params is pressed
+fn dashboard_params_pressed[]
+    done_words = ''
+    got = custom_dashboards.editing[dashboard_list]
+    if not got.ok
+        notice['Parameters: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        dashboard_params_text = '`got.lines[0]`'
+
+--- does params-run: custom code dashboards.run_with, when dashboard-params-run is pressed
+fn dashboard_params_run_pressed[]
+    done_words = ''
+    got = custom_dashboards.run_with[dashboard_list, dashboard_params_text, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Run with these: `got.reason`']
+        return
+    editing = frame.new[]
+    board_program_rounds = board_program_rounds + 1
+    board_tiles_rounds = board_tiles_rounds + 1
+    tile_bars_rounds = tile_bars_rounds + 1
+    tile_cells_rounds = tile_cells_rounds + 1
+    last_run_rounds = last_run_rounds + 1
+    has_run_rounds = has_run_rounds + 1
+    run_output_rounds = run_output_rounds + 1
+    done_words = 'Ran the program and refreshed the tiles'
+    done_for = done_reader
+
+--- does params-save: custom code dashboards.save_params, when dashboard-params-save is pressed
+fn dashboard_params_save_pressed[]
+    done_words = ''
+    got = custom_dashboards.save_params[dashboard_list, dashboard_params_text, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Save: `got.reason`']
+        return
+    editing = frame.new[]
+    board_program_rounds = board_program_rounds + 1
+    done_words = 'Saved'
+    done_for = done_reader
+
+--- does params-defaults: custom code dashboards.defaults, when dashboard-params-defaults is pressed
+fn dashboard_params_defaults_pressed[]
+    done_words = ''
+    got = custom_dashboards.defaults[dashboard_list]
+    if not got.ok
+        notice['Defaults: `got.reason`']
+        return
+    editing = got
+    if len[got] gt 0
+        dashboard_params_text = '`got.lines[0]`'
+
+--- does params-cancel: custom code dashboards.put_away, when dashboard-params-cancel is pressed
+fn dashboard_params_cancel_pressed[]
+    done_words = ''
+    got = custom_dashboards.put_away[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    editing = frame.new[]
+
+--- does output: custom code dashboards.toggled, when dashboard-output-toggle is pressed
+fn dashboard_output_toggle_pressed[]
+    done_words = ''
+    got = custom_dashboards.toggled[output_open]
+    if not got.ok
+        notice['Output: `got.reason`']
+        return
+    output_open = got
+
+--- does refresh: custom code dashboards.refresh_now, when dashboard-refresh is pressed
+fn dashboard_refresh_pressed[]
+    done_words = ''
+    got = custom_dashboards.refresh_now[dashboard_list]
+    if not got.ok
+        notice['Refresh now: `got.reason`']
+        return
+    board_tiles_rounds = board_tiles_rounds + 1
+    tile_bars_rounds = tile_bars_rounds + 1
+    tile_cells_rounds = tile_cells_rounds + 1
+    done_words = 'Refreshed every tile'
+    done_for = done_reader
+
+--- does every: custom code dashboards.set_every, when dashboard-every is changed
+fn dashboard_every_changed[]
+    done_words = ''
+    got = custom_dashboards.set_every[dashboard_list, dashboard_every, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Refreshed by the scheduler: `got.reason`']
+        return
+
+--- does add-tile: custom code dashboards.adding, when dashboard-add-tile is pressed
+fn dashboard_add_tile_pressed[]
+    done_words = ''
+    got = custom_dashboards.adding[]
+    if not got.ok
+        notice['Add tile: `got.reason`']
+        return
+    adding = got
+    if len[got] gt 0
+        dashboard_add_query = '`got.query[0]`'
+
+--- does add: custom code dashboards.add_one, when dashboard-add is pressed
+fn dashboard_add_pressed[]
+    done_words = ''
+    got = custom_dashboards.add_one[dashboard_list, dashboard_add_query, dashboard_add_draw, dashboard_add_title, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Add: `got.reason`']
+        return
+    adding = frame.new[]
+    dashboard_add_title = ''
+    board_tiles_rounds = board_tiles_rounds + 1
+    tile_bars_rounds = tile_bars_rounds + 1
+    tile_cells_rounds = tile_cells_rounds + 1
+
+--- does add-cancel: custom code dashboards.put_away, when dashboard-add-cancel is pressed
+fn dashboard_add_cancel_pressed[]
+    done_words = ''
+    got = custom_dashboards.put_away[]
+    if not got.ok
+        notice['Cancel: `got.reason`']
+        return
+    adding = frame.new[]
+
+--- does remove: custom code dashboards.drop_board, when dashboard-remove is pressed
+fn dashboard_remove_pressed[]
+    done_words = ''
+    got = custom_dashboards.drop_board[dashboard_list, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Remove dashboard: `got.reason`']
+        return
+    dropped = got
+    if len[got] gt 0
+        dashboard_list = '`got.name[0]`'
+        dashboard_every = '`got.every[0]`'
+    board_names_rounds = board_names_rounds + 1
+    no_boards_rounds = no_boards_rounds + 1
+    board_shown_rounds = board_shown_rounds + 1
+    board_tiles_rounds = board_tiles_rounds + 1
+    done_words = 'Removed from the manifest'
+    done_for = done_reader
+
+--- does earlier: custom code dashboards.moved_earlier, when dashboard-tile-earlier is pressed
+fn dashboard_tile_earlier_pressed[]
+    done_words = ''
+    if dashboard_tiles_picked eq ''
+        notice['Earlier: pick a row of Tiles first']
+        return
+    got = custom_dashboards.moved_earlier[dashboard_list, dashboard_tiles_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Earlier: `got.reason`']
+        return
+    moved = got
+    if len[got] gt 0
+        dashboard_tiles_picked = '`got.tile[0]`'
+    board_tiles_rounds = board_tiles_rounds + 1
+    tile_bars_rounds = tile_bars_rounds + 1
+    tile_cells_rounds = tile_cells_rounds + 1
+
+--- does later: custom code dashboards.moved_later, when dashboard-tile-later is pressed
+fn dashboard_tile_later_pressed[]
+    done_words = ''
+    if dashboard_tiles_picked eq ''
+        notice['Later: pick a row of Tiles first']
+        return
+    got = custom_dashboards.moved_later[dashboard_list, dashboard_tiles_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Later: `got.reason`']
+        return
+    moved = got
+    if len[got] gt 0
+        dashboard_tiles_picked = '`got.tile[0]`'
+    board_tiles_rounds = board_tiles_rounds + 1
+    tile_bars_rounds = tile_bars_rounds + 1
+    tile_cells_rounds = tile_cells_rounds + 1
+
+--- does remove-tile: custom code dashboards.drop_tile, when dashboard-tile-remove is pressed
+fn dashboard_tile_remove_pressed[]
+    done_words = ''
+    if dashboard_tiles_picked eq ''
+        notice['Remove tile: pick a row of Tiles first']
+        return
+    got = custom_dashboards.drop_tile[dashboard_list, dashboard_tiles_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Remove tile: `got.reason`']
+        return
+    moved = got
+    if len[got] gt 0
+        dashboard_tiles_picked = '`got.tile[0]`'
+    board_tiles_rounds = board_tiles_rounds + 1
+    tile_bars_rounds = tile_bars_rounds + 1
+    tile_cells_rounds = tile_cells_rounds + 1
+
+--- the choices of dashboard-list: the option of board-names
+fn dashboard_list_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows dashboard-about: the about of board-about
+view _dashboard_about[r]
+    if len[r] eq 0
+        return views.labelled['dashboard-about', 'About', '—']
+    return views.labelled['dashboard-about', 'About', '`r.about[0]`']
+
+--- shows dashboard-run-mode: the mode of board-program
+view _dashboard_run_mode[r]
+    if len[r] eq 0
+        return views.labelled['dashboard-run-mode', 'Compiled or interpreted', '—']
+    return views.labelled['dashboard-run-mode', 'Compiled or interpreted', '`r.mode[0]`']
+
+--- shows dashboard-params-line: the params of board-program
+view _dashboard_params_line[r]
+    if len[r] eq 0
+        return views.labelled['dashboard-params-line', 'Parameters given', '—']
+    return views.labelled['dashboard-params-line', 'Parameters given', '`r.params[0]`']
+
+--- shows dashboard-last-run: the line of last-run
+view _dashboard_last_run[r]
+    if len[r] eq 0
+        return views.labelled['dashboard-last-run', 'last run', '—']
+    return views.labelled['dashboard-last-run', 'last run', '`r.line[0]`']
+
+--- shows dashboard-output: the said of run-output
+view _dashboard_output[r]
+    if len[r] eq 0
+        return views.block['dashboard-output', 'Run output', '']
+    return views.block['dashboard-output', 'Run output', '`r.said[0]`']
+
+--- the choices of dashboard-every: the option of every-choices
+fn dashboard_every_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of dashboard-add-query: the option of query-choices
+fn dashboard_add_query_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of dashboard-add-draw: the option of draw-choices
+fn dashboard_add_draw_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows dashboard-tiles: board-tiles as tiles, a card a row, each drawn by its draw
+view _dashboard_tiles_card[f, i, bars, cells, first]
+    k = '`f.tile[i]`'
+    drawn = '`f.draw[i]`'
+    did = ''
+    if first and drawn eq 'bars'
+        did = 'dashboard-tile-bars'
+    if first and drawn eq 'number'
+        did = 'dashboard-tile-number'
+    if first and drawn eq 'table'
+        did = 'dashboard-tile-table'
+    inside = views.tile_rows[views.tile_table[cells, k]]
+    if drawn eq 'bars'
+        inside = views.tile_bars[views.tile_labels[bars, k], views.tile_amounts[bars, k]]
+    else if drawn eq 'number'
+        inside = views.tile_figure['`f.figure[i]`', '`f.said[i]`']
+    mine = k eq dashboard_tiles_picked
+    heading = row[p[views.tile_title_words['`f.title[i]`', mine], weight = 'bold'], click = dashboard_tiles_chose[k], gap = 's', align = 'center', class = 'kit-tile-head']
+    return views.tile[heading, views.tile_drawn[did, drawn, '`f.problem[i]`', inside], '`f.caption[i]`', drawn, mine]
+
+view _dashboard_tiles[]
+    asked = board_tiles
+    if not asked.ok
+        return views.refused['board-tiles could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return p['No tiles yet: Add tile shows a saved query here, or Pin one from the Query page.', color = 'muted', size = 's', id = 'dashboard-tiles']
+    bars = tile_bars
+    cells = tile_cells
+    firsts = views.tile_firsts[views.tile_texts[asked, 'draw']]
+    cards = for i in range[len[asked]]
+        _dashboard_tiles_card[asked, i, bars, cells, firsts[i]]
+    return views.tile_grid['dashboard-tiles', cards]
+
+--- a tile of dashboard-tiles pressed: it is the tile picked
+fn dashboard_tiles_chose[k]
+    dashboard_tiles_picked = '`k`'
+
+--- the tile picked in dashboard-tiles, none where none is
+derive dashboard_tiles_row
+    f = board_tiles
+    if not f.ok
+        return f
+    return f[f.tile eq dashboard_tiles_picked]
+
+--- ---- flow open-a-dashboard: The page opens on the dashboard its address names, else the first ----
+
+--- does opened: custom code dashboards.opened, as the page opens
+fn open_a_dashboard_opened_on_opening[]
+    got = custom_dashboards.opened[dashboard_list]
+    if not got.ok
+        notice['Put the dashboard shown in the tabs and its refresh in the select: `got.reason`']
+        return
+    opening = got
+    if len[got] gt 0
+        dashboard_list = '`got.name[0]`'
+        dashboard_every = '`got.every[0]`'
+
+--- the page opened: each timer that runs from the start counts from now, and each action that runs as the page opens runs
+fn opened[]
+    open_a_dashboard_opened_on_opening[]
+
+--- ---- the page's groups ----
+
+view _dashboard_shown[]
+    if not (dashboard_list_showing or dashboard_about_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_board_names = board_names
+    r_board_about = board_about
+    return views.card['dashboard-shown', 'Dashboard', stack[
+        row[
+            _dashboard_list_while[r_board_names],
+            gap = 's', align = 'end', wrap = true],
+        _dashboard_about_while[r_board_about],
+        gap = 's']]
+
+--- dashboard-list: shown while board-shown has rows
+derive dashboard_list_showing
+    asked = board_shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_list_while[r_board_names]
+    if not dashboard_list_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return tabs[dashboard_list_choices[r_board_names], dashboard_list, id = 'dashboard-list', class = 'ctl', change = dashboard_list_changed, tip = 'Dashboards']
+
+--- dashboard-about: shown while board-about has rows
+derive dashboard_about_showing
+    asked = board_about
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_about_while[r_board_about]
+    if not dashboard_about_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _dashboard_about[r_board_about]
+
+view _dashboard_no_dashboards_yet[]
+    if not (dashboard_first_new_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['dashboard-no-dashboards-yet', 'No dashboards yet', row[
+        _dashboard_first_new_while[],
+        gap = 's', align = 'end', wrap = true]]
+
+--- dashboard-first-new: shown while no-boards has rows
+derive dashboard_first_new_showing
+    asked = no_boards
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_first_new_while[]
+    if not dashboard_first_new_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['New dashboard', click = dashboard_first_new_pressed, id = 'dashboard-first-new']
+
+view _dashboard_program_group[]
+    if not (dashboard_program_showing or dashboard_run_mode_showing or dashboard_run_showing or dashboard_params_showing or dashboard_params_line_showing or dashboard_params_text_showing or dashboard_params_run_showing or dashboard_params_save_showing or dashboard_params_defaults_showing or dashboard_params_cancel_showing or dashboard_last_run_showing or dashboard_output_toggle_showing or dashboard_output_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_board_program = board_program
+    r_last_run = last_run
+    r_run_output = run_output
+    return views.card['dashboard-program-group', 'Program', stack[
+        row[
+            _dashboard_program_while[],
+            gap = 's', align = 'end', wrap = true],
+        _dashboard_run_mode_while[r_board_program],
+        row[
+            _dashboard_run_while[],
+            _dashboard_params_while[],
+            gap = 's', align = 'end', wrap = true],
+        _dashboard_params_line_while[r_board_program],
+        row[
+            _dashboard_params_text_while[],
+            _dashboard_params_run_while[],
+            _dashboard_params_save_while[],
+            _dashboard_params_defaults_while[],
+            _dashboard_params_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        _dashboard_last_run_while[r_last_run],
+        row[
+            _dashboard_output_toggle_while[],
+            gap = 's', align = 'end', wrap = true],
+        _dashboard_output_while[r_run_output],
+        gap = 's']]
+
+--- what dashboard-program hands as current: the program of board-program
+derive dashboard_program_hands_current
+    asked = board_program
+    if not asked.ok
+        return ''
+    if len[asked] eq 0
+        return ''
+    return '`asked.program[0]`'
+
+--- dashboard-program: shown while board-program has rows
+derive dashboard_program_showing
+    asked = board_program
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_program_while[]
+    if not dashboard_program_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Program', href = '/?current=`dashboard_program_hands_current`', id = 'dashboard-program', class = 'button kit-go']
+
+--- dashboard-run-mode: shown while board-program has rows
+derive dashboard_run_mode_showing
+    asked = board_program
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_run_mode_while[r_board_program]
+    if not dashboard_run_mode_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _dashboard_run_mode[r_board_program]
+
+--- dashboard-run: shown while board-program has rows
+derive dashboard_run_showing
+    asked = board_program
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_run_while[]
+    if not dashboard_run_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Run', click = dashboard_run_pressed, id = 'dashboard-run', class = 'primary']
+
+--- dashboard-params: shown while board-program has rows
+derive dashboard_params_showing
+    asked = board_program
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_params_while[]
+    if not dashboard_params_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Parameters', click = dashboard_params_pressed, id = 'dashboard-params']
+
+--- dashboard-params-line: shown while board-program has rows
+derive dashboard_params_line_showing
+    asked = board_program
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_params_line_while[r_board_program]
+    if not dashboard_params_line_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _dashboard_params_line[r_board_program]
+
+--- dashboard-params-text: shown while editing has rows
+derive dashboard_params_text_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_params_text_while[]
+    if not dashboard_params_text_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['A name=value line each', dashboard_params_text, lines = 8, id = 'dashboard-params-text', class = 'ctl']
+
+--- dashboard-params-run: shown while editing has rows
+derive dashboard_params_run_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_params_run_while[]
+    if not dashboard_params_run_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Run with these', click = dashboard_params_run_pressed, id = 'dashboard-params-run', class = 'primary']
+
+--- dashboard-params-save: shown while editing has rows
+derive dashboard_params_save_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_params_save_while[]
+    if not dashboard_params_save_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Save', click = dashboard_params_save_pressed, id = 'dashboard-params-save']
+
+--- dashboard-params-defaults: shown while editing has rows
+derive dashboard_params_defaults_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_params_defaults_while[]
+    if not dashboard_params_defaults_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Defaults', click = dashboard_params_defaults_pressed, id = 'dashboard-params-defaults']
+
+--- dashboard-params-cancel: shown while editing has rows
+derive dashboard_params_cancel_showing
+    asked = editing
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_params_cancel_while[]
+    if not dashboard_params_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = dashboard_params_cancel_pressed, id = 'dashboard-params-cancel']
+
+--- dashboard-last-run: shown while last-run has rows
+derive dashboard_last_run_showing
+    asked = last_run
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_last_run_while[r_last_run]
+    if not dashboard_last_run_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _dashboard_last_run[r_last_run]
+
+--- dashboard-output-toggle: shown while has-run has rows
+derive dashboard_output_toggle_showing
+    asked = has_run
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_output_toggle_while[]
+    if not dashboard_output_toggle_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Output', click = dashboard_output_toggle_pressed, id = 'dashboard-output-toggle']
+
+--- dashboard-output: shown while run-output has rows
+derive dashboard_output_showing
+    asked = run_output
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_output_while[r_run_output]
+    if not dashboard_output_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _dashboard_output[r_run_output]
+
+view _dashboard_refresh_group[]
+    if not (dashboard_every_showing or dashboard_refresh_showing or dashboard_add_tile_showing or dashboard_remove_showing or dashboard_done_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_every_choices = every_choices
+    return views.card['dashboard-refresh-group', 'Refresh', form[
+        row[
+            _dashboard_every_while[r_every_choices],
+            _dashboard_refresh_while[],
+            _dashboard_add_tile_while[],
+            _dashboard_remove_while[],
+            _dashboard_done_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = dashboard_refresh_pressed]]
+
+--- dashboard-every: shown while board-shown has rows
+derive dashboard_every_showing
+    asked = board_shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_every_while[r_every_choices]
+    if not dashboard_every_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Refreshed by the scheduler', select[dashboard_every_choices[r_every_choices], dashboard_every, id = 'dashboard-every', class = 'ctl', change = dashboard_every_changed]]
+
+--- dashboard-refresh: shown while board-shown has rows
+derive dashboard_refresh_showing
+    asked = board_shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_refresh_while[]
+    if not dashboard_refresh_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Refresh now', click = dashboard_refresh_pressed, id = 'dashboard-refresh', class = 'primary']
+
+--- dashboard-add-tile: shown while board-shown has rows
+derive dashboard_add_tile_showing
+    asked = board_shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_add_tile_while[]
+    if not dashboard_add_tile_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Add tile', click = dashboard_add_tile_pressed, id = 'dashboard-add-tile']
+
+--- dashboard-remove: shown while board-shown has rows
+derive dashboard_remove_showing
+    asked = board_shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_remove_while[]
+    if not dashboard_remove_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Remove dashboard', click = dashboard_remove_pressed, confirm = 'Remove this dashboard? Its tiles go with it.', id = 'dashboard-remove']
+
+--- dashboard-done: shown while the page tells what was done
+derive dashboard_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _dashboard_done_while[]
+    if not dashboard_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['dashboard-done', done_words, 'success']
+
+view _dashboard_add_a_tile[]
+    if not (dashboard_add_query_showing or dashboard_add_draw_showing or dashboard_add_title_showing or dashboard_add_showing or dashboard_add_cancel_showing or dashboard_open_query_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_query_choices = query_choices
+    r_draw_choices = draw_choices
+    return views.card['dashboard-add-a-tile', 'Add a tile', form[
+        row[
+            _dashboard_add_query_while[r_query_choices],
+            _dashboard_add_draw_while[r_draw_choices],
+            _dashboard_add_title_while[],
+            _dashboard_add_while[],
+            _dashboard_add_cancel_while[],
+            _dashboard_open_query_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = dashboard_add_pressed]]
+
+--- dashboard-add-query: shown while with-queries has rows
+derive dashboard_add_query_showing
+    asked = with_queries
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_add_query_while[r_query_choices]
+    if not dashboard_add_query_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Saved query', select[dashboard_add_query_choices[r_query_choices], dashboard_add_query, id = 'dashboard-add-query', class = 'ctl']]
+
+--- dashboard-add-draw: shown while with-queries has rows
+derive dashboard_add_draw_showing
+    asked = with_queries
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_add_draw_while[r_draw_choices]
+    if not dashboard_add_draw_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Drawn as', select[dashboard_add_draw_choices[r_draw_choices], dashboard_add_draw, id = 'dashboard-add-draw', class = 'ctl']]
+
+--- dashboard-add-title: shown while with-queries has rows
+derive dashboard_add_title_showing
+    asked = with_queries
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_add_title_while[]
+    if not dashboard_add_title_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Title', dashboard_add_title, type = 'text', id = 'dashboard-add-title', class = 'ctl']
+
+--- dashboard-add: shown while with-queries has rows
+derive dashboard_add_showing
+    asked = with_queries
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_add_while[]
+    if not dashboard_add_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Add', click = dashboard_add_pressed, id = 'dashboard-add', class = 'primary']
+
+--- dashboard-add-cancel: shown while adding has rows
+derive dashboard_add_cancel_showing
+    asked = adding
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_add_cancel_while[]
+    if not dashboard_add_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = dashboard_add_cancel_pressed, id = 'dashboard-add-cancel']
+
+--- dashboard-open-query: shown while without-queries has rows
+derive dashboard_open_query_showing
+    asked = without_queries
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_open_query_while[]
+    if not dashboard_open_query_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return a['Open Query', href = '/query', id = 'dashboard-open-query', class = 'button kit-go']
+
+view _dashboard_tiles_group[]
+    if not (dashboard_tiles_showing or dashboard_tile_earlier_showing or dashboard_tile_later_showing or dashboard_tile_remove_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['dashboard-tiles-group', 'Tiles', stack[
+        _dashboard_tiles_while[],
+        row[
+            _dashboard_tile_earlier_while[],
+            _dashboard_tile_later_while[],
+            _dashboard_tile_remove_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- dashboard-tiles: shown while board-shown has rows
+derive dashboard_tiles_showing
+    asked = board_shown
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_tiles_while[]
+    if not dashboard_tiles_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _dashboard_tiles[]
+
+--- dashboard-tile-earlier: shown while board-tiles has rows
+derive dashboard_tile_earlier_showing
+    asked = board_tiles
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_tile_earlier_while[]
+    if not dashboard_tile_earlier_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Earlier', click = dashboard_tile_earlier_pressed, disabled = dashboard_tiles_picked eq '', id = 'dashboard-tile-earlier']
+
+--- dashboard-tile-later: shown while board-tiles has rows
+derive dashboard_tile_later_showing
+    asked = board_tiles
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_tile_later_while[]
+    if not dashboard_tile_later_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Later', click = dashboard_tile_later_pressed, disabled = dashboard_tiles_picked eq '', id = 'dashboard-tile-later']
+
+--- dashboard-tile-remove: shown while board-tiles has rows
+derive dashboard_tile_remove_showing
+    asked = board_tiles
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_tile_remove_while[]
+    if not dashboard_tile_remove_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Remove tile', click = dashboard_tile_remove_pressed, disabled = dashboard_tiles_picked eq '', confirm = 'Remove this tile?', id = 'dashboard-tile-remove']
+
+view _dashboard_new_dashboard[]
+    if not (dashboard_name_showing or dashboard_create_showing or dashboard_create_cancel_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    return views.card['dashboard-new-dashboard', 'New dashboard', form[
+        row[
+            _dashboard_name_while[],
+            _dashboard_create_while[],
+            _dashboard_create_cancel_while[],
+            gap = 's', align = 'end', wrap = true],
+        submit = dashboard_create_pressed]]
+
+--- dashboard-name: shown while naming has rows
+derive dashboard_name_showing
+    asked = naming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_name_while[]
+    if not dashboard_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return field['Name', dashboard_name, type = 'text', id = 'dashboard-name', class = 'ctl']
+
+--- dashboard-create: shown while naming has rows
+derive dashboard_create_showing
+    asked = naming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_create_while[]
+    if not dashboard_create_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Create', click = dashboard_create_pressed, id = 'dashboard-create', class = 'primary']
+
+--- dashboard-create-cancel: shown while naming has rows
+derive dashboard_create_cancel_showing
+    asked = naming
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _dashboard_create_cancel_while[]
+    if not dashboard_create_cancel_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Cancel', click = dashboard_create_cancel_pressed, id = 'dashboard-create-cancel']
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _dashboard_shown[],
+        _dashboard_no_dashboards_yet[],
+        _dashboard_program_group[],
+        _dashboard_refresh_group[],
+        _dashboard_add_a_tile[],
+        _dashboard_tiles_group[],
+        _dashboard_new_dashboard[],
+        gap = 'm']
+
+--- the frame's top bar: the page's own presses beside its title
+view _top[]
+    return row[
+        button['New dashboard', click = dashboard_new_pressed, id = 'dashboard-new'],
+        gap = 's', align = 'center']
+
+view render[]
+    return workbench.screen['Dashboards', 'Dashboards', _top[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/dashboards.yaml'
+    a = app[render, wide = true, init = opened]
+    m = app[render, width = 390, wide = true, init = opened]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_keep_the_dashboards_runs_its_steps[]
+    a = app[render, wide = true, init = opened]
+    assert['id="dashboard-first-new"' in html[a], 'dashboard-first-new is shown']
+    click[a, dashboard_new_pressed]
+    assert['id="dashboard-name"' in html[a], 'dashboard-name is shown']
+    click[a, dashboard_create_cancel_pressed]
+    assert['id="dashboard-first-new"' in html[a], 'dashboard-first-new is shown']

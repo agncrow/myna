@@ -1,0 +1,155 @@
+--- The Access page's behaviour, the hand page's tests carried over to the
+--- page Build writes (generated/access.co): grants given and taken away,
+--- tables shared and taken back, each by an admin or the project's owner
+--- and refused on the server to a member who is no owner; and the page its
+--- design on every display, in each state. Made-up names and passwords
+--- only. Run from Myna's folder with MYNA_DATA set.
+use web, ui, frame, magpie
+use myna.workspace
+use myna.workbench
+use myna.projects
+use myna.access
+use myna.design
+use generated.access as access_page
+
+--- an admin grants a member a role on a project and takes it away; the
+--- member, no owner, grants nothing; the project's owner grants. A grant
+--- is kept under the project's name
+test grants_are_given_and_taken[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    assert[access.add_user['cy', 'Cy', '', 'longenough', 'member'].ok]
+    folder = projects.test_project['granted']
+    assert[folder.ok]
+    r = projects._register[projects.project_of[folder], true]
+    assert[r.ok]
+    a = app[access_page.render, wide = true]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    assert['`a.picked.name[0]`' eq 'Proj']
+    assert['`a.picked.folder[0]`' eq folder]
+    assert['Nobody has a grant' in html[a]]
+    change[a, 'access_page.acc_grant_user', 'bo']
+    change[a, 'access_page.acc_grant_role', 'owner']
+    click[a, access_page.acc_grant_pressed]
+    assert[access.role_in['bo', 'Proj'] eq 'owner']
+    assert['bo' in html[a] and 'Granted' in html[a]]
+    b = app[access_page.render, wide = true]
+    change[b, 'reader', map[id = 'cy', name = 'Cy', role = 'member']]
+    assert['id="acc-may-not-grant"' in html[b] and 'id="acc-grant-user"' not in html[b]]
+    --- (the form is not drawn for them: a page that sends it anyway)
+    change[b, 'access_page.acc_grant_user', 'cy']
+    change[b, 'access_page.acc_grant_role', 'editor']
+    click[b, access_page.acc_grant_pressed]
+    assert[access.role_in['cy', 'Proj'] eq '', 'a member with no grant grants nothing']
+    change[b, 'access_page.acc_grants_picked', 'bo']
+    click[b, access_page.acc_grant_remove_pressed]
+    assert[access.role_in['bo', 'Proj'] eq 'owner', 'nor takes a grant away']
+    c = app[access_page.render, wide = true]
+    change[c, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    assert['id="acc-grant-user"' in html[c], 'the owner grants']
+    change[c, 'access_page.acc_grant_user', 'cy']
+    change[c, 'access_page.acc_grant_role', 'editor']
+    click[c, access_page.acc_grant_pressed]
+    assert[access.role_in['cy', 'Proj'] eq 'editor']
+    click[a, access_page.acc_grants_chose['cy']]
+    click[a, access_page.acc_grant_remove_pressed]
+    assert[access.role_in['cy', 'Proj'] eq '']
+    gone = rm[workspace.base[]]
+
+--- an admin shares a table of a project with every project of the
+--- workspace and takes the share back; a member who is no owner of the
+--- project shares nothing and takes nothing back
+test tables_are_shared_and_taken_back[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    folder = projects.test_project['sharing']
+    assert[folder.ok]
+    r = projects._register[projects.project_of[folder], true]
+    assert[r.ok]
+    w = magpie.batch['`folder`/data/orders', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+    assert[w.ok]
+    a = app[access_page.render, wide = true]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    assert[a.own_tables.option eq ['orders']]
+    assert['This project shares no table' in html[a]]
+    b = app[access_page.render, wide = true]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    click[b, access_page.acc_share_pressed]
+    assert[len[workspace.table_shares[]] eq 0, 'a member who is no owner shares nothing']
+    click[a, access_page.acc_share_pressed]
+    kept = workspace.table_shares[]
+    assert[len[kept] eq 1]
+    assert[kept[0].source eq 'Proj']
+    assert[kept[0].tbl eq 'orders']
+    assert[kept[0].target eq '*']
+    assert[kept[0].who eq 'ann']
+    assert['every project' in html[a]]
+    change[b, 'access_page.acc_shares_picked', 'orders|*']
+    click[b, access_page.acc_share_remove_pressed]
+    assert[len[workspace.table_shares[]] eq 1, 'a member who is no owner takes no share back']
+    click[a, access_page.acc_shares_chose['orders|*']]
+    click[a, access_page.acc_share_remove_pressed]
+    assert[len[workspace.table_shares[]] eq 0]
+    gone = rm[workspace.base[]]
+
+--- where the page is not its design (design/pages/access.yaml), on the four
+--- displays: the desk's render for web, vr and ar, the 390-wide for mobile
+fn _faults[desk, phone]
+    spec = 'design/pages/access.yaml'
+    return concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+
+fn _missing[desk]
+    return design.missing['design/pages/access.yaml', desk, 'web', '']
+
+--- the page is its design on every display, in each state: no project; an
+--- admin with no users to grant to and no table to share; an admin with a
+--- grant given, a table shared and one shared with the project; a member
+--- who is no owner
+test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[access_page.render, wide = true]
+    m = app[access_page.render, width = 390, wide = true]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    change[m, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (no project: the Project card says so, and People and Shared tables are not drawn)
+    assert[_missing[html[a]] eq ['acc-project', 'acc-project-name', 'acc-project-folder', 'acc-grants-empty', 'acc-grants', 'acc-grant-remove', 'acc-may-not-grant', 'acc-add-users-first', 'acc-grant-user', 'acc-grant-role', 'acc-grant', 'acc-done', 'acc-shared-about', 'acc-shares-empty', 'acc-shares', 'acc-share-remove', 'acc-no-table', 'acc-share-table', 'acc-share-with', 'acc-share', 'acc-shared-in'], join[_missing[html[a]], ', ']]
+    folder = projects.test_project['designed']
+    assert[folder.ok]
+    r = projects._register[projects.project_of[folder], true]
+    assert[r.ok]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (an admin, no users and no table: the empty lines stand for the lists
+    --- and the forms; nothing is shared with the project)
+    assert[_missing[html[a]] eq ['acc-no-project', 'acc-grants', 'acc-grant-remove', 'acc-may-not-grant', 'acc-grant-user', 'acc-grant-role', 'acc-grant', 'acc-done', 'acc-shares', 'acc-share-remove', 'acc-share-table', 'acc-share-with', 'acc-share', 'acc-shared-in'], join[_missing[html[a]], ', ']]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    w = magpie.batch['`folder`/data/orders', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+    assert[w.ok]
+    assert[workspace.put_share['Other', 'stock', '*', 'ann', true].ok]
+    change[a, 'access_page.acc_grant_user', 'bo']
+    change[a, 'access_page.acc_grant_role', 'viewer']
+    click[a, access_page.acc_grant_pressed]
+    click[a, access_page.acc_share_pressed]
+    found = _faults[html[a], html[m]]
+    assert[len[found] eq 0, join[found, '\n']]
+    --- (an admin with a grant and a share: the empty lines are not shown)
+    assert[_missing[html[a]] eq ['acc-no-project', 'acc-grants-empty', 'acc-may-not-grant', 'acc-add-users-first', 'acc-shares-empty', 'acc-no-table'], join[_missing[html[a]], ', ']]
+    b = app[access_page.render, wide = true]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    c = app[access_page.render, width = 390, wide = true]
+    change[c, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    found = _faults[html[b], html[c]]
+    assert[len[found] eq 0, join[found, '\n']]
+    assert['id="acc-may-not-grant"' in html[b], 'no acc-may-not-grant to a member who is no owner']
+    gone = rm[workspace.base[]]

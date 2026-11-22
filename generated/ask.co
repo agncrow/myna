@@ -1,0 +1,51 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page ask, "Ask".
+--- Its flows: open-the-notebooks.
+use web, ui, frame
+use myna.workbench
+use myna.design
+use kit.views
+
+--- ---- what the flows take: each input, bound to its control ----
+
+
+--- ---- flow open-the-notebooks: The Ask page sends the reader to the notebooks ----
+
+--- ---- the page's groups ----
+
+view _ask_ask[]
+    return views.card['ask-ask', 'Ask', stack[
+        views.words['ask-not-built', 'Not built yet'],
+        views.words['ask-what', 'Questions about the open project answered by a model that reads its tables and runs its notebooks as tools.'],
+        views.words['ask-meanwhile', 'Meanwhile a notebook cell can call a model through Crow\'s llm module.'],
+        row[
+            a['Open the notebooks', href = '/', id = 'ask-open-notebooks', class = 'button kit-go'],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _ask_ask[],
+        gap = 'm']
+
+view render[]
+    return workbench.screen['Ask', 'Ask', stack[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/ask.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_open_the_notebooks_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="ask-open-notebooks"' in html[a], 'ask-open-notebooks links to code']

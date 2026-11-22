@@ -1,0 +1,291 @@
+--- Myna as a host: what an app needs to serve its own pages inside Myna's
+--- frame (myna/workbench.co), without the workbench's own pages. An app's
+--- main.co is
+---
+---     use web, ui
+---     use myna.host
+---     use app.orders
+---     here = host.ready[3900]
+---     serve[3900, wide = true, refresh = 10, files = host.builds[]]
+---     pages = host.elsewhere[]
+---     page['/orders', orders.render]
+---
+--- `ready` notes the app's own folder as its project (an app runs in its
+--- project: the manifest myna.json beside its crowfile) — the one it
+--- serves for as long as it runs — registers it in its workspace (its
+--- own, or the one it joined: myna/projects.co), readies the folders,
+--- links Myna's styles and widgets beside the app (css/, widgets/) where
+--- the app has none of its own, and notes the port for the scheduler and,
+--- in the workspace, where this server answers; `serve` is the app's own
+--- line, since a server starts only from a program's top level, and
+--- `builds` names Myna's web builds (the Code page's editor, the drawn
+--- workbench) as its files; `elsewhere` answers each address of the
+--- workbench's pages, which the frame's navigation links to, with a page
+--- in the frame that says it is the workbench's, and links to it where
+--- the workspace's own server noted where it answers. The app's own pages
+--- follow — the sidebar lists those the manifest's dashboards name
+--- (`"page": "/orders"`).
+---
+--- The frame needs no route of its own: the sign-in, the account, the
+--- theme, the workspace and the search are its views and handlers. This
+--- module imports no page of the workbench (myna/main.co does, and serves
+--- them: `myna.pages[]`), so an app on it starts without them.
+---
+--- An app with a widget or a web build of its own keeps them in folders
+--- of its own: a module in widgets/ (Myna's widgets are linked in beside
+--- it), a build in web/ (linked there by the app: `web/charts`, served at
+--- /charts/, with Myna's builds linked in beside it).
+use web, ui
+use myna.workspace
+use myna.projects
+use myna.workbench
+
+--- the package's folder as the program sees it: crow_modules/myna in an
+--- app, myna/ in Myna's own checkout
+fn folder[]
+    if exists['crow_modules/myna/web']
+        return 'crow_modules/myna'
+    return 'myna'
+
+--- the app's own project, where the program runs in one (a manifest
+--- beside it): noted as this program's (`.app` in its own folder), so it
+--- serves that project whatever is opened or closed, and registered in
+--- its workspace; '' where the program is a workspace's own server
+--- (Myna's checkout), which opens projects by hand
+fn _opened_here[]
+    noted = '`workspace.base[]`/.app'
+    if not exists['myna.json'] or not exists['crowfile']
+        if exists[noted]
+            gone = rm[noted]
+        return ''
+    r = shell['pwd -P']
+    if not r.ok
+        return ''
+    here = trim[r.stdout]
+    if not exists[workspace.base[]]
+        made = mkdir[workspace.base[]]
+    w = write[noted, here]
+    if not w.ok
+        log['the folder was not noted as this app\'s project: `w.reason`']
+        return ''
+    opened = projects.open_folder[here]
+    if not opened.ok
+        log['the project was not registered in its workspace: `opened.reason`']
+    return here
+
+--- Myna's styles and widgets linked beside an app (the page's shell reads
+--- css/app.css and widgets/*.js from the program's folder): the whole
+--- folder where the app has none of its own, and, where the app keeps a
+--- widgets/ folder of its own modules, each of Myna's widgets it does not
+--- hold linked into it — so an app adds a widget by keeping its module in
+--- widgets/, beside Myna's
+fn _linked[]
+    f = folder[]
+    if f eq 'myna'
+        return 1
+    for name in ['css', 'widgets']
+        if not exists[name]
+            target = '`f`/`name`'
+            made = shell['ln -s `projects.sq[target]` `projects.sq[name]`']
+    --- (a widgets/ that is the link to Myna's holds Myna's modules already)
+    own = shell['test -L widgets && echo link || echo folder']
+    if own.ok and trim[own.stdout] eq 'folder'
+        also = _each_linked['`f`/widgets', 'widgets']
+    return 1
+
+--- every entry of Myna's folder `from` linked into the app's folder `into`
+--- where the app holds none of that name (a link left dangling is made
+--- again)
+fn _each_linked[from, into]
+    names = ls[from]
+    if not names.ok
+        return 0
+    made = 0
+    for n in names
+        link = '`into`/`n`'
+        if not exists[link]
+            target = '../`from`/`n`'
+            done = shell['ln -sfn `projects.sq[target]` `projects.sq[link]`']
+            made = made + 1
+    return made
+
+--- the port the page serves on, kept for the scheduler the Jobs page
+--- starts (it asks the page whether it is still there)
+fn _noted_port[port]
+    base = workspace.base[]
+    if not exists[base]
+        made = mkdir[base]
+    return write['`base`/.port', '`port`']
+
+--- the folder the program runs in, kept for the pages that say a folder
+--- by its whole path (the workspace's, which an app's Join takes)
+fn _noted_folder[]
+    r = shell['pwd -P']
+    if not r.ok
+        return ''
+    base = workspace.base[]
+    if not exists[base]
+        made = mkdir[base]
+    return write['`base`/.cwd', trim[r.stdout]]
+
+--- the workbench made ready to serve on a port: an app's project noted
+--- and registered, the folders ready, the styles and widgets linked, the
+--- port and the program's folder noted, and the server's address noted
+--- in the workspace; answers the project's folder ('' for a workspace's
+--- own server)
+fn ready[port]
+    here = _opened_here[]
+    workspace.ready[]
+    linked = _linked[]
+    noted = _noted_port[port]
+    stood = _noted_folder[]
+    served = projects.note_server[here, port]
+    return here
+
+--- the folder of web builds, for the server's `files`: Myna's own (the
+--- Code page's editor at /edit/, the drawn workbench at /drawn/), or,
+--- where the app keeps a web/ folder of its own builds, that folder with
+--- Myna's builds linked into it beside the app's
+fn builds[]
+    f = folder[]
+    mine = '`f`/web'
+    if f eq 'myna' or not exists['web']
+        return mine
+    linked = _each_linked[mine, 'web']
+    return 'web'
+
+--- ---- the workbench's pages, answered elsewhere ----
+
+--- the run and the model a page's address names (/runs/:run_id,
+--- /models/:model_name), for the link to the same page in the workbench
+--- (named apart from runs.co's and models.co's own: a path's `:name` is
+--- a fact found by its last name, and main.co loads all three)
+away_run = ''
+away_model = ''
+
+--- where the workspace's own server answered when it last started ('' where
+--- it noted none): the workbench whose pages these are
+derive workbench_at
+    tick = now[]
+    return projects.server_of['']
+
+--- a page of the workbench, in the frame: what it is, and the way to it
+--- in the workbench where its server is known. `section` is the frame's
+--- (the link marked in the navigation), `label` the page's name and
+--- `path` its address in the workbench
+view _elsewhere[section, label, path]
+    base = workbench_at
+    said = p['`label` is a page of the Myna workbench. This app does not serve it.', id = 'elsewhere-what']
+    if base eq ''
+        body = stack[said, p['Open it on the workspace\'s own Myna server.', color = 'muted', id = 'elsewhere-how'], gap = 's', pad = 'l', surface = 'card', border = true, max_width = '640px', id = 'elsewhere']
+        return workbench.screen[section, label, stack[], body]
+    there = workbench.address_under[base, path]
+    body = stack[said, row[a['Open `label` in the workbench', href = there, id = 'elsewhere-open', class = 'button'], gap = 's'], gap = 's', pad = 'l', surface = 'card', border = true, max_width = '640px', id = 'elsewhere']
+    return workbench.screen[section, label, stack[], body]
+
+view _away_code[]
+    return _elsewhere['Code', 'Code', '/']
+
+view _away_catalog[]
+    return _elsewhere['Catalog', 'Catalog', '/catalog']
+
+view _away_jobs[]
+    return _elsewhere['Jobs', 'Jobs', '/jobs']
+
+view _away_settings[]
+    return _elsewhere['Settings', 'Settings', '/settings']
+
+view _away_query[]
+    return _elsewhere['Query', 'Query', '/query']
+
+view _away_dashboards[]
+    return _elsewhere['Dashboards', 'Dashboards', '/dashboards']
+
+view _away_projects[]
+    return _elsewhere['Projects', 'Projects', '/projects']
+
+view _away_users[]
+    return _elsewhere['Users', 'Users', '/users']
+
+view _away_access[]
+    return _elsewhere['Access', 'Access', '/access']
+
+view _away_experiments[]
+    return _elsewhere['Experiments', 'Experiments', '/experiments']
+
+--- (a run's page and the comparison are Experiments' in the navigation;
+--- the comparison's runs are in its address, which the link does not
+--- carry: it goes to Experiments)
+view _away_run[]
+    return _elsewhere['Experiments', 'Run `away_run`', '/runs/`away_run`']
+
+view _away_compare[]
+    return _elsewhere['Experiments', 'Compare runs', '/experiments']
+
+view _away_models[]
+    return _elsewhere['Models', 'Models', '/models']
+
+view _away_model[]
+    return _elsewhere['Models', 'Models / `away_model`', '/models/`away_model`']
+
+view _away_ask[]
+    return _elsewhere['Ask', 'Ask', '/ask']
+
+--- every address myna/main.co's `pages` serves a page of the workbench at,
+--- registered with the page that says it is the workbench's (the
+--- workbench's API routes are not: they are no page of the frame's)
+fn elsewhere[]
+    page['/', _away_code]
+    page['/catalog', _away_catalog]
+    page['/jobs', _away_jobs]
+    page['/settings', _away_settings]
+    page['/query', _away_query]
+    page['/dashboards', _away_dashboards]
+    page['/projects', _away_projects]
+    page['/users', _away_users]
+    page['/access', _away_access]
+    page['/experiments', _away_experiments]
+    page['/runs/:away_run', _away_run]
+    page['/compare', _away_compare]
+    page['/models', _away_models]
+    page['/models/:away_model', _away_model]
+    page['/ask', _away_ask]
+    return 1
+
+--- ---- tests ----
+
+--- a page of the workbench, in an app: the frame drawn whole (the
+--- navigation as the frame's own test holds it, the page's link marked),
+--- the page named, and the way to the workbench once its server noted
+--- where it answers
+test a_workbench_page_is_named_inside_the_frame[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set, as ./test.sh does']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    want = ['nav-code', 'nav-catalog', 'nav-query', 'nav-dashboards', 'nav-projects', 'nav-experiments', 'nav-models', 'nav-ask', 'nav-jobs', 'nav-settings', 'nav-users', 'nav-access']
+    for w in [1280, 390]
+        b = app[_away_catalog, width = w, wide = true]
+        drawn = html[b]
+        for one in ['workspace', 'search', 'account', 'theme', 'sidebar-close', 'nav-group-myna', 'elsewhere', 'elsewhere-what']
+            assert['id="`one`"' in drawn, 'id `one` at width `w`']
+        found = []
+        for e in elements[b, 'a.navlink']
+            found = push[found, e['id']]
+        assert[found eq want, 'the frame\'s pages in order at width `w`']
+        on = elements[b, 'a.on']
+        assert[len[on] eq 1 and on[0]['id'] eq 'nav-catalog', 'Catalog marked at width `w`']
+        assert['Catalog is a page of the Myna workbench' in drawn]
+        assert['<title>Catalog · ' in drawn]
+        assert['id="elsewhere-open"' not in drawn, 'no link while no server is noted']
+    --- (the workspace's own server noted: the page links to it there)
+    noted = projects.note_server['', 3800]
+    assert[noted.ok]
+    c = app[_away_catalog, wide = true]
+    links = elements[c, 'a.button']
+    assert[len[links] eq 1 and links[0]['href'] eq 'http://localhost:3800/catalog', 'the link to the workbench\'s Catalog']
+    d = app[_away_run, wide = true]
+    change[d, 'away_run', 'r7']
+    assert['Run r7 is a page of the Myna workbench' in html[d]]
+    assert[elements[d, 'a.on'][0]['id'] eq 'nav-experiments']
+    assert[elements[d, 'a.button'][0]['href'] eq 'http://localhost:3800/runs/r7']
+    gone = rm[workspace.base[]]

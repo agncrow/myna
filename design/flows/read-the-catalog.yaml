@@ -1,0 +1,47 @@
+# The Catalog: every table of the open project, then those other projects
+# of the workspace share with it, and the one picked (in either list: one
+# row picked between them) shown with its newest rows. Each question is
+# custom code (custom/catalog.co): the workspace's tables, their counts and
+# a table's rows of its own columns are beyond a query, and they are read
+# again at each refresh, since a notebook's run or the scheduler writes
+# them. Query this table goes to the Query page with the table picked;
+# Close lets it go; New notebook opens the notebooks with a new one asked.
+flow:
+  id: read-the-catalog
+  label: The project's tables are listed, and the one picked is shown
+  page: catalog
+  takes:
+    - { row: cat-tables }
+    - { row: cat-shared, one-of: cat-tables }
+    - { press: cat-close }
+    - { press: cat-query }
+    - { press: cat-new-notebook }
+  asks:
+    - { id: catalog-whose, label: Whose tables these are, custom: catalog.whose, with: [], columns: [line], fresh: true }
+    - { id: own-tables, label: The project's tables, custom: catalog.tables, with: [], columns: [table, rows, columns, origin], key: [table], fresh: true }
+    - { id: shared-tables, label: The tables other projects share with it, custom: catalog.shared, with: [], columns: [table, rows, columns, project], key: [table], fresh: true }
+    - { id: chosen, label: The table picked, custom: catalog.chosen, with: [cat-tables, cat-shared], columns: [table, line], fresh: true }
+    - { id: chosen-rows, label: Its newest rows, custom: catalog.rows, with: [cat-tables, cat-shared], columns: its-own, fresh: true }
+  does:
+    - { id: close, label: Close the table, trigger: { press: cat-close }, set: cat-tables, value: '', again: [] }
+    - { id: query, label: Query this table, trigger: { press: cat-query }, go: query, with: [{ input: qry-table, reads: chosen, column: table }] }
+    - { id: new-notebook, label: A new notebook, trigger: { press: cat-new-notebook }, go: code, with: [{ input: naming, value: 'true' }] }
+  gives:
+    - { id: catalog-whose, shape: row, reach: flow, columns: [line] }
+    - { id: own-tables, shape: rows, reach: flow }
+    - { id: shared-tables, shape: rows, reach: flow }
+    - { id: chosen, shape: row, reach: flow, columns: [table, line] }
+    - { id: chosen-rows, shape: rows, reach: flow }
+  shows:
+    - { element: cat-whose, reads: catalog-whose, column: line }
+    - { element: cat-empty, while: { no-rows: own-tables } }
+    - { element: cat-tables, reads: own-tables, while: { rows: own-tables } }
+    - { element: cat-shared, reads: shared-tables, while: { rows: shared-tables } }
+    - { element: cat-pick-hint, while: { no-rows: chosen } }
+    - { element: cat-picked, reads: chosen, column: line, while: { rows: chosen } }
+    - { element: cat-query, while: { rows: chosen } }
+    - { element: cat-close, while: { rows: chosen } }
+    - { element: cat-rows, reads: chosen-rows, while: { rows: chosen }, empty: The table holds no rows }
+  steps:
+    - shows: cat-whose
+    - shows: cat-pick-hint

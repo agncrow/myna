@@ -1,0 +1,522 @@
+--- The Models pages' own reading and doing: MLflow's model registry
+--- (design/flows/keep-the-models.yaml, the list; read-a-model.yaml, a
+--- model's page). The list holds the registered models and, on their own
+--- tab, the prompts, each filtered by name; a model's page (`/models/<name>`,
+--- handed as `model`) says what the model is, lists its versions, and the
+--- version picked shows its stage, its aliases, where its files lie, its
+--- MLmodel and a box that asks it for predictions (MLflow's scoring
+--- request, answered by the version's own predict.co); a prompt's version
+--- shows its template and fills it. Each question answers no rows while
+--- its part is not shown. Every change is an editor's of the open project,
+--- refused here on the server whatever the page sends (`role` the reader's
+--- role in the workspace, `who` the signed-in reader, `*` where nobody
+--- signs in). Build writes the pages (generated/models.co, model.co); this
+--- is what no query says.
+use frame
+use myna.workspace
+use myna.projects
+use myna.access
+use myna.registry
+use myna.serving
+use myna.experiments
+
+fn _none[]
+    return frame.new[line = slice[[''], 0, 0]]
+
+fn _one[words]
+    return frame.new[line = [words]]
+
+--- whether the reader may write in the open project, as access.may_write
+--- reads it for a page: an admin always; anyone else by their grant on
+--- the project (in Myna's own folder, anyone signed in); nobody who must
+--- sign in first
+fn _may_write[role, who]
+    if role eq ''
+        return false
+    name = projects.current_name[]
+    granted = ''
+    if role ne 'admin' and who ne '*'
+        if name eq '' or projects.holds[name, projects.current[]]
+            granted = access.role_in[who, name]
+    return access.allowed[role, granted, name, 'write']
+
+fn _refused[]
+    return error['this needs an editor\'s grant on the open project']
+
+--- the tab shown, as the tabs name it; Models where none is
+fn _tab_is[tab, name]
+    if trim[tab] eq ''
+        return name eq 'Models'
+    return lower[tab] eq lower[name]
+
+--- a version number from the words a table's key holds, 0 for none
+fn _number_of[said]
+    n = int[trim['`said`']]
+    if not n.ok
+        return 0
+    return n
+
+fn _when[ms]
+    return experiments.when_ms[ms]
+
+fn _versions_count[n]
+    if n eq 1
+        return '1 version'
+    return '`n` versions'
+
+--- ======================================================== the list ====
+
+--- the tabs
+fn tabs[]
+    return frame.new[option = ['Models', 'Prompts']]
+
+--- one row while the tab named is shown
+fn on_models[tab]
+    if not _tab_is[tab, 'Models']
+        return _none[]
+    return _one['Models']
+
+fn on_prompts[tab]
+    if not _tab_is[tab, 'Prompts']
+        return _none[]
+    return _one['Prompts']
+
+fn _prompt_names[every]
+    out = slice[[''], 0, 0]
+    for m in every
+        if registry.is_prompt[m]
+            out = push[out, m.name]
+    return out
+
+fn _alias_words_of[name]
+    words = for a in registry.aliases_of[name]
+        '@`a.alias` → v`a.version`'
+    return join[words, '  ']
+
+fn _newest_of[name]
+    vs = registry.versions_of[name]
+    if len[vs] eq 0
+        return '—'
+    return 'v`vs[0].version`'
+
+--- the models (`prompts` false) or the prompts the list shows, their names
+--- holding the filter in any case, on their own tab alone
+fn _listed[filter, prompts, tab, own_tab]
+    ns = slice[[''], 0, 0]
+    lats = slice[[''], 0, 0]
+    als = slice[[''], 0, 0]
+    us = slice[[''], 0, 0]
+    ds = slice[[''], 0, 0]
+    if _tab_is[tab, own_tab]
+        want = lower[trim[filter]]
+        every = registry.models_all[]
+        prompt_names = _prompt_names[every]
+        for m in every
+            if (m.name in prompt_names) eq prompts and (want eq '' or want in lower[m.name])
+                ns = push[ns, m.name]
+                lats = push[lats, _newest_of[m.name]]
+                als = push[als, _alias_words_of[m.name]]
+                us = push[us, _when[m.updated]]
+                ds = push[ds, m.description]
+    return frame.new[name = ns, latest = lats, aliases = als, updated = us, description = ds]
+
+fn models_listed[filter, tab]
+    return _listed[filter, false, tab, 'Models']
+
+fn prompts_listed[filter, tab]
+    return _listed[filter, true, tab, 'Prompts']
+
+--- one row while the tab is shown and lists nothing
+fn no_models[filter, tab]
+    if not _tab_is[tab, 'Models'] or len[models_listed[filter, tab]] gt 0
+        return _none[]
+    return _one['No registered models yet. A run\'s model is registered from a notebook with registry.register, or by MLflow\'s client with mlflow.register_model.']
+
+fn no_prompts[filter, tab]
+    if not _tab_is[tab, 'Prompts'] or len[prompts_listed[filter, tab]] gt 0
+        return _none[]
+    return _one['No prompts yet. A prompt is registered with registry.register_prompt, or by MLflow\'s client with mlflow.genai.register_prompt.']
+
+--- the Register a model form opened, and put away
+fn registering[]
+    return _one['registering']
+
+fn closed[]
+    return 1
+
+--- a model registered: an editor's of the open project alone
+fn register_model[name, note, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    m = registry.create_model[name, note]
+    if not m.ok
+        return error['the model was not registered: `m.reason`']
+    return 1
+
+--- ================================================== a model's page ====
+
+fn _found[model]
+    return model ne '' and registry.model_named[model].id ne ''
+
+fn _no_info[]
+    return frame.new[name = slice[[''], 0, 0], line = slice[[''], 0, 0]]
+
+--- the model, one row: its name, and its kind and versions in words (none
+--- where no model has the name; `line`, since a frame's `kind` is what
+--- kind of value it is)
+fn info[model]
+    if not _found[model]
+        return _no_info[]
+    m = registry.model_named[model]
+    kind_words = 'registered model'
+    if registry.is_prompt[m]
+        kind_words = 'prompt'
+    return frame.new[name = [model], line = ['`kind_words` · `_versions_count[len[registry.versions_of[model]]]`']]
+
+--- one row while no model has the name the address names
+fn missing[model]
+    if _found[model]
+        return _none[]
+    return _one['No such model: no registered model is named `model`.']
+
+--- the description: kept and not being written, its words; one row while
+--- none is kept and none is being written; one row while it is written
+fn described[model, edits]
+    if not _found[model] or len[edits] gt 0
+        return frame.new[note = slice[[''], 0, 0]]
+    words = registry.model_named[model].description
+    if words eq ''
+        return frame.new[note = slice[[''], 0, 0]]
+    return frame.new[note = [words]]
+
+fn undescribed[model, edits]
+    if not _found[model] or len[edits] gt 0 or registry.model_named[model].description ne ''
+        return _none[]
+    return _one['No description']
+
+fn not_writing[model, edits]
+    if not _found[model] or len[edits] gt 0
+        return _none[]
+    return _one['Edit']
+
+fn writing[model, edits]
+    if not _found[model] or len[edits] eq 0
+        return _none[]
+    return _one['writing']
+
+--- the form that writes the description, opened with what is kept
+fn editing[model]
+    if not _found[model]
+        return error['no registered model is named `model`']
+    return frame.new[note = [registry.model_named[model].description]]
+
+--- the description kept: an editor's of the open project alone
+fn save_about[model, words, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    d = registry.describe_model[model, words]
+    if not d.ok
+        return error['the description was not kept: `d.reason`']
+    return 1
+
+--- the model deleted, with every version and alias: an editor's alone
+fn delete_model[model, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    d = registry.delete_model[model]
+    if not d.ok
+        return error['the model was not deleted: `d.reason`']
+    return 1
+
+fn _alias_text_of[n, every]
+    words = slice[[''], 0, 0]
+    for a in every
+        if a.version eq n
+            words = push[words, '@`a.alias`']
+    return join[words, ' ']
+
+--- the model's versions, the newest first, by their number
+fn versions[model]
+    ns = slice[[''], 0, 0]
+    ws = slice[[''], 0, 0]
+    als = slice[[''], 0, 0]
+    ss = slice[[''], 0, 0]
+    rs = slice[[''], 0, 0]
+    ds = slice[[''], 0, 0]
+    if _found[model]
+        every = registry.aliases_of[model]
+        for v in registry.versions_of[model]
+            ns = push[ns, '`v.version`']
+            ws = push[ws, _when[v.created]]
+            als = push[als, _alias_text_of[v.version, every]]
+            ss = push[ss, v.stage]
+            if v.run eq ''
+                rs = push[rs, '—']
+            else
+                rs = push[rs, slice[v.run, 0, 8]]
+            ds = push[ds, v.description]
+    return frame.new[version = ns, registered = ws, aliases = als, stage = ss, run = rs, description = ds]
+
+fn no_versions[model]
+    if not _found[model] or len[registry.versions_of[model]] gt 0
+        return _none[]
+    return _one['No versions yet.']
+
+--- the version picked, as found (none where none is picked or it is not
+--- there)
+fn _opened[model, picked]
+    n = _number_of[picked]
+    if not _found[model] or n eq 0
+        return registry.version_of['', 0]
+    return registry.version_of[model, n]
+
+fn _is_opened[model, picked]
+    return _opened[model, picked].version ne 0
+
+--- one row while no version is picked; one while the one picked is not
+--- there (a version deleted, an address of before)
+fn unopened[model, picked]
+    if not _found[model] or _number_of[picked] ne 0
+        return _none[]
+    return _one['Open a version for its stage, aliases, files and a try.']
+
+fn version_missing[model, picked]
+    if not _found[model] or _number_of[picked] eq 0 or _is_opened[model, picked]
+        return _none[]
+    return _one['No such version: this model has no version `picked`.']
+
+--- the version picked, one row: its stage, its source, its run's id
+fn opened[model, picked]
+    v = _opened[model, picked]
+    if v.version eq 0
+        return frame.new[version = slice[[''], 0, 0], stage = slice[[''], 0, 0], source = slice[[''], 0, 0], run = slice[[''], 0, 0]]
+    return frame.new[version = ['`v.version`'], stage = [v.stage], source = [v.source], run = [v.run]]
+
+--- one row while the version picked came from a run (its link)
+fn from_run[model, picked]
+    v = _opened[model, picked]
+    if v.version eq 0 or v.run eq ''
+        return _none[]
+    return _one['its run']
+
+--- the stages a version is moved to
+fn stages[]
+    return frame.new[option = ['None', 'Staging', 'Production', 'Archived']]
+
+--- the version picked moved to the stage chosen: an editor's alone
+fn move_stage[model, picked, stage, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    n = _number_of[picked]
+    if n eq 0
+        return error['pick a version first']
+    if trim[stage] eq ''
+        return 1
+    t = registry.transition[model, n, stage, false]
+    if not t.ok
+        return error['the version was not moved: `t.reason`']
+    return 1
+
+--- the version picked deleted, its aliases with it: an editor's alone;
+--- the version is let go (no row picked)
+fn delete_version[model, picked, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    n = _number_of[picked]
+    if n eq 0
+        return error['pick a version first']
+    d = registry.delete_version[model, n]
+    if not d.ok
+        return error['the version was not deleted: `d.reason`']
+    return frame.new[version = ['']]
+
+--- the aliases of the version picked, by name
+fn aliases[model, picked]
+    ns = slice[[''], 0, 0]
+    v = _opened[model, picked]
+    if v.version ne 0
+        for a in registry.aliases_of[model]
+            if a.version eq v.version
+                ns = push[ns, '@`a.alias`']
+    return frame.new[alias = ns]
+
+--- an alias set on the version picked, or the one picked removed: an
+--- editor's alone
+fn set_alias[model, picked, alias, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    n = _number_of[picked]
+    if n eq 0
+        return error['pick a version first']
+    a = registry.set_alias[model, alias, n]
+    if not a.ok
+        return error['the alias was not set: `a.reason`']
+    return 1
+
+fn drop_alias[model, alias, role, who]
+    if not _may_write[role, who]
+        return _refused[]
+    name = trim[alias]
+    if starts[name, '@']
+        name = slice[name, 1, len[name]]
+    if name eq ''
+        return error['pick an alias first']
+    d = registry.delete_alias[model, name]
+    if not d.ok
+        return error['the alias was not removed: `d.reason`']
+    return 1
+
+--- ---- the try ----
+
+fn _is_prompt[model]
+    return _found[model] and registry.is_prompt[registry.model_named[model]]
+
+--- the folder of the version picked ('' for a prompt or none)
+fn _folder[model, picked]
+    v = _opened[model, picked]
+    if v.version eq 0 or _is_prompt[model]
+        return ''
+    f = registry.model_folder[model, '`v.version`']
+    if not f.ok
+        return ''
+    return '`f`'
+
+fn _mlmodel_text[model, picked]
+    dir = _folder[model, picked]
+    if dir eq ''
+        return ''
+    t = read['`dir`/MLmodel']
+    if not t.ok
+        return ''
+    return '`t`'
+
+--- the MLmodel of the version picked, one row while it has one
+fn mlmodel[model, picked]
+    t = _mlmodel_text[model, picked]
+    if t eq ''
+        return frame.new[text = slice[[''], 0, 0]]
+    return frame.new[text = [t]]
+
+fn _servable[model, picked]
+    dir = _folder[model, picked]
+    if dir eq ''
+        return false
+    return serving.is_crow_model[dir]
+
+--- the input columns the signature names
+fn signature_names[given]
+    names = slice[[''], 0, 0]
+    for line in split[given, '\n']
+        if starts[trim[line], 'inputs:']
+            for piece in split[line, '"name": "']
+                if piece ne '' and not ('inputs:' in piece)
+                    names = push[names, split[piece, '"'][0]]
+    return names
+
+--- the request the try starts from: one record of the signature's input
+--- columns, each 0
+fn _example[model, picked]
+    pairs = for n in signature_names[_mlmodel_text[model, picked]]
+        '"`n`": 0'
+    return '{"dataframe_records": [{`join[pairs, \', \']`}]}'
+
+--- one row while the version picked is a Crow model that can be asked:
+--- its serving route and the request an empty box asks
+fn servable[model, picked]
+    v = _opened[model, picked]
+    if v.version eq 0 or not _servable[model, picked]
+        return frame.new[route = slice[[''], 0, 0], hint = slice[[''], 0, 0]]
+    route_words = 'Serving route: POST /serve/`model`/`v.version`/invocations — or by an alias: /serve/`model`/@alias/invocations'
+    return frame.new[route = [route_words], hint = ['Empty asks one row of the signature\'s columns: `_example[model, picked]`']]
+
+--- one row while the version picked is no Crow model (and no prompt)
+fn not_servable[model, picked]
+    v = _opened[model, picked]
+    if v.version eq 0 or _is_prompt[model] or _servable[model, picked]
+        return _none[]
+    return _one['This version holds no Crow model (an MLmodel with a crow flavor and a predict.co), so it cannot be asked here.']
+
+--- the version picked asked for predictions: its answer, or why not, one
+--- row of the version, the words and whether it answered
+fn predict[model, picked, body]
+    v = _opened[model, picked]
+    if v.version eq 0
+        return error['pick a version first']
+    asked = body
+    if trim[asked] eq ''
+        asked = _example[model, picked]
+    s = serving.score[model, '`v.version`', asked]
+    if not s.ok
+        return frame.new[version = ['`v.version`'], answer = ['`s.reason`'], answered = ['false']]
+    return frame.new[version = ['`v.version`'], answer = ['`s`'], answered = ['true']]
+
+--- ---- a prompt's version ----
+
+fn _template[model, picked]
+    v = _opened[model, picked]
+    if v.version eq 0 or not _is_prompt[model]
+        return ''
+    return registry.prompt_text[model, v.version]
+
+--- one row while the version picked is a prompt's: its template and its
+--- variables
+fn prompt[model, picked]
+    v = _opened[model, picked]
+    if v.version eq 0 or not _is_prompt[model]
+        return frame.new[template = slice[[''], 0, 0], variables = slice[[''], 0, 0]]
+    t = _template[model, picked]
+    return frame.new[template = [t], variables = ['Variables: `join[registry.prompt_variables[t], \', \']`']]
+
+--- a JSON value as text: a string without its quotes
+fn _plain_text[t]
+    if starts[t, '"']
+        j = json[t]
+        if j.ok
+            return '`j`'
+    return t
+
+--- the prompt picked filled with the values given as JSON
+fn fill_prompt[model, picked, given]
+    v = _opened[model, picked]
+    if v.version eq 0
+        return error['pick a version first']
+    j = json[given]
+    if not j.ok
+        return frame.new[version = ['`v.version`'], answer = ['the values are no JSON object: `j.reason`'], answered = ['false']]
+    t = _template[model, picked]
+    filled = map[]
+    for name in registry.prompt_variables[t]
+        x = j[name]
+        if x.ok
+            filled[name] = _plain_text[encode[x]]
+    return frame.new[version = ['`v.version`'], answer = [registry.format_prompt[t, filled]], answered = ['true']]
+
+--- what the try answered for the version picked, one row while it did;
+--- why not, one row while it did not
+fn _tried_of[tried, picked, ok]
+    if len[tried] eq 0
+        return frame.new[text = slice[[''], 0, 0]]
+    if '`tried.version[0]`' ne trim[picked] or ('`tried.answered[0]`' eq 'true') ne ok
+        return frame.new[text = slice[[''], 0, 0]]
+    return frame.new[text = ['`tried.answer[0]`']]
+
+fn answered[tried, picked]
+    return _tried_of[tried, picked, true]
+
+fn unanswered[tried, picked]
+    return _tried_of[tried, picked, false]
+
+--- ---- tests ----
+
+test a_tab_is_named_in_any_case[]
+    _tab_is['', 'Models'] and _tab_is['prompts', 'Prompts'] and not _tab_is['Models', 'Prompts']
+    _number_of['2'] eq 2 and _number_of[''] eq 0 and _number_of['v2'] eq 0
+
+test the_signature_names_its_input_columns[]
+    signature_names['signature:\n  inputs: \'[{"name": "x", "type": "double"}, {"name": "y", "type": "double"}]\'\n'] eq ['x', 'y']
+    _plain_text['"Ada"'] eq 'Ada' and _plain_text['3'] eq '3'
+
+--- who may change the registry: an admin; never one who must sign in first
+test a_change_is_an_editors[]
+    _may_write['admin', 'ann']
+    not _may_write['', '']

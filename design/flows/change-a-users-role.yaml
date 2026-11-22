@@ -1,0 +1,22 @@
+# Users, played as a made-up admin of a scratch workspace that has users
+# (`reader: admin`: play.py --readers signs them in, as tests/play_readers.co
+# made them, with the member play-member beside them). The member picked
+# (samples/inputs.yaml: their row's place) is made an admin, then a member
+# again: the workspace is left as it was. The actions and what they show
+# are keep-the-users'.
+flow:
+  id: change-a-users-role
+  label: An admin makes a member an admin, then a member again
+  page: users
+  reader: admin
+  takes:
+    - { row: usr-list }
+  steps:
+    - shows: usr-list
+    - pick: usr-list
+    - press: usr-make-admin
+    - shows: usr-done
+    - changes: usr-list
+    - pick: usr-list
+    - press: usr-make-member
+    - changes: usr-list

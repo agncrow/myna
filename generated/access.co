@@ -1,0 +1,707 @@
+--- GENERATED from the design by Build (lory/packages/design/generate.co).
+--- Never edited: Build writes it again.
+--- Page access, "Access".
+--- Its flows: grant-and-share, keep-the-grants, refuse-a-member-grants.
+use web, ui, frame, magpie
+use myna.workbench
+use myna.workspace
+use myna.design
+use myna.access
+use kit.views
+use custom.grants as custom_grants
+
+--- ---- what the flows take: each input, bound to its control ----
+
+acc_project = ''
+acc_grant_user = ''
+acc_grant_role = 'viewer'
+acc_share_table = ''
+acc_share_with = ''
+
+--- ---- what the last action did, in words its notice tells ----
+
+done_words = ''
+--- (the reader they were said to: once another signs in, or this one
+--- signs out, in the same tab, they are not shown)
+done_for = ''
+
+derive done_reader
+    if 'id' in reader
+        return reader.id
+    return ''
+
+--- ---- the row a reader picked in each table, by its key ----
+
+acc_grants_picked = ''
+acc_shares_picked = ''
+
+--- ---- questions an action asks again: each time it has acted ----
+
+grant_rows_rounds = 0
+no_grants_rounds = 0
+shares_out_rounds = 0
+no_shares_rounds = 0
+
+--- ---- flow grant-and-share: An admin grants a member a role on a project and shares one of its tables, then takes both back ----
+
+--- ---- flow keep-the-grants: Each project's grants and shared tables are listed, given and taken back by an admin or its owner ----
+
+--- asks known: custom code grants.known, handed nothing
+derive known
+    asked_at = now[]
+    return custom_grants.known[]
+
+--- asks no-project: custom code grants.no_project, handed nothing
+derive no_project
+    asked_at = now[]
+    return custom_grants.no_project[]
+
+--- asks with-project: custom code grants.with_project, handed nothing
+derive with_project
+    asked_at = now[]
+    return custom_grants.with_project[]
+
+--- asks picked: custom code grants.picked, handed acc-project
+derive picked
+    asked_at = now[]
+    return custom_grants.picked[acc_project]
+
+--- asks grant-rows: custom code grants.grant_rows, handed acc-project
+derive grant_rows
+    asked_at = now[]
+    rounds = grant_rows_rounds
+    return custom_grants.grant_rows[acc_project]
+
+--- asks no-grants: custom code grants.no_grants, handed acc-project
+derive no_grants
+    asked_at = now[]
+    rounds = no_grants_rounds
+    return custom_grants.no_grants[acc_project]
+
+--- asks may-not: custom code grants.may_not, handed acc-project, reader-role, reader
+derive may_not
+    asked_at = now[]
+    return custom_grants.may_not[acc_project, access.reader_role, workbench.shell_who]
+
+--- asks no-users: custom code grants.no_users, handed acc-project, reader-role, reader
+derive no_users
+    asked_at = now[]
+    return custom_grants.no_users[acc_project, access.reader_role, workbench.shell_who]
+
+--- asks can-grant: custom code grants.can_grant, handed acc-project, reader-role, reader
+derive can_grant
+    asked_at = now[]
+    return custom_grants.can_grant[acc_project, access.reader_role, workbench.shell_who]
+
+--- asks grantees: custom code grants.grantees, handed nothing
+derive grantees
+    asked_at = now[]
+    return custom_grants.grantees[]
+
+--- asks grant-roles: custom code grants.roles, handed nothing
+derive grant_roles
+    return custom_grants.roles[]
+
+--- asks own-tables: custom code grants.own_tables, handed acc-project
+derive own_tables
+    asked_at = now[]
+    return custom_grants.own_tables[acc_project]
+
+--- asks share-targets: custom code grants.share_targets, handed acc-project
+derive share_targets
+    asked_at = now[]
+    return custom_grants.share_targets[acc_project]
+
+--- asks shares-out: custom code grants.shares_out, handed acc-project
+derive shares_out
+    asked_at = now[]
+    rounds = shares_out_rounds
+    return custom_grants.shares_out[acc_project]
+
+--- asks no-shares: custom code grants.no_shares, handed acc-project
+derive no_shares
+    asked_at = now[]
+    rounds = no_shares_rounds
+    return custom_grants.no_shares[acc_project]
+
+--- asks no-table: custom code grants.no_table, handed acc-project, reader-role, reader
+derive no_table
+    asked_at = now[]
+    return custom_grants.no_table[acc_project, access.reader_role, workbench.shell_who]
+
+--- asks can-share: custom code grants.can_share, handed acc-project, reader-role, reader
+derive can_share
+    asked_at = now[]
+    return custom_grants.can_share[acc_project, access.reader_role, workbench.shell_who]
+
+--- asks shares-in: custom code grants.shares_in, handed acc-project
+derive shares_in
+    asked_at = now[]
+    return custom_grants.shares_in[acc_project]
+
+--- does give: custom code grants.give, when acc-grant is pressed
+fn acc_grant_pressed[]
+    done_words = ''
+    got = custom_grants.give[acc_project, acc_grant_user, acc_grant_role, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Grant: `got.reason`']
+        return
+    grant_rows_rounds = grant_rows_rounds + 1
+    no_grants_rounds = no_grants_rounds + 1
+    done_words = 'Granted'
+    done_for = done_reader
+
+--- does take: custom code grants.take, when acc-grant-remove is pressed
+fn acc_grant_remove_pressed[]
+    done_words = ''
+    if acc_grants_picked eq ''
+        notice['Remove: pick a row of People first']
+        return
+    got = custom_grants.take[acc_project, acc_grants_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Remove: `got.reason`']
+        return
+    grant_rows_rounds = grant_rows_rounds + 1
+    no_grants_rounds = no_grants_rounds + 1
+    done_words = 'The grant is taken away'
+    done_for = done_reader
+
+--- does share: custom code grants.share, when acc-share is pressed
+fn acc_share_pressed[]
+    done_words = ''
+    got = custom_grants.share[acc_project, acc_share_table, acc_share_with, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Share: `got.reason`']
+        return
+    shares_out_rounds = shares_out_rounds + 1
+    no_shares_rounds = no_shares_rounds + 1
+    done_words = 'Shared'
+    done_for = done_reader
+
+--- does stop-share: custom code grants.stop_share, when acc-share-remove is pressed
+fn acc_share_remove_pressed[]
+    done_words = ''
+    if acc_shares_picked eq ''
+        notice['Remove: pick a row of Shared tables first']
+        return
+    got = custom_grants.stop_share[acc_project, acc_shares_picked, access.reader_role, workbench.shell_who]
+    if not got.ok
+        notice['Remove: `got.reason`']
+        return
+    shares_out_rounds = shares_out_rounds + 1
+    no_shares_rounds = no_shares_rounds + 1
+    done_words = 'Shared no more'
+    done_for = done_reader
+
+--- the choices of acc-project: the option of known
+fn acc_project_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows acc-project-name: the name of picked
+view _acc_project_name[r]
+    if len[r] eq 0
+        return views.labelled['acc-project-name', 'Project name', '—']
+    return views.labelled['acc-project-name', 'Project name', '`r.name[0]`']
+
+--- shows acc-project-folder: the folder of picked
+view _acc_project_folder[r]
+    if len[r] eq 0
+        return views.labelled['acc-project-folder', 'Folder', '—']
+    return views.labelled['acc-project-folder', 'Folder', '`r.folder[0]`']
+
+--- shows acc-grants: grant-rows as the design names and formats its columns
+--- (and marks the row picked: its user is acc_grants_picked)
+fn acc_grants_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.user[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _acc_grants[]
+    asked = grant_rows
+    if not asked.ok
+        return views.refused['grant-rows could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nobody has a grant on this project']
+    return table[acc_grants_shown[asked, acc_grants_picked], click = acc_grants_chose, key = 'user', mark = '_picked', hide = ['_picked'], page = 50]
+
+--- a row of acc-grants pressed: it is the row picked
+fn acc_grants_chose[k]
+    acc_grants_picked = '`k`'
+
+--- the row picked in acc-grants, none where none is
+fn acc_grants_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.user[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive acc_grants_row
+    f = grant_rows
+    if not f.ok
+        return f
+    return acc_grants_row_of[f, acc_grants_picked]
+
+--- the choices of acc-grant-user: the option of grantees
+fn acc_grant_user_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of acc-grant-role: the option of grant-roles
+fn acc_grant_role_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows acc-shares: shares-out as the design names and formats its columns
+--- (and marks the row picked: its share is acc_shares_picked)
+fn acc_shares_shown[f, picked]
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.share[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g
+
+view _acc_shares[]
+    asked = shares_out
+    if not asked.ok
+        return views.refused['shares-out could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['This project shares no table']
+    return table[acc_shares_shown[asked, acc_shares_picked], click = acc_shares_chose, key = 'share', mark = '_picked', hide = ['share', '_picked'], page = 50]
+
+--- a row of acc-shares pressed: it is the row picked
+fn acc_shares_chose[k]
+    acc_shares_picked = '`k`'
+
+--- the row picked in acc-shares, none where none is
+fn acc_shares_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.share[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
+derive acc_shares_row
+    f = shares_out
+    if not f.ok
+        return f
+    return acc_shares_row_of[f, acc_shares_picked]
+
+--- the choices of acc-share-table: the option of own-tables
+fn acc_share_table_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- the choices of acc-share-with: the option of share-targets
+fn acc_share_with_choices[f]
+    found = slice[[''], 0, 0]
+    i = 0
+    while i lt len[f]
+        found = push[found, '`f.option[i]`']
+        i = i + 1
+    return found
+
+--- shows acc-shared-in: shares-in as the design names and formats its columns
+fn acc_shared_in_shown[f]
+    g = f
+    return g
+
+view _acc_shared_in[]
+    asked = shares_in
+    if not asked.ok
+        return views.refused['shares-in could not be asked', '`asked.reason`']
+    if len[asked] eq 0
+        return views.blank['Nothing is shared with this project']
+    return table[acc_shared_in_shown[asked], page = 50]
+
+--- ---- flow refuse-a-member-grants: A member is shown that grants are an admin's or the owner's ----
+
+--- ---- the page's groups ----
+
+view _acc_access[]
+    return views.card['acc-access', 'Access', views.words['acc-about', 'who may read, write and grant in each project of the workspace, and the tables each shares; an admin needs no grant']]
+
+view _acc_project_group[]
+    if not (acc_no_project_showing or acc_project_showing or acc_project_name_showing or acc_project_folder_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_known = known
+    r_picked = picked
+    return views.card['acc-project-group', 'Project', stack[
+        _acc_no_project_while[],
+        row[
+            _acc_project_while[r_known],
+            gap = 's', align = 'end', wrap = true],
+        _acc_project_name_while[r_picked],
+        _acc_project_folder_while[r_picked],
+        gap = 's']]
+
+--- acc-no-project: shown while no-project has rows
+derive acc_no_project_showing
+    asked = no_project
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_no_project_while[]
+    if not acc_no_project_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['acc-no-project', 'The workspace holds no project yet: open one on the Projects page']
+
+--- acc-project: shown while with-project has rows
+derive acc_project_showing
+    asked = with_project
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_project_while[r_known]
+    if not acc_project_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Project', select[acc_project_choices[r_known], acc_project, id = 'acc-project', class = 'ctl']]
+
+--- acc-project-name: shown while with-project has rows
+derive acc_project_name_showing
+    asked = with_project
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_project_name_while[r_picked]
+    if not acc_project_name_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _acc_project_name[r_picked]
+
+--- acc-project-folder: shown while with-project has rows
+derive acc_project_folder_showing
+    asked = with_project
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_project_folder_while[r_picked]
+    if not acc_project_folder_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return _acc_project_folder[r_picked]
+
+view _acc_people[]
+    if not (acc_grants_empty_showing or acc_grants_showing or acc_grant_remove_showing or acc_may_not_grant_showing or acc_add_users_first_showing or acc_grant_user_showing or acc_grant_role_showing or acc_grant_showing or acc_done_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_grantees = grantees
+    r_grant_roles = grant_roles
+    return views.card['acc-people', 'People', stack[
+        _acc_grants_empty_while[],
+        _acc_grants_while[],
+        row[
+            _acc_grant_remove_while[],
+            gap = 's', align = 'end', wrap = true],
+        _acc_may_not_grant_while[],
+        _acc_add_users_first_while[],
+        row[
+            _acc_grant_user_while[r_grantees],
+            _acc_grant_role_while[r_grant_roles],
+            _acc_grant_while[],
+            _acc_done_while[],
+            gap = 's', align = 'end', wrap = true],
+        gap = 's']]
+
+--- acc-grants-empty: shown while no-grants has rows
+derive acc_grants_empty_showing
+    asked = no_grants
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_grants_empty_while[]
+    if not acc_grants_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['acc-grants-empty', 'Nobody has a grant on this project: admins see it, nobody else does']
+
+--- acc-grants: shown while grant-rows has rows
+derive acc_grants_showing
+    asked = grant_rows
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_grants_while[]
+    if not acc_grants_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_acc_grants[], id = 'acc-grants']
+
+--- acc-grant-remove: shown while grant-rows has rows
+derive acc_grant_remove_showing
+    asked = grant_rows
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_grant_remove_while[]
+    if not acc_grant_remove_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Remove', click = acc_grant_remove_pressed, disabled = acc_grants_picked eq '', confirm = 'Take the grant picked away?', id = 'acc-grant-remove']
+
+--- acc-may-not-grant: shown while may-not has rows
+derive acc_may_not_grant_showing
+    asked = may_not
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_may_not_grant_while[]
+    if not acc_may_not_grant_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['acc-may-not-grant', 'An admin, or the project\'s owner, grants on it']
+
+--- acc-add-users-first: shown while no-users has rows
+derive acc_add_users_first_showing
+    asked = no_users
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_add_users_first_while[]
+    if not acc_add_users_first_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['acc-add-users-first', 'Add users first (Users)']
+
+--- acc-grant-user: shown while can-grant has rows
+derive acc_grant_user_showing
+    asked = can_grant
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_grant_user_while[r_grantees]
+    if not acc_grant_user_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['User', select[acc_grant_user_choices[r_grantees], acc_grant_user, id = 'acc-grant-user', class = 'ctl']]
+
+--- acc-grant-role: shown while can-grant has rows
+derive acc_grant_role_showing
+    asked = can_grant
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_grant_role_while[r_grant_roles]
+    if not acc_grant_role_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Role', select[acc_grant_role_choices[r_grant_roles], acc_grant_role, id = 'acc-grant-role', class = 'ctl']]
+
+--- acc-grant: shown while can-grant has rows
+derive acc_grant_showing
+    asked = can_grant
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_grant_while[]
+    if not acc_grant_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Grant', click = acc_grant_pressed, id = 'acc-grant', class = 'primary']
+
+--- acc-done: shown while the page tells what was done
+derive acc_done_showing
+    return done_words ne '' and done_for eq done_reader
+
+view _acc_done_while[]
+    if not acc_done_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.callout['acc-done', done_words, 'success']
+
+view _acc_shared_tables[]
+    if not (acc_shared_about_showing or acc_shares_empty_showing or acc_shares_showing or acc_share_remove_showing or acc_no_table_showing or acc_share_table_showing or acc_share_with_showing or acc_share_showing or acc_shared_in_showing)
+        return stack[hidden = true, class = 'kit-gone']
+    r_own_tables = own_tables
+    r_share_targets = share_targets
+    return views.card['acc-shared-tables', 'Shared tables', stack[
+        _acc_shared_about_while[],
+        _acc_shares_empty_while[],
+        _acc_shares_while[],
+        row[
+            _acc_share_remove_while[],
+            gap = 's', align = 'end', wrap = true],
+        _acc_no_table_while[],
+        row[
+            _acc_share_table_while[r_own_tables],
+            _acc_share_with_while[r_share_targets],
+            _acc_share_while[],
+            gap = 's', align = 'end', wrap = true],
+        _acc_shared_in_while[],
+        gap = 's']]
+
+--- acc-shared-about: shown while with-project has rows
+derive acc_shared_about_showing
+    asked = with_project
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_shared_about_while[]
+    if not acc_shared_about_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['acc-shared-about', 'A table shared is read by the other project\'s readers under project:table (in its Catalog, on its Query page, on its dashboards) and written by nobody there.']
+
+--- acc-shares-empty: shown while no-shares has rows
+derive acc_shares_empty_showing
+    asked = no_shares
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_shares_empty_while[]
+    if not acc_shares_empty_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['acc-shares-empty', 'This project shares no table']
+
+--- acc-shares: shown while shares-out has rows
+derive acc_shares_showing
+    asked = shares_out
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_shares_while[]
+    if not acc_shares_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return div[_acc_shares[], id = 'acc-shares']
+
+--- acc-share-remove: shown while shares-out has rows
+derive acc_share_remove_showing
+    asked = shares_out
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_share_remove_while[]
+    if not acc_share_remove_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Remove', click = acc_share_remove_pressed, disabled = acc_shares_picked eq '', confirm = 'Stop sharing this table?', id = 'acc-share-remove']
+
+--- acc-no-table: shown while no-table has rows
+derive acc_no_table_showing
+    asked = no_table
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_no_table_while[]
+    if not acc_no_table_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['acc-no-table', 'This project holds no table to share yet']
+
+--- acc-share-table: shown while can-share has rows
+derive acc_share_table_showing
+    asked = can_share
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_share_table_while[r_own_tables]
+    if not acc_share_table_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['Table', select[acc_share_table_choices[r_own_tables], acc_share_table, id = 'acc-share-table', class = 'ctl']]
+
+--- acc-share-with: shown while can-share has rows
+derive acc_share_with_showing
+    asked = can_share
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_share_with_while[r_share_targets]
+    if not acc_share_with_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return label['with', select[acc_share_with_choices[r_share_targets], acc_share_with, id = 'acc-share-with', class = 'ctl']]
+
+--- acc-share: shown while can-share has rows
+derive acc_share_showing
+    asked = can_share
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_share_while[]
+    if not acc_share_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return button['Share', click = acc_share_pressed, id = 'acc-share', class = 'primary']
+
+--- acc-shared-in: shown while shares-in has rows
+derive acc_shared_in_showing
+    asked = shares_in
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _acc_shared_in_while[]
+    if not acc_shared_in_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.titled['acc-shared-in', 'Shared with this project', _acc_shared_in[]]
+
+--- ---- the page ----
+
+view _body[]
+    return stack[
+        _acc_access[],
+        _acc_project_group[],
+        _acc_people[],
+        _acc_shared_tables[],
+        gap = 'm']
+
+view render[]
+    return workbench.screen['Access', 'Access', stack[], _body[]]
+
+--- ---- tests: the page held to its design on four device types, and
+--- each flow's steps run on the design's sample rows ----
+
+test the_page_is_its_design_on_every_display[]
+    spec = 'design/pages/access.yaml'
+    a = app[render, wide = true]
+    m = app[render, width = 390, wide = true]
+    desk = html[a]
+    phone = html[m]
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    assert[len[found] eq 0, join[found, '\n']]
+
+test flow_keep_the_grants_runs_its_steps[]
+    a = app[render, wide = true]
+    assert['id="acc-about"' in html[a], 'acc-about is shown']

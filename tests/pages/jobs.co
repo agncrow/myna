@@ -1,0 +1,98 @@
+--- The Jobs page's behaviour, the hand page's tests carried over to the
+--- page Build writes (generated/jobs.co): the runs and schedules are
+--- listed and a run's output opens, Start while the scheduler is not
+--- running and Stop while it runs, a member's Start refused on the server,
+--- and the page is its design in each state. Run from Myna's folder with
+--- MYNA_DATA set.
+use web, ui, frame
+use myna.workspace
+use myna.access
+use myna.design
+use generated.jobs
+
+--- the runs and the schedules of the workspace are listed, and a run's
+--- output opens
+test the_runs_and_schedules_are_listed[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = workspace.put_cell['daily', 0, 'log[1]', true, '2026-11-04T10:00:00Z']
+    s = workspace.put_schedule['daily', 86400, '2026-11-04T10:00:00Z']
+    r = workspace.put_run['daily', '2026-11-04T10:01:00Z', 'you', 1, 'ok', 12, '@@cell 0 1.0\n1\n@@end 1.1']
+    a = app[jobs.render, wide = true]
+    assert[len[a.runs] eq 1]
+    assert[len[a.schedules] eq 1]
+    assert['every day' in html[a]]
+    assert['not running' in html[a]]
+    assert['id="job-run-output"' not in html[a]]
+    click[a, jobs.job_runs_chose[str[r]]]
+    assert['── cell [1] ──' in html[a]]
+    --- (Start while the scheduler is not running, Stop while it runs)
+    assert['id="job-scheduler-stop"' not in html[a]]
+    w2 = write['`workspace.home[]`/_scheduler.beat', fmt[now[], style = 'iso']]
+    change[a, 'now', moment[float[now[]] + 1.0]]
+    assert['id="job-scheduler-stop"' in html[a]]
+    assert['id="job-scheduler-start"' not in html[a]]
+    click[a, jobs.job_run_close_pressed]
+    assert[a.job_runs_picked eq '']
+    assert['id="job-run-output"' not in html[a]]
+    gone = rm[workspace.code[]]
+
+--- the scheduler is an admin's to stop: a member's press is refused on
+--- the server and asks nothing of it; an admin's asks it to stop
+test only_an_admin_stops_the_scheduler[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'longenough', 'member'].ok]
+    w2 = write['`workspace.home[]`/_scheduler.beat', fmt[now[], style = 'iso']]
+    b = app[jobs.render, wide = true]
+    change[b, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    click[b, jobs.job_scheduler_stop_pressed]
+    assert[not exists['`workspace.home[]`/_scheduler.stop'], 'a member asks the scheduler nothing']
+    c = app[jobs.render, wide = true]
+    change[c, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    click[c, jobs.job_scheduler_stop_pressed]
+    assert[exists['`workspace.home[]`/_scheduler.stop'], 'an admin asks it to stop']
+    gone = rm[workspace.base[]]
+
+--- where a state of the page is not its design (design/pages/jobs.yaml) on
+--- any display, each fault said with the state's name
+fn _off[state, desk, phone]
+    spec = 'design/pages/jobs.yaml'
+    found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
+    out = for f in found
+        '`state`: `f`'
+    return out
+
+fn _gone[desk]
+    return design.missing['design/pages/jobs.yaml', desk, 'web', '']
+
+--- the page is its design on every display, in each state it shows: an
+--- empty workspace, a run and a schedule with the run's output open, and
+--- the scheduler running
+test the_page_is_its_design_in_each_state[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    a = app[jobs.render, wide = true]
+    m = app[jobs.render, width = 390, wide = true]
+    found = _off['empty', html[a], html[m]]
+    assert[_gone[html[a]] eq ['job-scheduler-stop', 'job-run-output', 'job-run-close'], 'empty: `_gone[html[a]]`']
+    w = workspace.put_cell['daily', 0, 'log[1]', true, '2026-11-04T10:00:00Z']
+    s = workspace.put_schedule['daily', 86400, '2026-11-04T10:00:00Z']
+    r = workspace.put_run['daily', '2026-11-04T10:01:00Z', 'you', 1, 'ok', 12, '@@cell 0 1.0\n1\n@@end 1.1']
+    a = app[jobs.render, wide = true]
+    m = app[jobs.render, width = 390, wide = true]
+    click[a, jobs.job_runs_chose[str[r]]]
+    click[m, jobs.job_runs_chose[str[r]]]
+    found = concat[found, _off['run', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['job-scheduler-stop'], 'run: `_gone[html[a]]`']
+    w2 = write['`workspace.home[]`/_scheduler.beat', fmt[now[], style = 'iso']]
+    change[a, 'now', moment[float[now[]] + 1.0]]
+    change[m, 'now', moment[float[now[]] + 1.0]]
+    found = concat[found, _off['running', html[a], html[m]]]
+    assert[_gone[html[a]] eq ['job-scheduler-start'], 'running: `_gone[html[a]]`']
+    assert[len[found] eq 0, join[found, '\n']]
+    gone = rm[workspace.code[]]
