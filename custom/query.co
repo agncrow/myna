@@ -148,8 +148,6 @@ fn run[tbl, shown, by, of, how, on, op, value, column, words, columns, k, role, 
 
 --- the answer's rows counted, in words
 fn said[f]
-    if not f.ok
-        return _none[]
     n = len[f]
     if n eq 1
         return _one['1 row']
@@ -174,7 +172,7 @@ fn bars[f, shown, by, of, how]
     labels = slice[[''], 0, 0]
     amounts = slice[[0.0], 0, 0]
     none = frame.new[label = labels, amount = amounts]
-    if not f.ok or verb_of[shown] ne 'summary'
+    if verb_of[shown] ne 'summary'
         return none
     bys = queries.listed[by]
     ofs = queries.listed[of]
