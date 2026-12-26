@@ -18,4 +18,5 @@ the project's manifest, `myna.json`, each tile holding its query.
 
 A dashboard of a project can name a program: **Run** runs it with the
 dashboard's parameters and then refreshes the tiles. A dashboard can
-also name a page of the project's own app; its tab then opens that page.
+also name a page of the project's own app: the sidebar lists the page,
+and the dashboard's tab here shows its program and tiles as any other's.

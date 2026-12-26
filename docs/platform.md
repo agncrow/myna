@@ -513,9 +513,9 @@ ready, the styles and widgets linked beside it, the port noted for the
 scheduler), its own `serve[…, files = myna.builds[]]` — a server starts
 only from a program's top level, so the line is the app's — and
 `myna.pages[]`, then its own pages. A dashboard of the manifest with a
-`page` is listed in the sidebar after Myna's sections, and its tab on the
-Dashboards page opens the page. Myna's own `main.co` begins with the same
-three lines. finchdash is the first app: `app/scanner.co` is finch's VWAP
+`page` is listed in the sidebar after Myna's sections; its tab on the
+Dashboards page shows its program and tiles, as any other's. Myna's own
+`main.co` begins with the same three lines. finchdash is the first app: `app/scanner.co` is finch's VWAP
 Scanner page over the recorded day, with its inputs, its tables and its
 order bar to the paper book.
 
