@@ -1,7 +1,8 @@
 # MLflow's own Python client driven against Myna's tracking server, and what
 # it reads back checked: experiments, runs, params, metrics and their
 # history, tags, search, artifacts, a logged scikit-learn model, the model
-# registry (versions, aliases, stages, tags) and deletes.
+# registry (versions, aliases, stages, tags), several changes asked for at
+# one moment, and deletes.
 #
 #   crow run main.co        (Myna on its port, MYNA_DATA a scratch workspace)
 #   ~/.venvs/mlflow/bin/python tests/mlflow/client_check.py http://127.0.0.1:3800
@@ -9,6 +10,7 @@
 # It makes its experiments under a name of its own (client-check-<time>), and
 # exits non-zero if any check fails.
 import sys, os, time, json, warnings
+from concurrent.futures import ThreadPoolExecutor
 warnings.filterwarnings('ignore')
 os.environ['MLFLOW_DISABLE_AGENT_HINT'] = '1'
 import mlflow, numpy as np, pandas as pd
@@ -26,6 +28,16 @@ tag = str(int(time.time()))
 exp_name = 'client-check-' + tag
 exp = mlflow.set_experiment(exp_name)
 check('experiment made', exp.name == exp_name and exp.experiment_id)
+# several workers' first runs, at one moment: on a workspace just made
+# these are the first rows of each log, and none is refused
+def first_run(i):
+    made = client.create_run(exp.experiment_id, run_name=f'worker-{i}').info.run_id
+    client.log_metric(made, 'loss', i)
+    client.log_param(made, 'worker', i)
+    return client.get_run(made).data
+with ThreadPoolExecutor(8) as at_once:
+    firsts = list(at_once.map(first_run, range(8)))
+check('first runs logged at once', [(d.metrics.get('loss'), d.params.get('worker')) for d in firsts] == [(i, str(i)) for i in range(8)], [d.to_dictionary() for d in firsts])
 X = np.array([[1.0], [2.0], [3.0], [4.0]]); y = np.array([2.0, 4.1, 5.9, 8.2])
 with mlflow.start_run(run_name='first') as run:
     rid = run.info.run_id
@@ -94,6 +106,13 @@ p = mlflow.genai.register_prompt(name='greet-' + tag, template='Hello {{name}}!'
 check('prompt registered', p.version == 1)
 lp = mlflow.genai.load_prompt('prompts:/greet-' + tag + '/1')
 check('prompt loads and formats', lp.format(name='Ada') == 'Hello Ada!', lp)
+# what is asked for at one moment is made as if one after another: eight
+# versions have eight numbers, and no experiment takes another's id
+with ThreadPoolExecutor(8) as at_once:
+    numbers = list(at_once.map(lambda i: int(client.create_model_version(mname, f'runs:/{rid}/model', rid).version), range(8)))
+    made = list(at_once.map(lambda i: client.create_experiment(f'{exp_name}-{i}'), range(8)))
+check('versions made at once', sorted(numbers) == list(range(2, 10)), numbers)
+check('experiments made at once', [client.get_experiment(e).name for e in made] == [f'{exp_name}-{i}' for i in range(8)], made)
 client.delete_run(child_id)
 check('run deleted', client.get_run(child_id).info.lifecycle_stage == 'deleted')
 client.restore_run(child_id)

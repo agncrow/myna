@@ -18,13 +18,21 @@ use myna.tokens
 --- ------------------------------------------------------------ reading
 
 --- a request's arguments as one parsed value: its JSON body, else its
---- query
+--- query. A body that is no JSON object, or gives something else where a
+--- list goes, is refused: read as nothing, one cut short on its way would
+--- make a run in the Default experiment
 fn args_of[body, query_json]
     clean = trim[body]
     if clean ne ''
         j = json[clean]
-        if j.ok
-            return j
+        if not j.ok or not starts[clean, '{']
+            return error['the request\'s body is not a JSON object', 'invalid']
+        for key in ['metrics', 'params', 'tags', 'datasets', 'models', 'locations']
+            v = j[key]
+            if v.ok
+                if type[v] ne 'array'
+                    return error['\'`key`\' is sent as a list', 'invalid']
+        return j
     q = json[query_json]
     if q.ok
         return q
@@ -55,6 +63,23 @@ fn _int[a, key]
         return workspace.small[int[f]]
     return workspace.small[n]
 
+--- a whole number as it was sent, below zero too (a step): 0 where none
+--- was, and what is no whole number refused
+fn _whole[a, key]
+    t = trim[_s[a, key]]
+    if t eq ''
+        return 0
+    f = float[t]
+    if f.ok
+        if f gte -4000000000000000000.0 and f lte 4000000000000000000.0
+            n = int[t]
+            if n.ok
+                return n
+            w = int[f]
+            if float[w] eq f
+                return w
+    return error['\'`key`\' is a whole number, not \'`t`\'', 'invalid']
+
 --- a number as MLflow's client writes one: NaN and the infinities as text
 fn float_text[t]
     if t eq 'NaN' or t eq 'nan'
@@ -67,9 +92,6 @@ fn float_text[t]
     if not f.ok
         return 0.0 / 0.0
     return f
-
-fn _float[a, key]
-    return float_text[_s[a, key]]
 
 fn _truth[a, key]
     t = lower[_s[a, key]]
@@ -100,7 +122,7 @@ fn _texts[given, key]
     if not v.ok
         return found
     t = '`v`'
-    if starts[trim[t], '[']
+    if type[v] eq 'array'
         i = 0
         while i lt len[v]
             x = v[i]
@@ -124,6 +146,12 @@ fn _pairs_in[a, key]
             if p.key ne k
                 kept = push[kept, p]
         found = push[kept, tracking.Pair[k, vv]]
+    return found
+
+--- key and value pairs as they were sent, a key given twice among them
+fn _each_pair[a, key]
+    found = for t in _items[a, key]
+        tracking.Pair[_s[t, 'key'], _s[t, 'value']]
     return found
 
 --- a map of text in the arguments as pairs: trace tags and metadata
@@ -204,62 +232,101 @@ fn _dataset_json[d]
     return '{"tags": `_pairs_json[ctx]`, "dataset": {"name": `_q[d.name]`, "digest": `_q[d.digest]`, "source_type": `_q[d.source_type]`, "source": `_q[d.source]`, "schema": `_q[d.schema]`, "profile": `_q[d.profile]`}}'
 
 fn run_json[r]
+    return runs_json[[r]][0]
+
+--- runs as MLflow's client reads them: what each logged lies in five
+--- logs, and each log is read once for all of them
+fn runs_json[rs]
+    ids = for r in rs
+        r.id
+    latest = tracking.latest_each[ids]
+    params = tracking.params_each[ids]
+    tags = tracking.tags_each['run', ids]
+    sets = tracking.inputs_each[ids]
+    outs = tracking.outputs_each[ids]
+    pieces = for i in range[len[rs]]
+        _run_piece[rs[i], latest[i], params[i], tags[i], sets[i], outs[i]]
+    return pieces
+
+fn _run_piece[r, latest, params, tags, datasets, outputs]
     data = []
-    ms = for m in tracking.latest_of[r.id]
+    ms = for m in latest
         _metric_json[m]
     if len[ms] gt 0
         data = push[data, '"metrics": `_list_json[ms]`']
-    params = tracking.params_of[r.id]
     if len[params] gt 0
         data = push[data, '"params": `_pairs_json[params]`']
-    tags = tracking.tags_of['run', r.id, '']
     if len[tags] gt 0
         data = push[data, '"tags": `_pairs_json[tags]`']
-    sets = for d in tracking.inputs_of[r.id]
+    sets = for d in datasets
         _dataset_json[d]
     ins = '{}'
     if len[sets] gt 0
         ins = '{"dataset_inputs": `_list_json[sets]`}'
-    ids = tracking.outputs_of[r.id]
-    steps = tracking.output_steps[r.id]
     outs = '{}'
-    if len[ids] gt 0
-        made = for i in range[len[ids]]
-            '{"model_id": `_q[ids[i]]`, "step": `steps[i]`}'
+    if len[outputs] gt 0
+        made = for o in outputs
+            '{"model_id": `_q[o.model]`, "step": `o.step`}'
         outs = '{"model_outputs": `_list_json[made]`}'
     joined = join[data, ', ']
     return '{"info": `run_info_json[r]`, "data": {`joined`}, "inputs": `ins`, "outputs": `outs`}'
 
 fn logged_json[m]
-    tags = tracking.tags_of['logged_model', m.id, '']
+    return logged_each_json[[m]][0]
+
+--- logged models as MLflow's client reads them, each log read once for
+--- all of them
+fn logged_each_json[ms]
+    ids = for m in ms
+        m.id
+    tags = tracking.tags_each['logged_model', ids]
+    params = tracking.params_each[ids]
+    measured = tracking.model_metrics_each[ids]
+    pieces = for i in range[len[ms]]
+        _logged_piece[ms[i], tags[i], params[i], measured[i]]
+    return pieces
+
+fn _logged_piece[m, tags, params, measured]
     info = '{"model_id": `_q[m.id]`, "experiment_id": `_q[m.experiment]`, "name": `_q[m.name]`, "creation_timestamp_ms": `m.created`, "last_updated_timestamp_ms": `m.updated`, "artifact_uri": `_q[m.location]`, "status": `_q[m.status]`, "model_type": `_q[m.model_type]`, "source_run_id": `_q[m.run]`'
     if len[tags] gt 0
         info = '`info`, "tags": `_pairs_json[tags]`'
     data = []
-    params = tracking.params_of[m.id]
     if len[params] gt 0
         data = push[data, '"params": `_pairs_json[params]`']
-    ms = tracking.model_metrics[m.id]
-    runs = tracking.model_metric_runs[m.id]
-    if len[ms] gt 0
-        pieces = for i in range[len[ms]]
-            '{"key": `_q[ms[i].key]`, "value": `num_json[ms[i].value]`, "timestamp": `ms[i].at`, "step": `ms[i].step`, "model_id": `_q[m.id]`, "run_id": `_q[runs[i]]`}'
+    if len[measured] gt 0
+        pieces = for x in measured
+            '{"key": `_q[x.metric.key]`, "value": `num_json[x.metric.value]`, "timestamp": `x.metric.at`, "step": `x.metric.step`, "model_id": `_q[m.id]`, "run_id": `_q[x.run]`}'
         data = push[data, '"metrics": `_list_json[pieces]`']
     joined = join[data, ', ']
     return '{"info": `info`}, "data": {`joined`}}'
 
 fn version_json[v]
+    return versions_json[[v]][0]
+
+--- versions as MLflow's client reads them, their tags and aliases read
+--- once for all of them
+fn versions_json[vs]
+    models = for v in vs
+        v.model
+    f = tracking.tags_frame['model_version']
+    named = registry.aliases_each[models]
+    pieces = for i in range[len[vs]]
+        _version_piece[vs[i], f, named[i]]
+    return pieces
+
+fn _version_piece[v, tag_rows, aliases]
     number = '`v.version`'
     out = '{"name": `_q[v.name]`, "version": `_q[number]`, "creation_timestamp": `v.created`, "last_updated_timestamp": `v.updated`, "current_stage": `_q[v.stage]`, "description": `_q[v.description]`, "source": `_q[v.source]`, "run_id": `_q[v.run]`, "status": `_q[v.status]`'
-    tags = tracking.tags_of['model_version', v.model, '`v.version`']
+    tags = tracking.tags_in[tag_rows, v.model, number]
     if len[tags] gt 0
         out = '`out`, "tags": `_pairs_json[tags]`'
     out = '`out`, "run_link": ""'
-    names = registry.aliases_for[v.name, v.version]
+    names = slice[[''], 0, 0]
+    for x in aliases
+        if x.version eq v.version
+            names = push[names, _q[x.alias]]
     if len[names] gt 0
-        quoted_names = for n in names
-            _q[n]
-        out = '`out`, "aliases": `_list_json[quoted_names]`'
+        out = '`out`, "aliases": `_list_json[names]`'
     return '`out`}'
 
 fn _alias_json[x]
@@ -267,17 +334,32 @@ fn _alias_json[x]
     return '{"alias": `_q[x.alias]`, "version": `_q[number]`}'
 
 fn model_json[m]
+    return models_json[[m]][0]
+
+--- registered models as MLflow's client reads them, each log read once
+--- for all of them
+fn models_json[ms]
+    ids = for m in ms
+        m.id
+    tags = tracking.tags_each['registered_model', ids]
+    named = registry.aliases_each[ids]
+    held = registry.versions_each[ms]
+    tag_rows = tracking.tags_frame['model_version']
+    pieces = for i in range[len[ms]]
+        _model_piece[ms[i], tags[i], named[i], registry.latest_in[held[i], []], tag_rows]
+    return pieces
+
+fn _model_piece[m, tags, aliases, newest, tag_rows]
     out = '{"name": `_q[m.name]`, "creation_timestamp": `m.created`, "last_updated_timestamp": `m.updated`'
     if m.description ne ''
         out = '`out`, "description": `_q[m.description]`'
-    latest = for v in registry.latest_versions[m.name, []]
-        version_json[v]
+    latest = for v in newest
+        _version_piece[v, tag_rows, aliases]
     if len[latest] gt 0
         out = '`out`, "latest_versions": `_list_json[latest]`'
-    tags = tracking.tags_of['registered_model', m.id, '']
     if len[tags] gt 0
         out = '`out`, "tags": `_pairs_json[tags]`'
-    named = for x in registry.aliases_of[m.name]
+    named = for x in aliases
         _alias_json[x]
     if len[named] gt 0
         out = '`out`, "aliases": `_list_json[named]`'
@@ -301,7 +383,9 @@ fn duration_ms[t]
     f = float[clean]
     if not f.ok
         return 0
-    return workspace.small[int[f * 1000.0]]
+    --- (few thousandths are a float's own: 1.001 times 1000 is a hair under
+    --- 1001, and would be read as 1000)
+    return workspace.small[int[f * 1000.0 + 0.000001]]
 
 fn iso_of[ms]
     return str[moment[float[ms] / 1000.0]]
@@ -324,11 +408,28 @@ fn _pairs_of_json[source]
     return found
 
 fn trace_info_json[t]
+    return trace_infos_json[[t]][0]
+
+--- traces as MLflow's client reads them, their tags and what was said of
+--- them read once for all of them
+fn trace_infos_json[ts]
+    ids = for t in ts
+        t.id
+    tags = tracking.tags_each['trace', ids]
+    said = traces.assessments_each[ids]
+    pieces = for i in range[len[ts]]
+        _trace_piece[ts[i], tags[i], said[i]]
+    return pieces
+
+fn _trace_piece[t, tags, said]
     meta = _pairs_of_json[t.metadata]
-    tags = tracking.tags_of['trace', t.id, '']
     out = '{"trace_id": `_q[t.id]`, "trace_location": {"type": "MLFLOW_EXPERIMENT", "mlflow_experiment": {"experiment_id": `_q[t.experiment]`}}, "request_time": `_q[iso_of[t.began]]`, "execution_duration": `_q[duration_text[t.took]]`, "state": `_q[t.state]`, "trace_metadata": `_map_json[meta]`, "tags": `_map_json[tags]`'
     if t.client_request_id ne ''
         out = '`out`, "client_request_id": `_q[t.client_request_id]`'
+    if len[said] gt 0
+        given = for x in said
+            assessment_json[x]
+        out = '`out`, "assessments": `_list_json[given]`'
     return '`out`, "request_preview": `_q[t.request_preview]`, "response_preview": `_q[t.response_preview]`}'
 
 fn _paged[key, pieces, next]
@@ -499,6 +600,8 @@ fn api_run_delete[a]
     if not r.ok
         return r
     w = tracking.delete_run[r.id]
+    if not w.ok
+        return w
     return '{}'
 
 fn api_run_restore[a]
@@ -506,19 +609,37 @@ fn api_run_restore[a]
     if not r.ok
         return r
     w = tracking.restore_run[r.id]
+    if not w.ok
+        return w
     return '{}'
 
+--- a metric as it was sent: one whose value is no number, or whose step
+--- or time is no whole number, is refused, never kept as NaN or at step 0
 fn _metric_of[t]
+    said = _s[t, 'value']
+    value = float_text[said]
+    if value ne value and lower[said] ne 'nan'
+        key = _s[t, 'key']
+        return error['the value of the metric \'`key`\' is a number, not \'`said`\'', 'invalid']
+    step = _whole[t, 'step']
+    if not step.ok
+        return step
     at = tracking.clock[]
     if _has[t, 'timestamp']
-        at = _int[t, 'timestamp']
-    return tracking.Metric[_s[t, 'key'], _float[t, 'value'], _int[t, 'step'], at]
+        sent = _whole[t, 'timestamp']
+        if not sent.ok
+            return sent
+        at = workspace.small[sent]
+    return tracking.Metric[_s[t, 'key'], value, step, at]
 
 fn api_log_metric[a]
     r = _run_held[a]
     if not r.ok
         return r
-    w = tracking.log_metrics_of[r.id, [_metric_of[a]], _s[a, 'model_id']]
+    m = _metric_of[a]
+    if not m.ok
+        return m
+    w = tracking.log_metrics_of[r.id, [m], _s[a, 'model_id']]
     if not w.ok
         return w
     return '{}'
@@ -542,7 +663,7 @@ fn api_set_tag[a]
         if not u.ok
             return u
         return '{}'
-    w = tracking.set_tag['run', r.id, '', key, _s[a, 'value']]
+    w = tracking.tag_run[r.id, key, _s[a, 'value']]
     if not w.ok
         return w
     return '{}'
@@ -552,22 +673,31 @@ fn api_delete_tag[a]
     if not r.ok
         return r
     key = _s[a, 'key']
-    if tracking.tag_value['run', r.id, '', key] eq ''
+    if key not in _keys_of[tracking.tags_of['run', r.id, '']]
         return error['No tag with name: `key` in run with id `r.id`', 'missing']
     w = tracking.delete_tag['run', r.id, '', key]
+    if not w.ok
+        return w
     return '{}'
 
 fn api_log_batch[a]
     r = _run_held[a]
     if not r.ok
         return r
-    params = _pairs_in[a, 'params']
+    --- every metric is read before anything is written
+    ms = []
+    models = []
+    for t in _items[a, 'metrics']
+        one = _metric_of[t]
+        if not one.ok
+            return one
+        ms = push[ms, one]
+        models = push[models, _s[t, 'model_id']]
+    params = _each_pair[a, 'params']
     p = tracking.log_params_of[r.id, _keys_of[params], _values_of[params]]
     if not p.ok
         return p
-    ms = for t in _items[a, 'metrics']
-        _metric_of[t]
-    m = tracking.log_metrics_of[r.id, ms, '']
+    m = tracking.log_metrics_of[r.id, ms, '', models]
     if not m.ok
         return m
     tags = _pairs_in[a, 'tags']
@@ -575,6 +705,8 @@ fn api_log_batch[a]
     for t in tags
         if t.key eq 'mlflow.runName'
             u = tracking.update_run[r.id, '', 0, t.value]
+            if not u.ok
+                return u
         else
             rest = push[rest, t]
     w = tracking.put_tags['run', r.id, '', _keys_of[rest], _values_of[rest], true]
@@ -608,8 +740,11 @@ fn api_log_outputs[a]
     ids = []
     steps = []
     for x in _items[a, 'models']
+        step = _whole[x, 'step']
+        if not step.ok
+            return step
         ids = push[ids, _s[x, 'model_id']]
-        steps = push[steps, _int[x, 'step']]
+        steps = push[steps, step]
     w = tracking.log_outputs_of[r.id, ids, steps]
     if not w.ok
         return w
@@ -623,9 +758,7 @@ fn api_run_search[a]
     p = search.find_runs[_texts[a, 'experiment_ids'], _s[a, 'filter'], shown, _texts[a, 'order_by'], _most[a, 1000], _s[a, 'page_token']]
     if not p.ok
         return p
-    pieces = for r in p.runs
-        run_json[r]
-    return _paged['runs', pieces, p.next]
+    return _paged['runs', runs_json[p.runs], p.next]
 
 fn api_metric_history[a]
     r = _run_held[a]
@@ -669,7 +802,7 @@ fn api_logged_create[a]
     m = tracking.create_logged[exp, _s[a, 'name'], _s[a, 'source_run_id'], _s[a, 'model_type']]
     if not m.ok
         return m
-    params = _pairs_in[a, 'params']
+    params = _each_pair[a, 'params']
     p = tracking.log_params_of[m.id, _keys_of[params], _values_of[params]]
     if not p.ok
         return p
@@ -699,6 +832,8 @@ fn api_logged_delete[id]
     if not m.ok
         return m
     w = tracking.delete_logged[id]
+    if not w.ok
+        return w
     return '{}'
 
 fn api_logged_tags[id, a]
@@ -716,15 +851,40 @@ fn api_logged_untag[id, key]
     if not m.ok
         return m
     w = tracking.delete_tag['logged_model', id, '', key]
+    if not w.ok
+        return w
     return '{}'
 
+--- the order of a search of logged models: MLflow's client sends each key
+--- as {"field_name": "metrics.rmse", "ascending": false}, where the other
+--- searches are sent the text `metrics.rmse DESC`, which is taken too
+fn _logged_order[a]
+    if not starts[trim[_s[a, 'order_by']], '[']
+        return _texts[a, 'order_by']
+    found = []
+    for x in _items[a, 'order_by']
+        said = '`x`'
+        if type[x] eq 'map'
+            said = _order_clause[_s[x, 'field_name'], _s[x, 'ascending'] ne 'false']
+        found = push[found, said]
+    return found
+
+--- one key of an order as a clause, what follows its prefix quoted
+fn _order_clause[field, rising]
+    pieces = split[field, '.']
+    said = field
+    if len[pieces] gt 1
+        rest = join[slice[pieces, 1, len[pieces]], '.']
+        said = '`pieces[0]`.\``rest`\`'
+    if rising
+        return '`said` ASC'
+    return '`said` DESC'
+
 fn api_logged_search[a]
-    p = search.find_logged[_texts[a, 'experiment_ids'], _s[a, 'filter'], _texts[a, 'order_by'], _most[a, 100], _s[a, 'page_token']]
+    p = search.find_logged[_texts[a, 'experiment_ids'], _s[a, 'filter'], _logged_order[a], _most[a, 100], _s[a, 'page_token']]
     if not p.ok
         return p
-    pieces = for m in p.logged
-        logged_json[m]
-    return _paged['models', pieces, p.next]
+    return _paged['models', logged_each_json[p.logged], p.next]
 
 --- ------------------------------------------------- registered models
 
@@ -778,9 +938,7 @@ fn api_model_search[a]
     p = search.find_models[_s[a, 'filter'], _texts[a, 'order_by'], _most[a, 100], _s[a, 'page_token']]
     if not p.ok
         return p
-    pieces = for m in p.models
-        model_json[m]
-    return _paged['registered_models', pieces, p.next]
+    return _paged['registered_models', models_json[p.models], p.next]
 
 fn api_model_tag[a]
     m = _model_held[_s[a, 'name']]
@@ -796,6 +954,8 @@ fn api_model_untag[a]
     if not m.ok
         return m
     w = tracking.delete_tag['registered_model', m.id, '', _s[a, 'key']]
+    if not w.ok
+        return w
     return '{}'
 
 fn api_alias_set[a]
@@ -820,8 +980,7 @@ fn api_latest_versions[a]
     m = _model_held[_s[a, 'name']]
     if not m.ok
         return m
-    pieces = for v in registry.latest_versions[m.name, _texts[a, 'stages']]
-        version_json[v]
+    pieces = versions_json[registry.latest_versions[m.name, _texts[a, 'stages']]]
     return '{"model_versions": `_list_json[pieces]`}'
 
 --- --------------------------------------------------- model versions
@@ -872,15 +1031,15 @@ fn api_version_delete[a]
     if not v.ok
         return v
     w = registry.delete_version[v.name, v.version]
+    if not w.ok
+        return w
     return '{}'
 
 fn api_version_search[a]
     p = search.find_versions[_s[a, 'filter'], _texts[a, 'order_by'], _most[a, 10000], _s[a, 'page_token']]
     if not p.ok
         return p
-    pieces = for v in p.versions
-        version_json[v]
-    return _paged['model_versions', pieces, p.next]
+    return _paged['model_versions', versions_json[p.versions], p.next]
 
 fn api_version_uri[a]
     v = _version_held[a]
@@ -905,6 +1064,8 @@ fn api_version_untag[a]
     if not v.ok
         return v
     w = tracking.delete_tag['model_version', v.model, '`v.version`', _s[a, 'key']]
+    if not w.ok
+        return w
     return '{}'
 
 fn api_version_stage[a]
@@ -973,11 +1134,9 @@ fn api_trace_get[id]
     return '{"trace": {"trace_info": `trace_info_json[t]`}}'
 
 fn api_trace_batch[ids]
-    pieces = []
-    for id in ids
-        t = traces.trace_of[id]
-        if t.id ne ''
-            pieces = push[pieces, '{"trace_info": `trace_info_json[t]`}']
+    held = traces.traces_named[ids]
+    pieces = for info in trace_infos_json[held]
+        '{"trace_info": `info`}'
     return '{"traces": `_list_json[pieces]`}'
 
 fn api_trace_search[a]
@@ -989,15 +1148,21 @@ fn api_trace_search[a]
     p = search.find_traces[exps, _s[a, 'filter'], _texts[a, 'order_by'], _most[a, 100], _s[a, 'page_token']]
     if not p.ok
         return p
-    pieces = for t in p.traces
-        trace_info_json[t]
-    return _paged['traces', pieces, p.next]
+    return _paged['traces', trace_infos_json[p.traces], p.next]
 
 fn api_trace_delete[a]
     ids = _texts[a, 'trace_ids']
     for id in _texts[a, 'request_ids']
         ids = push[ids, id]
-    n = traces.delete_traces[_s[a, 'experiment_id'], ids, _int[a, 'max_timestamp_millis']]
+    most = 0
+    if _has[a, 'max_traces']
+        most = _int[a, 'max_traces']
+        if most eq 0
+            said = _s[a, 'max_traces']
+            return error['\'max_traces\' is a whole number above 0, not \'`said`\'', 'invalid']
+    n = traces.delete_traces[_s[a, 'experiment_id'], ids, _int[a, 'max_timestamp_millis'], most]
+    if not n.ok
+        return n
     return '{"traces_deleted": `n`}'
 
 fn api_trace_tag[id, a]
@@ -1014,12 +1179,18 @@ fn api_trace_untag[id, key]
     if not t.ok
         return t
     w = tracking.delete_tag['trace', id, '', key]
+    if not w.ok
+        return w
     return '{}'
 
+--- an assessment as MLflow's client reads one: an expectation that is a
+--- list or a map is carried as its JSON text
 fn assessment_json[x]
     body = '"feedback": {"value": `x.value`}'
     if x.assessment_type eq 'expectation'
         body = '"expectation": {"value": `x.value`}'
+        if slice[trim[x.value], 0, 1] in ['[', '{']
+            body = '"expectation": {"serialized_value": {"serialization_format": "JSON_FORMAT", "value": `_q[x.value]`}}'
     out = '{"assessment_id": `_q[x.id]`, "assessment_name": `_q[x.name]`, "trace_id": `_q[x.trace_id]`, "source": {"source_type": `_q[x.source_type]`, "source_id": `_q[x.source_id]`}, "create_time": `_q[iso_of[x.created]]`, "last_update_time": `_q[iso_of[x.created]]`, `body`'
     if x.rationale ne ''
         out = '`out`, "rationale": `_q[x.rationale]`'
@@ -1042,9 +1213,13 @@ fn api_assessment_create[id, a]
         ex = x.expectation
         if ex.ok
             sort_of = 'expectation'
-            e2 = encode[ex.value]
-            if e2.ok
-                value = e2
+            packed = ex.serialized_value
+            if packed.ok
+                value = _s[packed, 'value']
+            else
+                e2 = encode[ex.value]
+                if e2.ok
+                    value = e2
     who = 'HUMAN'
     whose = ''
     src = x.source
@@ -1805,3 +1980,143 @@ test the_api_answers_as_mlflow_does[]
     assert[len[ts.traces] eq 1]
     assert[duration_text[233] eq '0.233s' and duration_text[2000] eq '2s' and duration_text[1050] eq '1.050s']
     assert[error_status['missing'] eq 404 and error_code['exists'] eq 'RESOURCE_ALREADY_EXISTS']
+
+test a_duration_is_read_to_its_millisecond[]
+    for ms in [0, 1, 999, 1001, 1003, 4097]
+        assert[duration_ms[duration_text[ms]] eq ms, '`ms`']
+    assert[duration_ms['1.2345s'] eq 1234 and duration_ms['soon'] eq 0]
+
+test a_body_that_is_no_json_object_is_refused[]
+    --- one cut short on its way, read as no arguments, had made a run in
+    --- the Default experiment
+    assert[args_of['{"experiment_id": "1"', '{}'].kind eq 'invalid']
+    assert[args_of['[1, 2]', '{}'].kind eq 'invalid' and args_of['"x"', '{}'].kind eq 'invalid']
+    assert[args_of['{"metrics": 5}', '{}'].kind eq 'invalid' and args_of['{"tags": {"a": "b"}}', '{}'].kind eq 'invalid']
+    sent = args_of['{"experiment_id": "1", "tags": []}', '{}']
+    assert['`sent.experiment_id`' eq '1']
+    asked = args_of['', '{"run_id": "r"}']
+    assert['`asked.run_id`' eq 'r']
+
+test a_metric_that_is_no_number_is_refused_and_a_step_below_zero_kept[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'first', 'ada', 1000]
+    for said in ['"value": null', '"value": "abc"', '"step": 1', '"value": 1, "step": "abc"', '"value": 1, "step": 1.5', '"value": 1, "timestamp": "soon"']
+        one = api_log_metric[json['{"run_id": "`r.id`", "key": "loss", `said`}']]
+        assert[one.kind eq 'invalid', said]
+        many = api_log_batch[json['{"run_id": "`r.id`", "params": [{"key": "alpha", "value": "1"}], "metrics": [{"key": "loss", `said`}]}']]
+        assert[many.kind eq 'invalid', said]
+    assert[len[tracking.latest_of[r.id]] eq 0 and len[tracking.params_of[r.id]] eq 0]
+    at = 0
+    for said in ['"NaN"', '"Infinity"', '"-Infinity"', '"0.5"', '2']
+        at = at + 1
+        one = api_log_metric[json['{"run_id": "`r.id`", "key": "loss", "value": `said`, "timestamp": `at`, "step": -1}']]
+        assert[one eq '{}', said]
+    h = json[api_metric_history[json['{"run_id": "`r.id`", "metric_key": "loss"}']]]
+    assert[len[h.metrics] eq 5 and '`h.metrics[0].step`' eq '-1' and '`h.metrics[4].value`' eq '2']
+    gone = rm[workspace.code[]]
+
+test a_batch_keeps_each_metric_s_model_and_gives_a_parameter_one_value[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'first', 'ada', 1000]
+    lm = tracking.create_logged['0', 'one', r.id, '']
+    twice = api_log_batch[json['{"run_id": "`r.id`", "params": [{"key": "alpha", "value": "1"}, {"key": "alpha", "value": "2"}]}']]
+    assert[twice.kind eq 'invalid' and len[tracking.params_of[r.id]] eq 0]
+    b = api_log_batch[json['{"run_id": "`r.id`", "metrics": [{"key": "acc", "value": 0.9, "timestamp": 1, "step": 0, "model_id": "`lm.id`"}, {"key": "loss", "value": 1, "timestamp": 1, "step": 0}]}']]
+    assert[b eq '{}' and len[tracking.latest_of[r.id]] eq 2]
+    of_model = tracking.model_metrics[lm.id]
+    assert[len[of_model] eq 1 and of_model[0].key eq 'acc']
+    gone = rm[workspace.code[]]
+
+test an_empty_tag_is_deleted_and_a_deleted_run_takes_none[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'first', 'ada', 1000]
+    s = api_set_tag[json['{"run_id": "`r.id`", "key": "seen", "value": ""}']]
+    assert[api_delete_tag[json['{"run_id": "`r.id`", "key": "seen"}']] eq '{}']
+    assert[api_delete_tag[json['{"run_id": "`r.id`", "key": "seen"}']].kind eq 'missing']
+    d = tracking.delete_run[r.id]
+    assert[api_set_tag[json['{"run_id": "`r.id`", "key": "late", "value": "x"}']].kind eq 'invalid']
+    assert[api_set_tag[json['{"run_id": "`r.id`", "key": "mlflow.runName", "value": "x"}']].kind eq 'invalid']
+    assert[api_run_update[json['{"run_id": "`r.id`", "status": "FINISHED"}']].kind eq 'invalid']
+    gone = rm[workspace.code[]]
+
+test logged_models_are_ordered_as_the_client_sends_it[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'first', 'ada', 1000]
+    for name in ['low', 'high']
+        lm = tracking.create_logged['0', name, r.id, '']
+        m = tracking.log_metrics_of[r.id, [tracking.Metric['val loss', float[len[name]], 0, 1]], lm.id]
+    down = json[api_logged_search[json['{"experiment_ids": ["0"], "order_by": [{"field_name": "metrics.val loss", "ascending": false}]}']]]
+    assert['`down.models[0].info.name`' eq 'high']
+    up = json[api_logged_search[json['{"experiment_ids": ["0"], "order_by": [{"field_name": "metrics.val loss"}]}']]]
+    assert['`up.models[0].info.name`' eq 'low']
+    as_text = json[api_logged_search[json['{"experiment_ids": ["0"], "order_by": ["name DESC"]}']]]
+    assert['`as_text.models[0].info.name`' eq 'low']
+    gone = rm[workspace.code[]]
+
+test an_expectation_that_is_a_list_is_kept_and_no_more_traces_go_than_asked[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    for at in [1000, 2000, 3000]
+        t = traces.record_trace[traces.TraceInfo['tr-`at`', '0', 'at `at`', at, 5, 'OK', '', '', '', '{}', '', '']]
+    kept = json[api_assessment_create['tr-3000', json['{"assessment": {"assessment_name": "docs", "expectation": {"serialized_value": {"serialization_format": "JSON_FORMAT", "value": "[\\"a\\", 2]"}}}}']]]
+    assert['`kept.assessment.expectation.serialized_value.value`' eq '["a", 2]']
+    plain = json[api_assessment_create['tr-3000', json['{"assessment": {"assessment_name": "answer", "expectation": {"value": "42"}}}']]]
+    assert['`plain.assessment.expectation.value`' eq '42']
+    assert[api_trace_delete[json['{"experiment_id": "0", "max_timestamp_millis": 3000, "max_traces": 0}']].kind eq 'invalid']
+    assert[api_trace_delete[json['{"experiment_id": "0", "max_timestamp_millis": 3000, "max_traces": 1}']] eq '{"traces_deleted": 1}']
+    left = for t in traces.traces_in[['0']]
+        t.id
+    assert[left eq ['tr-3000', 'tr-2000']]
+    gone = rm[workspace.code[]]
+
+test a_trace_is_read_with_what_was_said_of_it[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    for at in [1000, 2000]
+        t = traces.record_trace[traces.TraceInfo['tr-`at`', '0', 'at `at`', at, 5, 'OK', '', '', '', '{}', '', '']]
+    a = json[api_assessment_create['tr-2000', json['{"assessment": {"assessment_name": "good", "feedback": {"value": true}, "rationale": "short"}}']]]
+    b = json[api_assessment_create['tr-2000', json['{"assessment": {"assessment_name": "answer", "expectation": {"value": "42"}}}']]]
+    --- MLflow's client reads them off the trace's own info, asked for alone
+    --- and in a search
+    one = json[api_trace_get['tr-2000']]
+    kept = one['trace']['trace_info']['assessments']
+    names = for x in kept
+        '`x.assessment_name`'
+    assert[len[names] eq 2 and 'good' in names and 'answer' in names, '`names`']
+    gone_one = api_assessment_delete['tr-2000', '`b.assessment.assessment_id`']
+    found = json[api_trace_search[json['{"experiment_ids": ["0"]}']]]
+    assert[len[found.traces] eq 2 and '`found.traces[0].trace_id`' eq 'tr-2000']
+    batch = json[api_trace_batch[['tr-2000', 'no such', 'tr-1000']]]
+    assert[len[batch.traces] eq 2 and '`batch.traces[1].trace_info.trace_id`' eq 'tr-1000' and len[batch.traces[0].trace_info.assessments] eq 1]
+    said = found.traces[0].assessments
+    assert[len[said] eq 1 and '`said[0].feedback.value`' eq 'true' and '`said[0].rationale`' eq 'short']
+    assert[not found.traces[1].assessments.ok]
+    gone = rm[workspace.code[]]
+
+test a_write_that_failed_is_not_answered_as_done[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'first', 'ada', 1000]
+    t = tracking.tag_run[r.id, 'team', 'lab']
+    lm = tracking.create_logged['0', 'one', r.id, '']
+    data = workspace.at['_ml_runs']
+    tags = workspace.at['_ml_tags']
+    models = workspace.at['_ml_logged']
+    shut = shell['chmod a-w \'`data`\' \'`tags`\' \'`models`\'']
+    asked = '{"run_id": "`r.id`", "key": "team"}'
+    done = [api_run_delete[json[asked]], api_delete_tag[json[asked]], api_logged_delete[lm.id]]
+    opened = shell['chmod u+w \'`data`\' \'`tags`\' \'`models`\'']
+    for d in done
+        assert[not d.ok]
+    gone = rm[workspace.code[]]
