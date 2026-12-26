@@ -3,18 +3,21 @@
 --- and its refresh written to the _answers log, whether the page's
 --- Refresh asks or the scheduler does. A dashboard is the manifest's
 --- (myna/workspace.co): its tiles are a list there, each with its query,
---- and a tile is known to the kept answers by its dashboard and title. A
+--- and a tile is known to the kept answers by its dashboard and title, so
+--- two tiles of one title on a dashboard ask one query (drawn two ways). A
 --- dashboard is due when it is refreshed every so many seconds and a
 --- tile's answer is older than that, or was never made. The page reads
 --- the kept answers; it never asks a query while it draws, since a
 --- summary or a search first writes the rows a log still holds in memory
 --- to its files.
 use frame, magpie
+use sys as sx
 use myna.workspace
 use myna.queries
 
 --- one tile's query asked, its answer kept, and the refresh written;
---- answers the _answers log's position
+--- answers the _answers log's position. The answer is written beside the
+--- last one and moved over it: a page reads it at any moment
 fn refresh_tile[key, q]
     at = str[now[]]
     if queries.field_of[q, 'verb'] eq ''
@@ -24,9 +27,16 @@ fn refresh_tile[key, q]
         return workspace.put_tile_answer[key, at, f.reason, 0]
     if not exists[workspace.tiles_dir[]]
         made = mkdir[workspace.tiles_dir[]]
-    saved = frame.save[head[f, 1000], workspace.tile_file[key]]
+    file = workspace.tile_file[key]
+    draft = '`slice[file, 0, len[file] - 8]`.`sx.hex[sx.random[6]]`.parquet'
+    saved = frame.save[head[f, 1000], draft]
     if not saved.ok
+        gone = rm[draft]
         return workspace.put_tile_answer[key, at, 'The answer was not kept: `saved.reason`', 0]
+    placed = sx.move[draft, file]
+    if not placed.ok
+        gone = rm[draft]
+        return workspace.put_tile_answer[key, at, 'The answer was not kept: `placed.reason`', 0]
     return workspace.put_tile_answer[key, at, '', len[f]]
 
 --- every tile of a dashboard refreshed; answers how many
@@ -42,13 +52,38 @@ fn refresh[dash]
 fn make_board[dash, every]
     return workspace.put_board[dash, every, true]
 
---- a dashboard removed from the manifest, its tiles with it
+--- a dashboard removed from the manifest, its tiles and their kept
+--- answers with it
 fn remove_board[dash]
-    return workspace.put_board[dash, 0, false]
+    held = workspace.board_named[dash].tiles
+    w = workspace.put_board[dash, 0, false]
+    if not w.ok
+        return w
+    none = slice[held, 0, 0]
+    for t in held
+        gone = _answer_dropped[dash, t.title, none]
+    return w
+
+--- the kept answer of a tile taken off its dashboard removed, unless a
+--- tile left there shows it
+fn _answer_dropped[dash, title, left]
+    for t in left
+        if t.title eq title
+            return false
+    file = workspace.tile_file[workspace.tile_key[dash, title]]
+    if exists[file]
+        gone = rm[file]
+    return true
 
 --- every how many seconds the scheduler refreshes the dashboard
 fn set_every[dash, every]
     return workspace.put_board[dash, every, true]
+
+--- the manifest's file, whose turn a change to a dashboard's tiles takes:
+--- they are read, changed and written back as one change, so of two
+--- readers who change a dashboard at once neither undoes the other's
+fn _manifest[]
+    return '`workspace.code[]`/myna.json'
 
 --- a saved query (by its name, or as JSON) added to a dashboard as its
 --- last tile, drawn as bars, a number or a table, and refreshed: answers
@@ -57,25 +92,58 @@ fn add_tile[dash, name, draw, title]
     q = workspace.saved_query[name]
     if queries.field_of[q, 'verb'] eq ''
         return error['There is no saved query called `name`', 'myna']
+    turn = workspace._turn[_manifest[]]
+    if not turn.ok
+        return turn
+    n = _add_tile[dash, q, draw, title]
+    over = workspace._let_go[_manifest[], turn]
+    if not n.ok
+        return n
+    r = refresh_tile[workspace.tile_key[dash, title], q]
+    return n
+
+fn _add_tile[dash, q, draw, title]
     held = workspace.board_named[dash].tiles
+    for t in held
+        if t.title eq title and queries.code[t.query] ne queries.code[q]
+            return error['The dashboard has a tile called `title` over another query: give this one a title of its own', 'myna']
     held = push[held, workspace.Tile[title, draw, q]]
-    w = workspace.put_tiles[dash, held]
+    w = workspace._put_tiles[dash, held]
     if not w.ok
         return w
-    r = refresh_tile[workspace.tile_key[dash, title], q]
     return len[held]
 
---- a tile taken off its dashboard, by its id (its place, from 1)
+--- a tile taken off its dashboard, by its id (its place, from 1), its
+--- kept answer with it
 fn remove_tile[dash, tile]
+    turn = workspace._turn[_manifest[]]
+    if not turn.ok
+        return turn
+    w = _remove_tile[dash, tile]
+    over = workspace._let_go[_manifest[], turn]
+    return w
+
+fn _remove_tile[dash, tile]
     held = workspace.board_named[dash].tiles
     if tile lt 1 or tile gt len[held]
         return error['The dashboard has no tile `tile`', 'myna']
     kept = concat[slice[held, 0, tile - 1], slice[held, tile, len[held]]]
-    return workspace.put_tiles[dash, kept]
+    w = workspace._put_tiles[dash, kept]
+    if w.ok
+        gone = _answer_dropped[dash, held[tile - 1].title, kept]
+    return w
 
 --- a tile moved a place earlier (step -1) or later (1), trading places
 --- with its neighbour; answers 1, or 0 where it is already at that end
 fn move_tile[dash, tile, step]
+    turn = workspace._turn[_manifest[]]
+    if not turn.ok
+        return turn
+    n = _move_tile[dash, tile, step]
+    over = workspace._let_go[_manifest[], turn]
+    return n
+
+fn _move_tile[dash, tile, step]
     held = workspace.board_named[dash].tiles
     i = tile - 1
     if i lt 0 or i gte len[held]
@@ -94,7 +162,7 @@ fn move_tile[dash, tile, step]
                 moved = push[moved, a]
             else
                 moved = push[moved, held[k]]
-    w = workspace.put_tiles[dash, moved]
+    w = workspace._put_tiles[dash, moved]
     if not w.ok
         return w
     return 1
@@ -167,4 +235,46 @@ test a_tile_is_refreshed_and_its_dashboard_falls_due[]
     assert[not remove_tile['Sales', 5].ok]
     u = remove_board['Sales']
     assert[workspace.dashboards[] eq []]
+    gone = rm[workspace.base[]]
+
+--- a tile's answer is known by its title: a second tile of one title over
+--- another query is refused, where each would show the other's answer; the
+--- same query is pinned twice, drawn two ways
+test two_tiles_of_one_title_ask_one_query[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears', 'plums'], qty = [3, 5, 2]], by = ['item']]
+    three = '{"verb": "latest", "table": "orders", "k": "3"}'
+    one = '{"verb": "latest", "table": "orders", "k": "1"}'
+    assert[add_tile['Sales', three, 'table', 'Orders'] eq 1]
+    again = add_tile['Sales', one, 'number', 'Orders']
+    assert[not again.ok and 'a title of its own' in again.reason, again.reason]
+    file = workspace.tile_file[workspace.tile_key['Sales', 'Orders']]
+    assert[len[frame.load[file]] eq 3, 'the first still shows its own answer']
+    assert[add_tile['Sales', three, 'number', 'Orders'] eq 2]
+    assert[add_tile['Sales', one, 'number', 'Newest'] eq 3]
+    --- (the answers go with their tiles, one two tiles show with the last)
+    assert[len[ls[workspace.tiles_dir[]]] eq 2]
+    assert[remove_tile['Sales', 2].ok and exists[file]]
+    assert[remove_tile['Sales', 1].ok and not exists[file]]
+    assert[remove_board['Sales'].ok and len[ls[workspace.tiles_dir[]]] eq 0]
+    gone = rm[workspace.base[]]
+
+--- a tile's answer is read while it is refreshed: the page finds the last
+--- answer or the new one, never a file half written
+test an_answer_is_put_in_place_whole[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5]], by = ['item']]
+    q = map[verb = 'latest', table = 'orders', k = '10']
+    r = refresh_tile['Sales # All', q]
+    file = workspace.tile_file['Sales # All']
+    kept = shell['ln `workspace.sq[file]` `workspace.sq[workspace.base[]]`/before.parquet']
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['plums'], qty = [2]], by = ['item']]
+    r = refresh_tile['Sales # All', q]
+    assert[len[frame.load[file]] eq 3]
+    assert[len[frame.load['`workspace.base[]`/before.parquet']] eq 2, 'the file a page had open is not written into']
+    assert[len[ls[workspace.tiles_dir[]]] eq 1, 'no draft is left']
     gone = rm[workspace.base[]]
