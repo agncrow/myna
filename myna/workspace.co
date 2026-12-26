@@ -985,7 +985,8 @@ fn notebook_path[name]
     return 'notebooks/`trim[name]`.co'
 
 --- whether a path names a file of the code: relative, no step upward,
---- no dot-folder, not the data folder's, the packages' or the builds'
+--- no dot-folder, not the data folder's (which may lie deeper than the
+--- project's top), the packages' or the builds'
 fn good_path[path]
     p = trim[path]
     if not _inside[p]
@@ -997,7 +998,8 @@ fn good_path[path]
     top = pieces[0]
     if top eq 'crow_modules' or top eq 'target' or top eq 'bin'
         return false
-    return top ne _data_of[_manifest_json_or_empty[code[]]]
+    data = _data_of[_manifest_json_or_empty[code[]]]
+    return not (p eq data or starts[p, '`data`/'])
 
 fn _manifest_json_or_empty[folder]
     j = _manifest_json[folder]
@@ -2304,4 +2306,22 @@ test a_file_that_is_no_text_is_left_as_it_is[]
     assert['not text' in w.reason, w.reason]
     assert[not swap_cells_at['tables/people.csv', 0, 0].ok]
     assert[hash[shell['od -c `sq[c]`/tables/people.csv'].stdout, 'sha256'] eq before]
+    gone = rm[base[]]
+
+--- the data folder is no part of the code wherever the manifest puts it
+test a_data_folder_deep_in_the_project_is_no_code[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    w = write['`code[]`/myna.json', '{"name": "Deep", "data": "var/logs"}\n']
+    made = mkdir['`home[]`/models']
+    w = write['`home[]`/models/model.json', '{}\n']
+    assert[home[] eq '`code[]`/var/logs']
+    for path in ['var/logs', 'var/logs/x.json', 'var/logs/models/model.json']
+        assert[not good_path[path], path]
+    assert[good_path['var/notes.md'] and good_path['var/logs.co']]
+    assert[put_text_at['var/notes.md', 'x\n'].ok]
+    assert['var/notes.md' in code_files[]]
+    assert['var/logs/models/model.json' not in code_files[]]
+    assert[not remove_at['var/logs/models/model.json'].ok]
     gone = rm[base[]]
