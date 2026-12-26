@@ -32,7 +32,7 @@
 // and would run this module against the older program. This module is
 // always fetched fresh, so a new stamp here reaches every browser at
 // once: move it on whenever drawn/edit_web is built again.
-const BUILD = '2026-11-11';
+const BUILD = '2026-12-26';
 const LOADER = '/edit/crow.js?v=' + BUILD;
 const MODULE = '/edit/edit.wasm?v=' + BUILD;
 const LINE = 19;   // a line's height in CSS pixels, as editor.co draws it
@@ -60,32 +60,42 @@ function loaded() {
 }
 
 // an editor: its canvas and page, the element it is in, how to reach the
-// page's handlers, the text as the program last had it, an edit not yet
-// sent, the look the program was last told (null: none yet), when the
-// page's ground was last looked at, whether the search is open, and what
-// a copy or a cut answered
+// page's handlers, the text as the program last had it, the texts sent
+// that the page has not given back yet, an edit not yet sent, the look
+// the program was last told (null: none yet), when the page's ground was
+// last looked at, whether the search is open, and what a copy or a cut
+// answered
 async function instance() {
   if (pool.length) return pool.pop();
   await loaded();
   const canvas = document.createElement('canvas');
   canvas.className = 'editor-canvas';
   canvas.style.cursor = 'text';
-  const inst = { canvas, page: null, el: null, send: null, known: null, rows: 1, mode: 'cell', pending: false, timer: 0, active: false, answer: null, look: null, looked: 0, finding: false, copied: null };
+  const inst = { canvas, page: null, el: null, send: null, known: null, sent: [], rows: 1, mode: 'cell', pending: false, timer: 0, active: false, answer: null, look: null, looked: 0, finding: false, copied: null };
   inst.page = await Crow.start({ canvas, module: MODULE, manual: true, said: (kind, text) => heard(inst, kind, text) });
   return inst;
 }
 
+// the text sent to a handler of the page's; the page gives a text back
+// only where it is not the one it had
 function tell(inst, event, text) {
   clearTimeout(inst.timer);
   inst.pending = false;
+  const had = text === inst.known;
   inst.known = text;
-  if (inst.send) inst.send(event, text);
+  if (!inst.send) return;
+  if (!had) inst.sent.push(text);
+  inst.send(event, text);
 }
 
 // the text as it is now, asked of the program and answered in the same
-// frame, sent as a change
+// frame, sent as a change. What was typed since the last frame is taken in
+// first: a press elsewhere right after it would find nothing to send, and
+// the program, its keyboard then taken away, would pass it over
 function flush(inst) {
-  if (!inst.pending || !inst.page || !inst.active) return;
+  if (!inst.page || !inst.active) return;
+  inst.page.step(performance.now());
+  if (!inst.pending) return;
   clearTimeout(inst.timer);
   inst.answer = null;
   inst.page.give({ type: 'ask' });
@@ -203,18 +213,24 @@ function looked(inst) {
 }
 
 // the props applied: the mode sizes the canvas, and a text the program
-// does not have is given it (one it reported itself is not: the page
-// echoing a change back must not move the caret); the page's look is
-// looked at again
+// does not have is given it. One it reported itself is not, however late
+// it comes back: while a cell runs the page answers nothing, then gives
+// back each text typed meanwhile, one after another, and the program given
+// an old one would lose what was typed since, its caret at the start. The
+// page's look is looked at again
 function apply(inst, props) {
   inst.mode = props.mode === 'file' ? 'file' : 'cell';
   inst.canvas.className = 'editor-canvas editor-' + inst.mode;
   sized(inst, inst.rows);
   const text = typeof props.text === 'string' ? props.text : '';
-  if (text !== inst.known) {
+  const back = inst.sent.indexOf(text);
+  if (back >= 0) {
+    inst.sent.splice(0, back + 1);
+  } else if (text !== inst.known) {
     clearTimeout(inst.timer);
     inst.pending = false;
     inst.known = text;
+    inst.sent = [];
     inst.page.give({ type: 'props' });
     inst.page.give({ type: 'text', text });
   }
@@ -263,6 +279,7 @@ function release(inst) {
   inst.el = null;
   inst.send = null;
   inst.known = null;
+  inst.sent = [];
   inst.look = null;
   inst.finding = false;
   inst.copied = null;
