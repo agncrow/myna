@@ -168,6 +168,22 @@ test a_viewer_changes_nothing[]
     c = projects.close_project[]
     gone = rm[workspace.base[]]
 
+--- an interval the select does not offer (a manifest may say any number of
+--- seconds) is shown as what it is, and may be turned off: the select had
+--- shown off, the first it offers, while the scheduler went on
+test an_interval_of_the_manifests_own_is_shown[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    d = workspace.put_board['Sales', 300, true]
+    a = app[dashboards_page.render, wide = true, init = dashboards_page.opened]
+    assert[a.dashboard_every eq '5 min', a.dashboard_every]
+    assert['>5 min</option>' in html[a]]
+    change[a, 'dashboards_page.dashboard_every', 'off']
+    assert[workspace.board_every['Sales'] eq 0]
+    assert['>5 min</option>' not in html[a]]
+    gone = rm[workspace.code[]]
+
 --- a tile picked on one dashboard is no tile of another: its tab pressed,
 --- none is marked there, and Remove tile removes none
 test a_tile_is_picked_on_its_own_dashboard[]

@@ -127,9 +127,10 @@ derive run_output
     rounds = run_output_rounds
     return custom_dashboards.run_output[dashboard_list, output_open]
 
---- asks every-choices: custom code dashboards.every_choices, handed nothing
+--- asks every-choices: custom code dashboards.every_choices, handed dashboard-list
 derive every_choices
-    return custom_dashboards.every_choices[]
+    asked_at = now[]
+    return custom_dashboards.every_choices[dashboard_list]
 
 --- asks query-choices: custom code dashboards.query_choices, handed adding
 derive query_choices

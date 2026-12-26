@@ -54,7 +54,7 @@ flow:
     - { id: last-run, label: The program's last run in words, custom: dashboards.last_run, with: [dashboard-list], columns: [line], fresh: true }
     - { id: has-run, label: One row while a run of the program is kept, custom: dashboards.has_run, with: [dashboard-list], columns: [line], fresh: true }
     - { id: run-output, label: The last run's output while it is shown, custom: dashboards.run_output, with: [dashboard-list, output-open], columns: [said], fresh: true }
-    - { id: every-choices, label: The scheduler's intervals, custom: dashboards.every_choices, with: [], columns: [option] }
+    - { id: every-choices, label: The scheduler's intervals and the dashboard's own, custom: dashboards.every_choices, with: [dashboard-list], columns: [option], fresh: true }
     - { id: query-choices, label: The saved queries a tile may show, custom: dashboards.query_choices, with: [adding], columns: [option], fresh: true }
     - { id: draw-choices, label: How a tile is drawn, custom: dashboards.draw_choices, with: [adding], columns: [option] }
     - { id: with-queries, label: One row while the form is open and there are saved queries, custom: dashboards.with_queries, with: [adding], columns: [line], fresh: true }

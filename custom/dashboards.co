@@ -202,17 +202,32 @@ fn _every_words[]
 fn _every_seconds[]
     return [0, 60, 900, 3600, 86400]
 
-fn every_choices[]
-    return _options[_every_words[]]
+--- the intervals the select offers: the scheduler's, and the shown
+--- dashboard's own where its manifest says another (every 5 minutes)
+fn every_choices[current]
+    words = _every_words[]
+    own = _every_word[workspace.board_every[_shown[current]]]
+    if own not in words
+        words = push[words, own]
+    return _options[words]
 
---- an interval in seconds as the select names it ('' for one it does not)
+--- an interval in seconds as the select names it: one that is not the
+--- select's by the largest unit it is whole in
 fn _every_word[seconds]
+    if seconds lte 0
+        return 'off'
     secs = _every_seconds[]
     words = _every_words[]
     for i in range[len[secs]]
         if secs[i] eq seconds
             return words[i]
-    return ''
+    if seconds % 86400 eq 0
+        return '`int[seconds / 86400]` d'
+    if seconds % 3600 eq 0
+        return '`int[seconds / 3600]` h'
+    if seconds % 60 eq 0
+        return '`int[seconds / 60]` min'
+    return '`seconds` s'
 
 --- ---- the tiles ----
 
@@ -548,6 +563,8 @@ fn set_every[current, said, role, who]
         return name
     if name eq ''
         return error['there is no dashboard to refresh']
+    if said eq _every_word[workspace.board_every[name]]
+        return 1
     words = _every_words[]
     secs = _every_seconds[]
     for i in range[len[words]]
