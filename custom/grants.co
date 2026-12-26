@@ -5,7 +5,9 @@
 --- workspace holds). Granting, taking a grant away, sharing and taking a
 --- share back are an admin's or the project's owner's alone, refused here
 --- on the server whatever the page sends (`role` is the reader's role in
---- the workspace, `who` the signed-in reader, `*` where nobody signs in).
+--- the workspace, `who` the signed-in reader, `*` where nobody signs in);
+--- and each is done on the project named or not at all, so nothing is
+--- granted on another project once the one picked has left the workspace.
 --- Build writes the page (generated/access.co); this is what no query says.
 use frame, magpie
 use myna.workspace
@@ -34,6 +36,25 @@ fn _picked[project]
     if len[held] eq 0
         return ''
     return held[0]
+
+--- the project an action is done on: the one the page is on, or why there
+--- is none — a project picked that the workspace no longer holds (taken
+--- out, or renamed) is no reason to act on another
+fn _named[project]
+    if project ne '' and project not in _known[]
+        return error['the workspace has no project named `project`: open Access again and pick one']
+    return _picked[project]
+
+--- what a select of the page shows: the option chosen while its list holds
+--- it, else the list's first, which a browser shows where nothing is chosen
+--- and where what was chosen is another project's, from before the page went
+--- to this one ('' for a list of none). An action takes what is shown
+fn _shown[options, chosen]
+    if chosen in options
+        return chosen
+    if len[options] eq 0
+        return ''
+    return options[0]
 
 --- the picked project's folder: the open project's, or where the
 --- registry says it is
@@ -125,7 +146,9 @@ fn roles[]
 --- a grant given on the project picked (the first who can sign in where
 --- no user is picked): an admin's or the project's owner's alone
 fn give[project, user, to, role, who]
-    name = _picked[project]
+    name = _named[project]
+    if not name.ok
+        return error[name.reason]
     if not _may[name, role, who]
         return error['only an admin, or the project\'s owner, grants on it']
     whom = trim[user]
@@ -133,6 +156,8 @@ fn give[project, user, to, role, who]
         live = _active[]
         if len[live] gt 0
             whom = live[0]
+    else if whom not in _active[]
+        return error['`whom` is no user who can sign in: pick another']
     as_what = to
     if as_what eq ''
         as_what = 'viewer'
@@ -144,7 +169,9 @@ fn give[project, user, to, role, who]
 --- the grant of the user picked taken away: an admin's or the project's
 --- owner's alone
 fn take[project, picked_user, role, who]
-    name = _picked[project]
+    name = _named[project]
+    if not name.ok
+        return error[name.reason]
     if not _may[name, role, who]
         return error['only an admin, or the project\'s owner, takes a grant away']
     if access.role_in[picked_user, name] eq ''
@@ -167,19 +194,24 @@ fn _own[name]
 fn own_tables[project]
     return frame.new[option = _own[_picked[project]]]
 
---- whom the project picked may share with: each other project, then all
-fn share_targets[project]
-    name = _picked[project]
+--- whom a project may share with: each other project, then all
+fn _targets[name]
     found = _none[]
     for n in _known[]
         if n ne name
             found = push[found, n]
-    return frame.new[option = push[found, 'every project']]
+    return push[found, 'every project']
+
+fn share_targets[project]
+    return frame.new[option = _targets[_picked[project]]]
 
 fn _with_words[target]
     if target eq '*'
         return 'every project'
     return target
+
+fn _share_key[s]
+    return '`s.tbl`|`s.target`'
 
 --- the tables the project picked shares, each keyed by the table, a bar,
 --- and whom it is shared with
@@ -190,7 +222,7 @@ fn shares_out[project]
     withs = _none[]
     for s in workspace.table_shares[]
         if s.source eq name
-            shared = push[shared, '`s.tbl`|`s.target`']
+            shared = push[shared, _share_key[s]]
             tbls = push[tbls, s.tbl]
             withs = push[withs, _with_words[s.target]]
     return frame.new[share = shared, table = tbls, shared_with = withs]
@@ -224,37 +256,45 @@ fn shares_in[project]
             froms = push[froms, 'a table of `s.source`']
     return frame.new[table = found, from = froms]
 
---- a table of the project picked shared (its first where none is picked,
---- with every project where nobody is): an admin's or the owner's alone
+--- a table of the project picked shared: the table and the project the
+--- page's selects show (`_shown`), so with every project only where that is
+--- what is shown, and with none where the project chosen has left the
+--- workspace since. An admin's or the owner's alone
 fn share[project, tbl, target, role, who]
-    name = _picked[project]
+    name = _named[project]
+    if not name.ok
+        return error[name.reason]
     if not _may[name, role, who]
         return error['only an admin, or the project\'s owner, shares its tables']
-    t = tbl
-    if t eq ''
-        own = _own[name]
-        if len[own] gt 0
-            t = own[0]
-    whom = target
-    if whom eq 'every project' or whom eq ''
+    others = _targets[name]
+    if target ne '' and target ne name and target not in others
+        return error['the workspace has no project named `target`: pick another']
+    whom = _shown[others, target]
+    if whom eq 'every project'
         whom = '*'
-    r = workspace.put_share[name, t, whom, who, true]
+    r = workspace.put_share[name, _shown[_own[name], tbl], whom, who, true]
     if not r.ok
         return error[r.reason]
     return 1
 
 --- the share picked taken back: an admin's or the owner's alone
 fn stop_share[project, key, role, who]
-    name = _picked[project]
+    name = _named[project]
+    if not name.ok
+        return error[name.reason]
     if not _may[name, role, who]
         return error['only an admin, or the project\'s owner, takes a share back']
-    cut = split[key, '|']
-    if len[cut] ne 2
+    if key eq ''
         return error['pick a share first']
-    r = workspace.put_share[name, cut[0], cut[1], who, false]
-    if not r.ok
-        return error[r.reason]
-    return 1
+    --- (found by its key among the project's shares, never cut out of it: a
+    --- project's name may hold a bar)
+    for s in workspace.table_shares[]
+        if s.source eq name and _share_key[s] eq key
+            r = workspace.put_share[name, s.tbl, s.target, who, false]
+            if not r.ok
+                return error[r.reason]
+            return 1
+    return error['that share is taken back already']
 
 --- an admin and the project's owner grant, take a grant away, share and
 --- take a share back; a member who is no owner does none of them
@@ -300,4 +340,93 @@ test grants_and_shares_are_an_admins_or_an_owners[]
     assert[not stop_share['', key, 'member', 'cy'].ok and len[workspace.table_shares[]] eq 1]
     assert[stop_share['', key, 'member', 'bo'].ok, 'the owner takes it back']
     assert[len[workspace.table_shares[]] eq 0]
+    gone = rm[workspace.base[]]
+
+--- two projects of a workspace, One holding the table orders and Two the
+--- tables fills and quotes
+fn _two_projects[]
+    one = projects.test_project['one']
+    two = projects.test_project['two']
+    w = write['`one`/myna.json', projects.hello_manifest['One']]
+    w = write['`two`/myna.json', projects.hello_manifest['Two']]
+    r = projects._register[projects.project_of[one], true]
+    r = projects._register[projects.project_of[two], true]
+    a = magpie.batch['`one`/data/orders', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+    b = magpie.batch['`two`/data/fills', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+    c = magpie.batch['`two`/data/quotes', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+    return two
+
+--- a share is of the table and with the project the page's selects show,
+--- the first of each list where nothing is picked: with another project
+--- there, never with every one of them. A table picked of one project is
+--- not shared of the next, which shows its own first
+test a_share_is_what_the_selects_show[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    two = _two_projects[]
+    assert[two.ok]
+    listed = share_targets['One']
+    assert['`listed.option[0]`' eq 'Two', 'the select shows Two, the first of its list']
+    assert[share['One', '', '', 'admin', 'ann'].ok]
+    kept = workspace.table_shares[]
+    assert[len[kept] eq 1 and kept[0].tbl eq 'orders']
+    assert[kept[0].target eq 'Two', 'shared with `kept[0].target`, and the page showed Two']
+    assert[stop_share['One', 'orders|Two', 'admin', 'ann'].ok]
+    --- (Two is picked with One's table still in the select's fact)
+    assert[share['Two', 'orders', 'Two', 'admin', 'ann'].ok]
+    kept = workspace.table_shares[]
+    assert[len[kept] eq 1]
+    assert[kept[0].source eq 'Two' and kept[0].tbl eq 'fills', 'Two holds no orders: `kept[0].tbl` is shared']
+    assert[kept[0].target eq 'One']
+    assert[share['Two', 'quotes', 'every project', 'admin', 'ann'].ok]
+    wide = for s in workspace.table_shares[]
+        if s.target eq '*'
+            s.tbl
+    assert[wide eq ['quotes'], 'every project where that is picked']
+    assert[not share['Two', 'fills', 'Three', 'admin', 'ann'].ok, 'a project taken out since it was picked']
+    assert[len[workspace.table_shares[]] eq 2]
+    gone = rm[workspace.base[]]
+
+--- an action names its project: one that has left the workspace is
+--- refused, and nothing is done on the project the page falls back to
+test nothing_is_done_on_another_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['cy', 'Cy', '', 'made-up-pass', 'member'].ok]
+    two = _two_projects[]
+    assert[projects.forget[two].ok]
+    on = picked['Two']
+    assert['`on.name[0]`' eq 'One', 'the page shows the first the workspace holds']
+    refused = give['Two', 'cy', 'owner', 'admin', 'ann']
+    assert[not refused.ok]
+    assert['no project named Two' in refused.reason, refused.reason]
+    assert[len[access.grants[]] eq 0, 'no grant is given on One']
+    assert[not share['Two', '', '', 'admin', 'ann'].ok and len[workspace.table_shares[]] eq 0]
+    assert[give['One', 'cy', 'viewer', 'admin', 'ann'].ok]
+    --- (nor is a grant given to a user who was picked and can sign in no
+    --- more: the select shows another by then)
+    assert[access.set_active['cy', false].ok]
+    assert[not give['One', 'cy', 'owner', 'admin', 'ann'].ok and access.role_in['cy', 'One'] eq 'viewer']
+    assert[not take['Two', 'cy', 'admin', 'ann'].ok and access.role_in['cy', 'One'] eq 'viewer']
+    gone = rm[workspace.base[]]
+
+--- a share is taken back whatever the names are made of: a project's name
+--- may hold the bar its key is written with
+test a_share_with_a_barred_name_is_taken_back[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    two = _two_projects[]
+    w = write['`two`/myna.json', projects.hello_manifest['Q3 | Research']]
+    r = projects._register[projects.project_of[two], true]
+    assert[r.ok]
+    assert[share['One', 'orders', 'Q3 | Research', 'admin', 'ann'].ok]
+    out = shares_out['One']
+    assert['`out.shared_with[0]`' eq 'Q3 | Research']
+    assert[stop_share['One', '`out.share[0]`', 'admin', 'ann'].ok, 'taken back by its key']
+    assert[len[workspace.table_shares[]] eq 0]
+    assert[not stop_share['One', '`out.share[0]`', 'admin', 'ann'].ok, 'and once']
     gone = rm[workspace.base[]]

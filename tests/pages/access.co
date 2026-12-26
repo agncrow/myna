@@ -98,6 +98,45 @@ test tables_are_shared_and_taken_back[]
     assert[len[workspace.table_shares[]] eq 0]
     gone = rm[workspace.base[]]
 
+--- Share shares what its two selects show: with nothing picked, the first
+--- table with the first project of the list, never with every project; and
+--- once the page has gone to another project, that one's first table, with a
+--- table of the project before still the one picked last
+test share_shares_what_the_selects_show[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    for name in ['One', 'Two']
+        folder = projects.test_project[lower[name]]
+        w = write['`folder`/myna.json', projects.hello_manifest[name]]
+        r = projects._register[projects.project_of[folder], true]
+        assert[r.ok]
+    base = workspace.base[]
+    here = projects.projects[]
+    for p in here
+        t = 'orders'
+        if p.name eq 'Two'
+            t = 'fills'
+        w = magpie.batch['`p.folder`/data/`t`', frame.new[item = ['apples'], qty = [3]], by = ['item']]
+        assert[w.ok]
+    a = app[access_page.render, wide = true]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    change[a, 'access_page.acc_project', 'One']
+    assert[a.share_targets.option eq ['Two', 'every project']]
+    click[a, access_page.acc_share_pressed]
+    kept = workspace.table_shares[]
+    assert[len[kept] eq 1 and kept[0].tbl eq 'orders']
+    assert[kept[0].target eq 'Two', 'the page showed Two: shared with `kept[0].target`']
+    change[a, 'access_page.acc_share_table', 'orders']
+    change[a, 'access_page.acc_project', 'Two']
+    assert[a.own_tables.option eq ['fills']]
+    click[a, access_page.acc_share_pressed]
+    names = for s in workspace.table_shares[]
+        '`s.source` `s.tbl` `s.target`'
+    assert[names eq ['One orders Two', 'Two fills One'], join[names, ', ']]
+    gone = rm[workspace.base[]]
+
 --- where the page is not its design (design/pages/access.yaml), on the four
 --- displays: the desk's render for web, vr and ar, the 390-wide for mobile
 fn _faults[desk, phone]
