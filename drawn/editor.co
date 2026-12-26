@@ -35,9 +35,10 @@ use lory
 --- (its line and column: what lies between it and the caret is selected,
 --- nothing where they are one place), whether a press is being dragged,
 --- the changes made (to undo) and the ones undone (to redo), whether the
---- search is open and the words it looks for, and the look it is drawn
---- in (`dark` or `light`)
-struct Ed [lines, row, col, top, left, want, dirty, spin, ar, ac, drag, past, ahead, finding, needle, look]
+--- search is open and the words it looks for, the look it is drawn in
+--- (`dark` or `light`), and what ends its lines in the text it is of
+--- (`\n`, or `\r\n` as Windows writes them)
+struct Ed [lines, row, col, top, left, want, dirty, spin, ar, ac, drag, past, ahead, finding, needle, look, ends]
 
 --- a change made, kept for undo: where it began, what it took out and
 --- what it put in, the caret and the anchor before it and after it, and
@@ -69,11 +70,19 @@ fn of_text[words]
     lines = split[t, '\n']
     if len[lines] eq 0
         lines = ['']
-    Ed[lines, 0, 0, 0, 0, 0, false, 0.0, 0, 0, false, _no_changes[], _no_changes[], false, '', 'dark']
+    Ed[lines, 0, 0, 0, 0, 0, false, 0.0, 0, 0, false, _no_changes[], _no_changes[], false, '', 'dark', _ends_of[words, len[lines] - 1]]
 
---- the editor's text, its lines joined
+--- what ends the lines of a text with `breaks` line breaks: `\r\n` where
+--- more than half of them are (a text with both is given back with the
+--- one most of its lines have)
+fn _ends_of[words, breaks]
+    if (len[split[words, '\r\n']] - 1) * 2 gt breaks
+        return '\r\n'
+    '\n'
+
+--- the editor's text, its lines joined as they were in the text it is of
 fn text_of[ed]
-    join[ed.lines, '\n']
+    join[ed.lines, ed.ends]
 
 --- ---- sizes, in CSS pixels ----
 
@@ -1205,6 +1214,20 @@ test typing_makes_lines_and_the_caret_follows[]
     ed.row eq 4
     ed.col eq 1
     text_of[ed] eq 'fn f[x]\n    return x\n    log[1]a\nb\nc'
+
+test a_text_keeps_the_line_ends_it_came_with[]
+    ed = insert[at[of_text['a = 1\r\nb = 2\r\n'], 0, 5], '0']
+    ed.lines eq ['a = 10', 'b = 2', '']
+    text_of[ed] eq 'a = 10\r\nb = 2\r\n'
+    text_of[newline[ed]] eq 'a = 10\r\n\r\nb = 2\r\n'
+    --- (a paste's own are the text's)
+    text_of[insert[of_text['a\nb'], 'x\r\ny']] eq 'x\nya\nb'
+    text_of[insert[of_text['a\r\nb'], 'x\ny']] eq 'x\r\nya\r\nb'
+    --- (both in one text: the one most of its lines have)
+    text_of[of_text['a\r\nb\r\nc\nd']] eq 'a\r\nb\r\nc\r\nd'
+    text_of[of_text['a\r\nb\nc\nd']] eq 'a\nb\nc\nd'
+    text_of[of_text['one line']] eq 'one line'
+    text_of[of_text['']] eq ''
 
 test backspace_and_delete_join_lines[]
     ed = at[of_text['ab\ncd'], 1, 0]
