@@ -793,14 +793,13 @@ fn _manifest_in[j]
 fn current_manifest[]
     return manifest_of[code[]]
 
---- text as JSON writes it, in quotes
+--- text as JSON writes it, in quotes, every character of it (a control
+--- character pasted into a name is no JSON as it is)
 fn _jtext[s]
-    out = replace[s, '\\', '\\\\']
-    out = replace[out, '"', '\\"']
-    out = replace[out, '\n', '\\n']
-    out = replace[out, '\r', '\\r']
-    out = replace[out, '\t', '\\t']
-    return '"`out`"'
+    written_as = encode['`s`']
+    if not written_as.ok
+        return '""'
+    return written_as
 
 fn _jtexts[texts]
     quoted = for t in texts
@@ -2078,6 +2077,26 @@ test a_manifest_that_cannot_be_read_is_left_as_it_is[]
     gone = rm[f]
     assert[put_setting['side', 'open'].ok]
     assert[setting['side', ''] eq 'open']
+    gone = rm[base[]]
+
+--- every character a reader writes comes back, a control character pasted
+--- with the words among them: the file stays JSON, and what else it holds
+--- stays with it
+test a_control_character_in_a_name_is_written_as_json[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    odd = '`char[1]`a`char[8]`b`char[11]`c`char[12]`d`char[27]`e`char[31]` "q" \\ \n\r\t é 日本'
+    assert[put_setting['limit', '90'].ok]
+    assert[put_setting['note', odd].ok]
+    assert[setting['note', ''] eq odd]
+    assert[setting['limit', ''] eq '90', 'the settings beside it are still there']
+    assert[put_board[odd, 60, true].ok]
+    assert[dashboards[] eq [odd]]
+    assert[put_query['odd', map[verb = 'search', table = 'notes', words = odd], '2026-11-05T10:00:00Z', true].ok]
+    assert[saved_query['odd']['words'] eq odd]
+    assert[put_ws_name['Lab `odd`'].ok]
+    assert[ws_name[] eq trim['Lab `odd`']]
     gone = rm[base[]]
 
 --- a file is written beside its place and moved there whole, so who reads
