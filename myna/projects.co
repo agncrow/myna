@@ -25,6 +25,7 @@
 --- otherwise.
 use frame, magpie
 use myna.workspace
+use myna.engine
 use myna.queries
 use myna.tiles
 
@@ -601,11 +602,12 @@ fn run_tool[folder, tool, path, limit]
     said = _output_of[r.stdout]
     return Ran[tool, r.status, _whole_of[said[1]], said[0]]
 
---- the wrapper a program runs under: it stops the program after `limit`
---- seconds and ends the output with the milliseconds the run took (a
---- handler's clock stands still while it runs, so the run is timed here)
+--- the wrapper a program runs under (engine.held_to): it stops the program,
+--- and what the program started, after `limit` seconds, keeps so much of
+--- what it prints, and ends the output with the milliseconds the run took
+--- (a handler's clock stands still while it runs, so the run is timed there)
 fn _timed[limit]
-    return 'perl -MTime::HiRes=time -e \'$l = shift; $t = time; $pid = fork; if (!$pid) { exec @ARGV; exit 127 } $SIG{ALRM} = sub { kill 9, $pid; print "\\nstopped after $l s\\n" }; alarm $l; waitpid($pid, 0); $c = $? >> 8; $c = 124 if $? & 127; printf "\\n:::ms %d\\n", (time - $t) * 1000; exit $c\' `limit`'
+    return engine.held_to[limit, 124, told = true]
 
 --- a run's output without the wrapper's last line, and the milliseconds
 --- that line says ('-1' where it is missing)
@@ -761,6 +763,7 @@ test a_project_is_opened_run_and_closed[]
     w = write['`folder`/bin/dashboards_hello', '#!/bin/sh\nsleep 5\necho never\n']
     slow = run_program[folder, 'dashboards/hello.co', [], 1]
     assert[slow.status eq 124]
+    assert[slow.ms lt 4500, 'stopped with the programs it started, not when they end (`slow.ms` ms)']
     assert['stopped after 1 s' in slow.output]
     assert[not ('never' in slow.output)]
     --- a source changed: the binary is stale, and the program is interpreted

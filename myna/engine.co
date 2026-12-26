@@ -13,6 +13,7 @@
 --- A generated app runs a notebook too (`kept_run`): an action of a flow
 --- written as a notebook hands its inputs to the first cell, and the last
 --- cell's answer is kept as a table a question of the flow reads after.
+use sys as sx
 use myna.workspace
 
 --- a count of cells as a loop walks it: none below zero, and a notebook
@@ -135,21 +136,72 @@ fn program[sources, upto]
         parts = push[parts, 'log[\'@@name `n` \`type[`n`]\`\']']
     return join[parts, '\n']
 
---- the program written as .runs/<file>.co in the data folder given and
---- run there by the crow on the PATH, stopped after `limit` seconds
---- the program written into the data folder and run there, stopped after
---- `limit` seconds; `base` is the server's own folder by its whole path
---- (workspace.base_path), '' to tell the program none
+--- how much of what a cell prints is kept, in bytes: far more than a page
+--- shows a reader, and little enough to hold and to send
+fn _most[]
+    return 1000000
+
+--- the program (in Perl, which every system Myna runs on has) that starts
+--- another and holds it to a time and to how much it prints; `held_to`
+--- says how. Its words: the seconds, the status of a run stopped at them,
+--- the bytes kept, 1 to say where it was stopped and how long it took,
+--- the program's own file and the name it is shown by, and the command
+fn _holder[]
+    parts = ['($l, $late, $most, $told, $f, $as) = splice @ARGV, 0, 6; $t = time; $n = $cut = $stop = $done = $more = 0; $b = $z = ""; $open = 1;']
+    parts = push[parts, 'pipe R, W; $p = fork; if (!defined $p) { print "no process could be started: $!\n"; exit 127 }']
+    --- (its own alarm, a little later, is for a run whose holder was killed)
+    parts = push[parts, 'if (!$p) { setpgrp 0, 0; alarm $l + 5; close R; open STDIN, "<", "/dev/null"; open STDOUT, ">&W"; open STDERR, ">&W"; close W; exec @ARGV; print STDERR "cannot start $ARGV[0]: $!\n"; exit 127 }']
+    parts = push[parts, 'close W; $| = 1; $SIG{$_} = sub { kill 9, -$p; unlink $f if $f ne ""; exit 130 } for qw(INT TERM HUP PIPE);']
+    parts = push[parts, 'sub over { if ($cut) { if ($cut > length $z) { $z =~ s/^[^\n]*\n(?=.)//s or $z =~ s/^[\x80-\xBF]+// } $m = $cut - length $z; print "... $m bytes are left out here\n" if $m; print $z } $n = $cut = 0; $z = "" }']
+    parts = push[parts, 'sub said { my $x = shift; $x =~ s/\Q$f\E/$as/g if $f ne ""; if ($x =~ /^\x40\x40(cell|end|name|answer) /) { over(); print $x; return } if (!$cut && $n + length $x <= $most) { $n += length $x; print $x; return } my $y = substr $x, 0, $cut ? 0 : $most - $n; $y =~ s/[\xC0-\xFF][\x80-\xBF]*\z//; print "$y\n" if $y ne ""; $cut += length($x) - length($y); $z .= substr $x, length $y; $z = substr $z, -2000 if length $z > 8000 }']
+    parts = push[parts, 'vec($w = "", fileno(R), 1) = 1; while (!$done || $more) { if (!$done && waitpid($p, 1) == $p) { $c = $?; $done = 1 } if (time - $t > $l) { last if $done; if (!$stop) { kill 9, -$p; $stop = 1 } } if (!$open) { select undef, undef, undef, 0.02 if !$done; next }']
+    parts = push[parts, '$more = select($s = $w, undef, undef, $done ? 0 : 0.1) > 0; if ($more) { if (sysread R, $x, 65536) { $b .= $x; while (($i = index $b, "\n") >= 0) { said(substr $b, 0, $i + 1, "") } if (length $b > $most) { said($b); $b = "" } } else { $open = $more = 0 } } }']
+    parts = push[parts, 'said($b) if $b ne ""; over(); unlink $f if $f ne ""; print "\nstopped after $l s\n" if $told && $stop; printf "\n:::ms %d\n", (time - $t) * 1000 if $told; exit($stop ? $late : $c & 127 ? 128 + ($c & 127) : $c >> 8)']
+    return join[parts, ' ']
+
+--- the shell's words that run the command after them and hold it to a time
+--- and to how much it prints. It runs as a group of its own, so what it
+--- started — a cell's `shell[…]`, a program's own programs — is stopped
+--- with it after `limit` seconds (within a second of them), and the run is
+--- over when the command ends, whatever it left running. What it prints is
+--- passed on up to `_most[]` bytes a cell, then its last lines, with how
+--- many bytes were left out between them: a loop that prints writes
+--- hundreds of megabytes in its minute, all of which the server would hold
+--- and send a page. A run stopped at its limit ends with the status
+--- `late`, one a signal ended with 128 and the signal. It is stopped too
+--- where the server is interrupted, or is gone when the run next prints.
+--- `file` is the command's own program, removed when it ends, and `shown`
+--- what its words call it; with `told` the last lines say where it was
+--- stopped and the milliseconds it took
+fn held_to[limit, late, told = false, file = '', shown = '']
+    says = 0
+    --- (the clock with a second's parts is no part of every Perl: it is
+    --- asked for only where the time is told)
+    clock = ''
+    if told
+        says = 1
+        clock = '-MTime::HiRes=time '
+    return 'perl `clock`-e `workspace.sq[_holder[]]` `limit` `late` `_most[]` `says` `workspace.sq[file]` `workspace.sq[shown]`'
+
+--- the program written into the data folder and run there by the crow on
+--- the PATH, stopped after `limit` seconds; `base` is the server's own
+--- folder by its whole path (workspace.base_path), '' to tell the program
+--- none. The file is this run's own, under .runs/, removed when it ends
+--- (two readers run one notebook at once, and two notebooks' names can
+--- make one file's); what the run prints calls it .runs/<file>.co
 fn run[home, file, src, limit, base]
     if not exists['`home`/.runs']
         made = mkdir['`home`/.runs']
-    wrote = write['`home`/.runs/`file`.co', src]
+    shown = '.runs/`file`.co'
+    mine = '.runs/`file`.`sx.hex[sx.random[6]]`.co'
+    wrote = write['`home`/`mine`', src]
     if not wrote.ok
         return error[wrote.reason, 'myna']
     told = ''
     if base ne ''
-        told = 'MYNA_DATA=\'`base`\' '
-    return shell['cd \'`home`\' && `told`perl -e \'alarm shift; exec @ARGV\' `limit` crow run -i .runs/`file`.co 2>&1']
+        told = 'MYNA_DATA=`workspace.sq[base]` '
+    held = held_to[limit, 142, file = mine, shown = shown]
+    return shell['cd `workspace.sq[home]` && `told``held` crow run -i `workspace.sq[mine]` 2>&1']
 
 --- the cell a program's line lies in
 fn _cell_of[n, firsts]
@@ -294,6 +346,10 @@ fn _state[i, seen, last, done, refused, status]
     if done
         return 'ok'
     if refused gte 0
+        --- (a run stopped at its limit before it printed a mark was not
+        --- refused: Crow was still reading it)
+        if i eq refused and status eq 142
+            return 'timeout'
         if i eq refused
             return 'refused'
         return 'skipped'
@@ -475,6 +531,8 @@ fn kept_run[home, path, handed, given_values, given_kinds, table, key_cols, limi
     r = run[home, 'kept_`slug[table]`', src, limit, base]
     if not r.ok
         return r
+    if r.status eq 142
+        return error['it was stopped after `limit` s, before its answer was kept', 'myna']
     for line in split[r.stdout, '\n']
         if starts[line, '@@kept ']
             return int[slice[line, 7, len[line]]]
@@ -540,6 +598,89 @@ test a_refusal_is_shown_under_the_cell_it_names[]
 test a_cell_that_runs_too_long_is_stopped[]
     out = '@@cell 0 100.000\nstarted'
     assert[states[out, 1, 142, 'n', [2]] eq ['timeout']]
+    --- (stopped while Crow still read the program: no cell was refused)
+    assert[states['', 2, 142, 'n', [2, 4]] eq ['timeout', 'skipped']]
+
+--- a run stopped at its limit is stopped with every program it started,
+--- one in the background too, and comes back then; one that ends leaves
+--- what it started, and comes back when it ends
+test a_run_is_stopped_with_what_it_started[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    noted = '`workspace.base[]`/pid'
+    line = 'echo begun; sh -c \'echo $$ > `noted`; sleep 20\' & sleep 20; echo never'
+    began = float[now[]]
+    r = shell['`held_to[2, 142]` sh -c `workspace.sq[line]` 2>&1']
+    took = float[now[]] - began
+    assert[r.status eq 142, r.stdout]
+    assert[r.stdout eq 'begun', r.stdout]
+    assert[took lt 15.0, 'back at the limit, not when the last program ends (`took` s)']
+    pid = int[trim[read[noted]]]
+    tries = 0
+    while sx.alive[pid] and tries lt 100
+        sleep[20]
+        tries = tries + 1
+    assert[not sx.alive[pid], 'the program it had started is stopped too']
+    line = 'sh -c \'echo $$ > `noted`; sleep 20\' & sleep 1; echo done; exit 3'
+    began = float[now[]]
+    r = shell['`held_to[60, 142]` sh -c `workspace.sq[line]` 2>&1']
+    took = float[now[]] - began
+    assert[r.status eq 3 and r.stdout eq 'done', '`r.status` `r.stdout`']
+    assert[took lt 15.0, 'over when the command ends (`took` s)']
+    pid = int[trim[read[noted]]]
+    assert[sx.alive[pid], 'a program left running on purpose runs on']
+    ended = shell['kill `pid`']
+    --- (ended by a signal, not by its limit)
+    line = 'kill -9 $$'
+    r = shell['`held_to[60, 142]` sh -c `workspace.sq[line]` 2>&1']
+    assert[r.status eq 137, '`r.status`']
+    gone = rm[workspace.base[]]
+
+--- a loop that prints is kept up to a million bytes a cell, then its last
+--- lines, what is between them counted: the cells after it and the marks
+--- are read back as ever
+test a_run_prints_so_much_and_no_more[]
+    line = 'print "\\x40\\x40cell 0 100.0\\n"; print "$_ ", "é" x 50, "\\n" for 1 .. 40000; print "\\x40\\x40cell 1 101.0\\nshort\\n\\x40\\x40end 102.0\\n\\x40\\x40name x int\\n"'
+    r = shell['`held_to[60, 142]` perl -e `workspace.sq[line]` 2>&1']
+    assert[r.status eq 0, slice[r.stdout, 0, 200]]
+    outs = outputs[r.stdout, 2, 'n', [2, 4]]
+    assert[len[outs[0]] lt 1010000, '`len[outs[0]]` characters']
+    assert[starts[outs[0], '1 éééé'], 'its beginning']
+    lines = split[outs[0], '\n']
+    assert[starts[lines[len[lines] - 1], '40000 éééé'], 'and its end: `lines[len[lines] - 1]`']
+    assert[' bytes are left out here\n' in outs[0]]
+    assert[outs[1] eq 'short']
+    assert[states[r.stdout, 2, 0, 'n', [2, 4]] eq ['ok', 'ok']]
+    assert[kinds[r.stdout] eq ['x int']]
+    line = 'print "x" x 3000000'
+    r = shell['`held_to[60, 142]` perl -e `workspace.sq[line]` 2>&1']
+    assert[len[r.stdout] lt 1010000, 'one line of three million letters']
+
+--- each run has a file of its own, gone when the run ends, so two readers
+--- who run one notebook at once, or two notebooks whose names make one
+--- file's, never run each other's cells; what a run prints calls the file
+--- by the name its reader handed
+test each_run_has_a_program_of_its_own[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    home = workspace.home[]
+    lists = ['for f in ls[\'.runs\']\n    log[f]']
+    seen = []
+    for i in [1, 2]
+        r = run[home, 'n', program[lists, 1], 120, workspace.base_path[]]
+        assert[r.ok and r.status eq 0, r.stdout]
+        one = outputs[r.stdout, 1, 'n', starts_at[lists, 1]][0]
+        assert[starts[one, 'n.'] and ends[one, '.co'] and one ne 'n.co' and one not in seen, one]
+        seen = push[seen, one]
+        assert[ls['`home`/.runs'] eq []]
+    cells = ['x = 1', 'log[nosuch[x]]']
+    firsts = starts_at[cells, 2]
+    r = run[home, 'n', program[cells, 2], 120, workspace.base_path[]]
+    assert[states[r.stdout, 2, r.status, 'n', firsts] eq ['skipped', 'refused'], r.stdout]
+    assert[starts[outputs[r.stdout, 2, 'n', firsts][1], 'line 1, column 5: '], r.stdout]
+    gone = rm[workspace.base[]]
 
 test the_tables_a_notebook_reads_and_writes_are_named[]
     cells = ['orders = magpie.latest[\'orders\']\nw = magpie.batch[\'by_item\', f, by = [\'item\']]', 's = magpie.summary[\'orders\', by = [\'item\']]\nn = magpie.head[\'_runs\']']
