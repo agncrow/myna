@@ -146,7 +146,7 @@ figure.pair figcaption { grid-column: 1 / -1; }
   <p class="links"><a href="book/">Read the book</a><span aria-hidden="true">·</span><a href="https://github.com/agncrow/myna">GitHub</a></p>
   <p class="lede">A team that works with data usually keeps its work in several places: a catalog of tables, notebooks, saved queries and dashboards, a tracking server for experiments, a registry of models, and a scheduler that runs it all.</p>
   <p class="intro">Each of those keeps its own records in its own store, and the team keeps them in step.</p>
-  <p class="intro key"><b>Myna keeps all of it in one folder of Magpie logs.</b> The notebooks' tables, the saved queries, the dashboards' tiles, every run of every experiment and every version of every model are rows of logs side by side. Every page is derived from those logs.</p>
+  <p class="intro key"><b>Myna keeps all of it in one folder.</b> The notebooks, the saved queries and the dashboards are files of the project, which git keeps. The tables the notebooks write, every run of every experiment and every version of every model are rows of Magpie logs, side by side. Every page is derived from the files and the logs.</p>
   <p class="intro">Myna is written entirely in Crow, and its pages are Crow views, so there is no Python, no JavaScript framework and no second database. Its experiments and models do what MLflow does and answer MLflow's own Python client.</p>
 
   <nav class="toc" aria-label="Contents">
@@ -181,15 +181,16 @@ figure.pair figcaption { grid-column: 1 / -1; }
 
 <section class="prose" id="folder">
 <h3>One folder, every page</h3>
-<p>Everything Myna keeps is in one folder, the workspace. Each piece is a Magpie log. A change is a new row, and a read takes the latest row per key, so nothing is edited in place and the history of every record is kept.</p>
+<p>Everything Myna keeps of a project is in one folder. What people write is files, so it is edited in any editor, reviewed as code, and its history is git's. What the work produces is Magpie logs in the project's data folder: a change is a new row, and a read takes the latest row per key, so nothing is edited in place and the history of every record is kept.</p>
 <div class="tablewrap"><table class="prose-table">
-<thead><tr><th>Page</th><th>What it keeps</th><th>Log</th></tr></thead>
+<thead><tr><th>Page</th><th>What it keeps</th><th>File or log</th></tr></thead>
 <tbody>
-<tr><td>Notebooks</td><td>every version of every cell, every run and its output</td><td><code>_notebooks</code>, <code>_runs</code></td></tr>
-<tr><td>Query, Dashboards</td><td>saved queries, dashboards and their tiles</td><td><code>_queries</code>, <code>_dashboards</code>, <code>_tiles</code></td></tr>
-<tr><td>Jobs</td><td>the notebooks' schedules</td><td><code>_schedules</code></td></tr>
-<tr><td>Experiments, Models</td><td>experiments, runs, params, metrics, tags, datasets, models, versions, aliases, traces</td><td><code>_ml_*</code>, and files in <code>.mlartifacts/</code></td></tr>
-<tr><td>Catalog</td><td>the tables the notebooks write</td><td>any other name</td></tr>
+<tr><td>Code</td><td>the notebooks and the project's other files; every run and its output</td><td><code>notebooks/&lt;name&gt;.co</code>; the log <code>_runs</code></td></tr>
+<tr><td>Query</td><td>the saved queries</td><td><code>queries/&lt;name&gt;.json</code></td></tr>
+<tr><td>Dashboards</td><td>the dashboards and their tiles; each tile's last answer</td><td><code>myna.json</code>; the log <code>_answers</code>, and files in <code>.tiles/</code></td></tr>
+<tr><td>Jobs</td><td>the schedules</td><td><code>myna.json</code></td></tr>
+<tr><td>Experiments, Models</td><td>experiments, runs, params, metrics, tags, datasets, models, versions, aliases, traces</td><td>the logs <code>_ml_*</code>, and files in <code>.mlartifacts/</code></td></tr>
+<tr><td>Catalog</td><td>the tables the notebooks write</td><td>a log of any other name</td></tr>
 </tbody></table></div>
 <p>A notebook's table and an experiment's metrics are the same kind of thing, a log, so the Catalog lists one beside the other, and a dashboard can chart either.</p>
 </section>
@@ -202,8 +203,8 @@ figure.pair figcaption { grid-column: 1 / -1; }
 
 <section class="prose" id="notebooks">
 <h3>Notebooks</h3>
-<p>A notebook is a list of cells of Crow. A run takes the cells top to bottom as one program, run by the installed crow in the workspace's folder. A name one cell sets is there in the next, and a table a cell writes is a Magpie log beside the others.</p>
-<p>Each cell shows its output, its status and its time. A stop or a refusal appears under the cell it names, and the cells after it are skipped. Every save is a version and every run is kept with its output, so History can open an old run or restore an old version.</p>
+<p>A notebook is a list of cells of Crow. A run takes the cells top to bottom as one program, run by the installed crow in the project's data folder. A name one cell sets is there in the next, and a table a cell writes is a Magpie log beside the others.</p>
+<p>Each cell shows its output, its status and its time. A stop or a refusal appears under the cell it names, and the cells after it are skipped. Every run is kept with its output, and a notebook's versions are the commits git holds of its file, so History can open an old run or restore an old version.</p>
 </section>
 
 <section class="prose" id="queries">
@@ -310,7 +311,7 @@ done = tracking.end_run[run, 'FINISHED']</code></pre>
 <p>Myna is a Crow program at <a href="https://github.com/agncrow/myna">github.com/agncrow/myna</a>, source-available under the Business Source License 1.1, as Magpie is: free for development, testing and non-commercial use, and for commercial production on one machine per application, with each version becoming Apache-2.0 four years after it is published. The <a href="book/licensing.html">licensing page</a> says this in plain words.</p>
 <p>The Myna book walks through every page, the calls a notebook makes, MLflow's HTTP API, serving and evaluation, and the tests: <a href="book/">the book</a>.</p>
 <div class="closing">
-<p>Myna's idea is that a team's data work can live in one folder: tables, questions, dashboards, experiments and models side by side as logs, with every page derived from them.</p>
+<p>Myna's idea is that a team's data work can live in one folder: tables, questions, dashboards, experiments and models side by side, as files and logs, with every page derived from them.</p>
 </div>
 </section>
 </main>
