@@ -12,7 +12,10 @@
 --- back, or one whose user was deactivated, is refused.
 ---
 --- A workspace with no users is one person's own machine: its pages ask
---- for no sign-in and its routes for no token.
+--- for no sign-in and its routes for no token. Its reader's browser is on
+--- that machine too, with any page of the web open in it, and such a page
+--- can send a request here: a call that changes something is refused where
+--- the browser says (`Origin`) that a page of another address sent it.
 use web, frame, magpie
 use sys as sx
 use myna.workspace
@@ -142,11 +145,26 @@ fn carried[headers]
         return ''
     return trim[slice[h, 7, len[h]]]
 
+--- whether a page of another address sent a request: a browser names in
+--- `Origin` the address of the page that sends it, and in `Host` the one it
+--- is sent to. A caller that is no browser names no `Origin`. (Crow holds
+--- the live page's own socket to the same rule.)
+fn _from_elsewhere[headers]
+    if 'origin' not in headers
+        return false
+    if 'host' not in headers
+        return true
+    cut = split[lower[trim[str[headers['origin']]]], '://']
+    return cut[-1] ne lower[trim[str[headers['host']]]]
+
 --- why a request may not do a verb (`read`, `write`) in the open
 --- project, '' where it may: `unauthenticated: …` where no token says who
---- calls, `denied: …` where its user may not
+--- calls, `denied: …` where its user may not, or where a page of another
+--- address would change a workspace that asks nobody who they are
 fn refusal[headers, verb]
     if not access.has_users[]
+        if verb ne 'read' and _from_elsewhere[headers]
+            return 'denied: a page of another address sent this (its Origin is not this server\'s Host), and this workspace, which has no users, takes no change from one'
         return ''
     t = carried[headers]
     if t eq ''
@@ -185,6 +203,24 @@ fn code_of[refused]
     if starts[refused, 'denied']
         return 'PERMISSION_DENIED'
     return 'UNAUTHENTICATED'
+
+--- a workspace with no users asks for no token, and still takes no change
+--- from a page of another address open in the same browser; what is no
+--- browser, and this server's own pages, change it as they did
+test a_page_of_another_address_changes_nothing[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[refusal[map[host = '127.0.0.1:3800'], 'write'] eq '', 'no browser: MLflow\'s client, curl']
+    assert[refusal[map[host = '127.0.0.1:3800', origin = 'http://127.0.0.1:3800'], 'write'] eq '', 'a page of this server']
+    assert[refusal[map[host = 'myna.test', origin = 'https://Myna.test'], 'write'] eq '']
+    for origin in ['https://elsewhere.example', 'http://127.0.0.1:9999', 'null', 'https://127.0.0.1:3800.elsewhere.example']
+        theirs = map[host = '127.0.0.1:3800', origin = origin]
+        no = refusal[theirs, 'write']
+        assert[starts[no, 'denied'], '`origin` changes the workspace']
+        assert[status_of[no] eq 403 and code_of[no] eq 'PERMISSION_DENIED']
+        assert[refusal[theirs, 'read'] eq '', 'a browser hands it no answer']
+    gone = rm[workspace.base[]]
 
 --- a workspace with no users asks for no token; with users, a call needs
 --- a live token of an active user, and does what that user may in the open

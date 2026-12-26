@@ -122,7 +122,9 @@ everything, a member what their grant allows. Without a token a call is
 answered 401, and 403 where its user may not.
 
 A workspace with no users asks for no token, as it asks for no sign-in.
-What is still to build is listed in `docs/platform.md`.
+It still takes no change from a page of another address that is open in
+the same browser: such a call is answered 403. What is still to build is
+listed in `docs/platform.md`.
 
 ## Sharing tables
 
