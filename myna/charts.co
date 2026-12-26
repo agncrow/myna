@@ -26,6 +26,13 @@ fn _to[v, scale]
 fn _fixed[v]
     return str[_to[v, 100.0]]
 
+--- a name as the picture's text: one with `&` or `<` in it as it is makes
+--- the whole picture no SVG, and the page shows none of it
+fn _said[name]
+    out = replace['`name`', '&', '&amp;']
+    out = replace[out, '<', '&lt;']
+    return replace[out, '>', '&gt;']
+
 --- a number on an axis, short: 1200 is 1.2k, 0.000123 is 1.23e-4
 fn tick_text[v]
     a = abs[v]
@@ -93,7 +100,11 @@ fn _span_of[series, of_x]
     if not seen
         return Span[0.0, 1.0]
     if hi eq lo
-        return Span[lo - 0.5, hi + 0.5]
+        --- (half of one is nothing beside a number past 2^53)
+        room = 0.5
+        if lo - room eq lo or hi + room eq hi
+            room = abs[lo] / 100.0
+        return Span[lo - room, hi + room]
     return Span[lo, hi]
 
 --- a span widened by a twentieth at each end: a point at the edge of a
@@ -127,7 +138,7 @@ fn lines_svg[series, x_name, width, height]
         gx = left + f * plot_w
         xv = xs.lo + f * (xs.hi - xs.lo)
         pieces = push[pieces, '<text x="`_fixed[gx]`" y="`_fixed[h - bottom + 16.0]`" text-anchor="middle" fill="#888">`tick_text[xv]`</text>']
-    pieces = push[pieces, '<text x="`_fixed[w - right]`" y="`_fixed[h - 2.0]`" text-anchor="end" fill="#888">`x_name`</text>']
+    pieces = push[pieces, '<text x="`_fixed[w - right]`" y="`_fixed[h - 2.0]`" text-anchor="end" fill="#888">`_said[x_name]`</text>']
     --- each series a path, broken where a value is not finite
     for si in range[len[sorted]]
         s = sorted[si]
@@ -177,13 +188,13 @@ fn scatter_svg[names, xs, ys, x_name, y_name, width, height]
         pieces = push[pieces, '<line x1="`_fixed[left]`" y1="`_fixed[gy]`" x2="`_fixed[w - right]`" y2="`_fixed[gy]`" stroke="#8884" stroke-width="1"/>']
         pieces = push[pieces, '<text x="`_fixed[left - 6.0]`" y="`_fixed[gy + 4.0]`" text-anchor="end" fill="#888">`tick_text[ysp.lo + f * (ysp.hi - ysp.lo)]`</text>']
         pieces = push[pieces, '<text x="`_fixed[left + f * plot_w]`" y="`_fixed[h - bottom + 16.0]`" text-anchor="middle" fill="#888">`tick_text[xsp.lo + f * (xsp.hi - xsp.lo)]`</text>']
-    pieces = push[pieces, '<text x="`_fixed[w - right]`" y="`_fixed[h - 2.0]`" text-anchor="end" fill="#888">`x_name` →</text>']
-    pieces = push[pieces, '<text x="`_fixed[left]`" y="10" fill="#888">↑ `y_name`</text>']
+    pieces = push[pieces, '<text x="`_fixed[w - right]`" y="`_fixed[h - 2.0]`" text-anchor="end" fill="#888">`_said[x_name]` →</text>']
+    pieces = push[pieces, '<text x="`_fixed[left]`" y="10" fill="#888">↑ `_said[y_name]`</text>']
     for i in range[len[xs]]
         if _finite[xs[i]] and _finite[ys[i]]
             px = left + (xs[i] - xsp.lo) / (xsp.hi - xsp.lo) * plot_w
             py = top + plot_h - (ys[i] - ysp.lo) / (ysp.hi - ysp.lo) * plot_h
-            pieces = push[pieces, '<circle cx="`_fixed[px]`" cy="`_fixed[py]`" r="5" fill="`colour_of[i]`"><title>`names[i]`</title></circle>']
+            pieces = push[pieces, '<circle cx="`_fixed[px]`" cy="`_fixed[py]`" r="5" fill="`colour_of[i]`"><title>`_said[names[i]]`</title></circle>']
     pieces = push[pieces, '</svg>']
     return join[pieces, '']
 
@@ -218,3 +229,18 @@ test charts_fit_their_values_and_break_at_nan[]
     dots = scatter_svg[['a', 'b'], [1.0, 2.0], [3.0, nan], 'lr', 'rmse', 300, 200]
     assert[len[split[dots, '<circle']] eq 2]
     assert[starts[data_url['<svg/>'], 'data:image/svg+xml;base64,']]
+
+--- a run's name and a metric's are any text, and the picture stays one
+test names_are_text_in_the_picture[]
+    dots = scatter_svg[['a & b <c>'], [1.0], [2.0], 'p&l', 'loss<1', 300, 200]
+    for said in ['<title>a &amp; b &lt;c&gt;</title>', '>p&amp;l →</text>', '>↑ loss&lt;1</text>']
+        assert[said in dots, '`said` in `dots`']
+    lined = lines_svg[[Series['loss', [0.0, 1.0], [1.0, 2.0]]], 'time & step', 400, 200]
+    assert['>time &amp; step</text>' in lined]
+
+--- a value that never changes is a level line in the middle of the plot,
+--- however large it is
+test a_constant_is_a_line_in_the_middle[]
+    for v in [0.97, 0.0, -3.0, 100000000000000000.0, 1760000000000000000.0]
+        drawn = lines_svg[[Series['n', [0.0, 1.0, 2.0], [v, v, v]]], 'step', 400, 200]
+        assert['d="M56,92 L222,92 L388,92"' in drawn, '`v`: `drawn`']
