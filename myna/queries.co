@@ -134,11 +134,13 @@ fn newest_rows[dir, table, columns, n]
             return error['`table` has no column `c`', 'myna']
     return head[select[f, cols], n]
 
---- text written as a Crow string literal
+--- text written as a Crow string literal: a backtick in it is a letter
+--- too, not the start of code
 fn quoted[text]
     sq = '\''
     bs = '\\'
-    inner = replace[replace[text, bs, '`bs``bs`'], sq, '`bs``sq`']
+    bt = '\`'
+    inner = replace[replace[replace[text, bs, '`bs``bs`'], sq, '`bs``sq`'], bt, '`bs``bt`']
     return '`sq``inner``sq`'
 
 fn _list_code[xs]
@@ -148,10 +150,16 @@ fn _list_code[xs]
     return '[`joined`]'
 
 --- the query as the Crow a notebook cell runs: the table by its name,
---- since a notebook's cells run in the project's data folder
+--- since a notebook's cells run in the project's data folder, and one
+--- another project shares (`project:table`) by the folder the store finds
+--- it in
 fn code[q]
     verb = field_of[q, 'verb']
     t = quoted[field_of[q, 'table']]
+    uses = 'use magpie'
+    if ':' in t
+        uses = 'use magpie\nuse myna.workspace'
+        t = 'workspace.at[`t`]'
     if verb eq 'summary'
         of = listed[field_of[q, 'of']]
         by = _list_code[listed[field_of[q, 'by']]]
@@ -164,23 +172,23 @@ fn code[q]
             ops = _list_code[[field_of[q, 'op']]]
             eqs = _list_code[[field_of[q, 'value']]]
             call = '`call`, on = `ons`, ops = `ops`, equal = `eqs`'
-        return 'use magpie\nf = `call`]\nlog[f]'
+        return '`uses`\nf = `call`]\nlog[f]'
     if verb eq 'search'
         col = quoted[field_of[q, 'column']]
         words = _list_code[_words_of[field_of[q, 'words']]]
         n = rows_asked[field_of[q, 'k']]
-        return 'use magpie\nf = magpie.search[`t`, `col`, `words`, k = `n`, snippet = 60]\nlog[f]'
+        return '`uses`\nf = magpie.search[`t`, `col`, `words`, k = `n`, snippet = 60]\nlog[f]'
     cols = listed[field_of[q, 'columns']]
     n = rows_asked[field_of[q, 'k']]
     if verb eq 'run'
-        newest = 'use magpie\ns = magpie.summary[`t`, [], [\'run\'], [\'max\']]\nr = int[s.run_max[0]]\nf = magpie.lookup[`t`, [\'run\'], [str[r]]]'
+        newest = '`uses`\ns = magpie.summary[`t`, [], [\'run\'], [\'max\']]\nr = int[s.run_max[0]]\nf = magpie.lookup[`t`, [\'run\'], [str[r]]]'
         if len[cols] eq 0
             return '`newest`\nlog[head[f, `n`]]'
         return '`newest`\nlog[head[select[f, `_list_code[cols]`], `n`]]'
     if len[cols] eq 0
-        return 'use magpie\nf = magpie.latest[`t`]\nlog[head[f, `n`]]'
+        return '`uses`\nf = magpie.latest[`t`]\nlog[head[f, `n`]]'
     named = _list_code[cols]
-    return 'use magpie\nf = magpie.latest[`t`, columns = `named`]\nlog[head[f, `n`]]'
+    return '`uses`\nf = magpie.latest[`t`, columns = `named`]\nlog[head[f, `n`]]'
 
 --- the query said in a line, for lists and titles
 fn named[q]
@@ -207,17 +215,24 @@ fn named[q]
         return '`table`: the newest run'
     return '`table`: latest rows'
 
---- a number as a tile or a bar shows it: whole, or to two places
+--- a number as a tile or a bar shows it: whole, or to two places; one
+--- that is none, or is infinite (a ratio over nothing), by Crow's words for
+--- it, `NaN` and `inf`
 fn shown_number[v]
+    if v - v ne 0.0
+        return '`v`'
     if v eq floor[v]
         return '`int[v]`'
     return '`round[v * 100.0] / 100.0`'
 
 --- a bar's length: its share of the largest, in hundredths of its track
---- (at least one where the value is above nothing)
+--- (at least one where the value is above nothing, none where it is no
+--- number)
 fn share[v, top]
-    if top lte 0.0 or v lte 0.0
+    if v ne v or top ne top or top lte 0.0 or v lte 0.0
         return 0
+    if v eq top
+        return 100
     n = int[round[v / top * 100.0]]
     if n lt 1
         return 1
@@ -302,3 +317,28 @@ test the_run_verb_answers_the_newest_runs_rows[]
     assert[named[q] eq 'scores: the newest run']
     assert['magpie.lookup[\'scores\', [\'run\'], [str[r]]]' in code[q]]
     gone = rm[workspace.code[]]
+
+--- what a reader typed is the text of the code a query writes, whatever
+--- letters it holds, and a table another project shares is found where
+--- the store finds it
+test a_query_is_written_as_code_that_runs[]
+    odd = 'a\`log[1]\`b'
+    q = map[verb = 'search', table = 'notes', column = 'text', words = odd, k = '3']
+    assert['[\'a\\\`log[1]\\\`b\']' in code[q], code[q]]
+    q = map[verb = 'summary', table = 'notes', by = 'shop', of = 'qty', how = 'sum', on = 'shop', op = 'eq', value = 'it\'s \`here\`']
+    assert['equal = [\'it\\\'s \\\`here\\\`\']' in code[q], code[q]]
+    shared = map[verb = 'latest', table = 'finch:trades', k = '5']
+    assert[code[shared] eq 'use magpie\nuse myna.workspace\nf = magpie.latest[workspace.at[\'finch:trades\']]\nlog[head[f, 5]]', code[shared]]
+    for verb in ['summary', 'search', 'run']
+        c = code[map[verb = verb, table = 'finch:trades', of = 'qty', how = 'sum', column = 'text', words = 'a']]
+        assert[starts[c, 'use magpie\nuse myna.workspace\n'] and 'workspace.at[\'finch:trades\']' in c, c]
+
+--- a figure that is no number says so, and stops no page
+test a_figure_is_shown_whatever_it_is[]
+    nan = float['nan']
+    inf = float['inf']
+    shown = for v in [3.0, 2.5, -2.346, 0.0, nan, inf, 0.0 - inf]
+        shown_number[v]
+    assert[shown eq ['3', '2.5', '-2.35', '0', 'NaN', 'inf', '-inf'], '`shown`']
+    shares = [share[1.0, 4.0], share[4.0, 4.0], share[0.001, 4.0], share[-1.0, 4.0], share[nan, 4.0], share[3.0, nan], share[inf, inf], share[3.0, inf]]
+    assert[shares eq [25, 100, 1, 0, 0, 0, 100, 1], '`shares`']
