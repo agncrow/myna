@@ -28,8 +28,8 @@
 ---
 --- The frame needs no route of its own: the sign-in, the account, the
 --- theme, the workspace and the search are its views and handlers. This
---- module imports no page of the workbench (myna/main.co does, and serves
---- them: `myna.pages[]`), so an app on it starts without them.
+--- module imports no page and no route of the workbench (Myna's own
+--- main.co does, and serves them), so an app on it starts without them.
 ---
 --- An app with a widget or a web build of its own keeps them in folders
 --- of its own: a module in widgets/ (Myna's widgets are linked in beside
@@ -156,12 +156,14 @@ fn builds[]
 
 --- ---- the workbench's pages, answered elsewhere ----
 
---- the run and the model a page's address names (/runs/:run_id,
---- /models/:model_name), for the link to the same page in the workbench
+--- the run, the model and the runs compared a page's address names
+--- (/runs/:run_id, /models/:model_name, /compare/:runs), for the link to
+--- the same page in the workbench
 --- (named apart from runs.co's and models.co's own: a path's `:name` is
 --- a fact found by its last name, and main.co loads all three)
 away_run = ''
 away_model = ''
+away_runs = ''
 
 --- where the workspace's own server answered when it last started ('' where
 --- it noted none): the workbench whose pages these are
@@ -213,14 +215,17 @@ view _away_access[]
 view _away_experiments[]
     return _elsewhere['Experiments', 'Experiments', '/experiments']
 
---- (a run's page and the comparison are Experiments' in the navigation;
---- the comparison's runs are in its address, which the link does not
---- carry: it goes to Experiments)
+--- (a run's page and the comparison are Experiments' in the navigation; a
+--- comparison whose address names no runs, or asks for them after `?`,
+--- leads to Experiments)
 view _away_run[]
     return _elsewhere['Experiments', 'Run `away_run`', '/runs/`away_run`']
 
 view _away_compare[]
-    return _elsewhere['Experiments', 'Compare runs', '/experiments']
+    path = '/experiments'
+    if away_runs ne ''
+        path = '/compare/`away_runs`'
+    return _elsewhere['Experiments', 'Compare runs', path]
 
 view _away_models[]
     return _elsewhere['Models', 'Models', '/models']
@@ -231,7 +236,7 @@ view _away_model[]
 view _away_ask[]
     return _elsewhere['Ask', 'Ask', '/ask']
 
---- every address myna/main.co's `pages` serves a page of the workbench at,
+--- every address Myna's own server serves a page of the workbench at,
 --- registered with the page that says it is the workbench's (the
 --- workbench's API routes are not: they are no page of the frame's)
 fn elsewhere[]
@@ -247,6 +252,7 @@ fn elsewhere[]
     page['/experiments', _away_experiments]
     page['/runs/:away_run', _away_run]
     page['/compare', _away_compare]
+    page['/compare/:away_runs', _away_compare]
     page['/models', _away_models]
     page['/models/:away_model', _away_model]
     page['/ask', _away_ask]
@@ -288,4 +294,8 @@ test a_workbench_page_is_named_inside_the_frame[]
     assert['Run r7 is a page of the Myna workbench' in html[d]]
     assert[elements[d, 'a.on'][0]['id'] eq 'nav-experiments']
     assert[elements[d, 'a.button'][0]['href'] eq 'http://localhost:3800/runs/r7']
+    e = app[_away_compare, wide = true]
+    assert[elements[e, 'a.button'][0]['href'] eq 'http://localhost:3800/experiments']
+    change[e, 'away_runs', 'r7,r8']
+    assert[elements[e, 'a.button'][0]['href'] eq 'http://localhost:3800/compare/r7,r8']
     gone = rm[workspace.base[]]

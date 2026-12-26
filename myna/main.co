@@ -1,6 +1,6 @@
---- Myna as a package: the workbench's pages and routes, served by an app
---- that depends on it (docs/platform.md, Myna as a package). An app's
---- main.co is
+--- Myna as a package: the workbench's routes (MLflow's API, a served
+--- model, the drawn workbench), served by an app that depends on it
+--- (docs/platform.md, Myna as a package). Such an app's main.co is
 ---
 ---     use web, ui
 ---     use myna
@@ -20,12 +20,14 @@
 --- line, since a server starts
 --- only from a program's top level, and `builds` names Myna's web builds
 --- (the Code page's editor, the drawn workbench) as its files; `pages`
---- registers every page and route of the workbench, and the app's own
---- pages follow — the sidebar lists those the manifest's dashboards name
---- (`"page": "/orders"`). Myna's own main.co does the same from its
---- checkout. An app that serves its own pages alone, in Myna's frame,
---- uses myna/host.co instead (`ready` and `builds` are its), and loads
---- none of the workbench's pages.
+--- registers the workbench's routes, and the app's own pages follow — the
+--- sidebar lists those the manifest's dashboards name (`"page":
+--- "/orders"`). The workbench's pages are not among them: Build writes
+--- them (generated/, in Myna's checkout, outside this package), and
+--- Myna's own main.co registers them after its call of `pages`. An app
+--- that serves its own pages in Myna's frame uses myna/host.co instead
+--- (`ready` and `builds` are its): its `elsewhere` answers the addresses
+--- of the workbench's pages, which the frame links to.
 ---
 --- An app with a widget or a web build of its own keeps them in folders
 --- of its own: a module in widgets/ (Myna's widgets are linked in beside
@@ -48,9 +50,9 @@ fn ready[port]
 fn builds[]
     return host.builds[]
 
---- every page and route of the workbench written by hand, registered;
---- the pages Build writes from Myna's design (generated/: Code, Ask, Catalog, Jobs, Settings, Users, Access, Projects, Query, Runs, Models, a model's page, Compare, Dashboards and Experiments so far) are
---- registered by Myna's own main.co beside its call of this
+--- every route of the workbench, registered; its pages, which Build
+--- writes from Myna's design (generated/), are registered by Myna's own
+--- main.co beside its call of this
 fn pages[]
     --- the workbench drawn by Lory, and what it asks for (myna/drawn.co)
     route['/drawn', 'GET', drawn.h_drawn]
