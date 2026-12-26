@@ -14,7 +14,8 @@
 --- same view. The frame's layout is the kit's (kit/framing.co, styled by
 --- kit/css/kit.css): this module keeps its facts, its bound controls and
 --- its handlers, and hands the kit what they draw.
-use web, ui
+use web, ui, magpie
+use frame as frames
 use kit.framing
 use myna.workspace
 use myna.projects
@@ -56,15 +57,19 @@ fn _tables_holding[q]
             found = push[found, t]
     return found
 
+--- (nothing for a reader with no grant on the open project: the search
+--- stands over every page, one that draws No access among them, and a
+--- name or a cell's text found would tell them of a project they may not
+--- read)
 derive found_notebooks
     q = lower[trim[sought]]
-    if q eq ''
+    if q eq '' or not access.may_read
         return []
     return _notebooks_holding[q]
 
 derive found_tables
     q = lower[trim[sought]]
-    if q eq ''
+    if q eq '' or not access.may_read
         return []
     return _tables_holding[q]
 
@@ -377,18 +382,29 @@ view _sidebar_open[]
         return stack[]
     return button['Show sidebar', click = shell_flip, id = 'sidebar-open', class = 'sideflip']
 
+--- an address with one thing of a page's named in it, its name written
+--- as an address holds one (a space, a `&` and a `#` in it included)
+fn _address_with[start, name]
+    return join[[start, encode[name, 'url']], '']
+
+--- a notebook found: the Code page showing its file, which that page
+--- keeps in its address as current, a path of the code
 view _notebook_hit[name]
-    return a[name, href = '/?current=`name`']
+    return a[name, href = _address_with['/?current=', workspace.notebook_path[name]]]
 
 --- a table found: the Catalog with its row picked (the page Build writes
 --- keeps the row picked in its address as cat_tables_picked)
 view _table_hit[name]
-    return a[name, href = '/catalog?cat_tables_picked=`name`']
+    return a[name, href = _address_with['/catalog?cat_tables_picked=', name]]
 
---- what the search found, under the top bar while something is typed
+--- what the search found, under the top bar while something is typed; a
+--- reader with no grant on the open project is told that it is not theirs
+--- to search
 view results[]
     if trim[sought] eq ''
         return stack[]
+    if not access.may_read
+        return row[p['No access: you have no grant on this project', color = 'muted', size = 's'], button['Clear', click = clear_find], justify = 'between', align = 'center', pad = 's', surface = 'card', border = true]
     books = for n in found_notebooks
         _notebook_hit[n]
     kept = for t in found_tables
@@ -464,8 +480,9 @@ fn _ids_of[found]
             out = push[out, e['id']]
     return out
 
+--- (with a button of a page's own for the theme after this one)
 view _sample[]
-    return screen['Catalog', 'Catalog', new_notebook[], p['body']]
+    return screen['Catalog', 'Catalog', new_notebook[], stack[p['body'], button['Next theme', click = shell_next_theme]]]
 
 --- the frame as the design draws it: every shell element by its id, and
 --- Myna's pages that have one in the design's order, at a desktop's width
@@ -512,4 +529,73 @@ test the_frame_is_the_design[]
     --- (the account opens the reader's name and role)
     click[a, flip_account]
     assert['accountpanel' in html[a]]
+    gone = rm[workspace.base[]]
+
+--- (a project open with two notebooks and two tables, the second of each
+--- under a name an address cannot hold as it is)
+fn _with_a_project[]
+    folder = projects.test_project['one']
+    r = projects.open_folder[folder]
+    assert[r.ok]
+    a = workspace.put_cell['by shop & day', 0, 'taken = 90210', true, '']
+    b = workspace.put_cell['an earlier one', 0, 'x = 1', true, '']
+    assert[a.ok and b.ok]
+    for t in ['takings', 'takings #2']
+        w = magpie.batch['`folder`/data/`t`', frames.new[item = ['apples'], qty = [3]], by = ['item']]
+        assert[w.ok]
+    return true
+
+--- the search finds the open project's notebooks, by their names and by
+--- their cells, and its tables, each a link to the page that shows it: the
+--- Code page's `current` is the file's path, and a name is written as an
+--- address holds one
+test the_search_leads_to_what_it_found[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set, as ./test.sh does']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[_with_a_project[]]
+    a = app[_sample, wide = true]
+    change[a, 'sought', 'taki']
+    assert[len[a.found_notebooks] eq 0]
+    assert[a.found_tables eq ['takings', 'takings #2']]
+    drawn = html[a]
+    assert['href="/catalog?cat_tables_picked=takings"' in drawn]
+    assert['href="/catalog?cat_tables_picked=takings%20%232"' in drawn, 'a # would end the address']
+    change[a, 'sought', '90210']
+    assert[a.found_notebooks eq ['by shop & day']]
+    assert['href="/?current=notebooks%2Fby%20shop%20%26%20day.co"' in html[a], 'the file\'s path, whole']
+    change[a, 'sought', 'no such words']
+    assert['nothing in the project holds' in html[a]]
+    click[a, clear_find]
+    assert[a.sought eq '']
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+--- a reader with no grant on the open project finds nothing of it: not a
+--- table's name, not a notebook's, not that a cell holds what they typed;
+--- a viewer finds all three
+test the_search_is_for_who_may_read_the_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set, as ./test.sh does']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'longenough', 'member'].ok]
+    assert[_with_a_project[]]
+    a = app[_sample, wide = true]
+    change[a, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    for q in ['takings', 'shop', '90210']
+        change[a, 'sought', q]
+        assert[not a.may_read]
+        assert[len[a.found_notebooks] eq 0 and len[a.found_tables] eq 0, q]
+        drawn = html[a]
+        assert['by shop' not in drawn and '>takings' not in drawn, q]
+        assert['nothing in the project holds' not in drawn, 'what is there is not said to be absent']
+        assert['you have no grant on this project' in drawn, q]
+    assert[access.grant['vi', projects.project_of[projects.current[]].name, 'viewer'].ok]
+    change[a, 'now', now[] + 1.0]
+    assert[a.may_read]
+    assert[a.found_notebooks eq ['by shop & day']]
+    change[a, 'sought', 'takings']
+    assert[len[a.found_tables] eq 2]
+    c = projects.close_project[]
     gone = rm[workspace.base[]]

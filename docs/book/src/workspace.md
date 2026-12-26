@@ -141,5 +141,6 @@ once.
 
 ## Search
 
-The search in the top bar finds the open project's notebooks and tables
-by name.
+The search in the top bar finds the open project's notebooks, by their
+names and by what their cells hold, and its tables by name. It finds
+nothing for a reader with no grant on the project.
