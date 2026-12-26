@@ -1010,7 +1010,7 @@ fn look_of[ed]
     dark[]
 
 fn keywords[]
-    ['fn', 'use', 'struct', 'test', 'if', 'else', 'for', 'in', 'while', 'return', 'and', 'or', 'not', 'eq', 'ne', 'lt', 'gt', 'lte', 'gte', 'view', 'derive', 'true', 'false', 'break', 'continue', 'as']
+    ['fn', 'use', 'struct', 'test', 'if', 'else', 'for', 'in', 'while', 'return', 'and', 'or', 'not', 'eq', 'ne', 'lt', 'gt', 'lte', 'gte', 'view', 'derive', 'true', 'false', 'break', 'continue', 'then', 'as']
 
 --- each character's colour by what it belongs to: a comment (`---` to
 --- the line's end), text (between quotes, a backslash escaping), a
@@ -1320,6 +1320,10 @@ test crow_is_coloured_by_what_each_character_is[]
     e = colours[split['\'it\\\'s\' x', ''], lk]
     e[4] eq lk.words
     e[7] eq lk.ink
+    --- (a chain's step begins with a keyword of its own)
+    s = colours[split['x = y then trim', ''], lk]
+    s[6] eq lk.keyword
+    s[11] eq lk.ink
 
 fn _frame[given]
     json['{"t": 0, "width": 800, "height": 600, "ratio": 1, "xr": false, "views": [{"eye": "none", "x": 0, "y": 0, "width": 800, "height": 600, "projection": [], "camera": []}], "input": [`given`], "pointers": [], "controllers": [], "said": []}']
