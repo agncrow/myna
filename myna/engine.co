@@ -495,8 +495,13 @@ fn handed_cell[cell, handed, given_values, given_kinds]
 
 --- the program a generated app runs for a notebook: its cells in order,
 --- the first given the given_values handed in, then the answer (the last cell's
---- `answer`) kept as the table named, written whole by its key
-fn kept_program[cells, handed, given_values, given_kinds, table, key_cols]
+--- `answer`) kept as the table named, written whole by its key. It is
+--- written beside the table, in `beside`, and takes its place once it is
+--- there: an answer that cannot be kept leaves the last one
+fn kept_program[cells, handed, given_values, given_kinds, table, key_cols, beside = '']
+    aside = beside
+    if aside eq ''
+        aside = '.`table`.new'
     parts = []
     i = 0
     while i lt len[cells]
@@ -507,13 +512,26 @@ fn kept_program[cells, handed, given_values, given_kinds, table, key_cols]
         i = i + 1
     quoted = for k in key_cols
         '\'`k`\''
+    --- (the notebook may not import the store itself)
+    parts = push[parts, 'use magpie']
     parts = push[parts, 'if not answer.ok']
     parts = push[parts, '    log[\'@@answer \`answer.reason\`\']']
     parts = push[parts, '    exit[1]']
-    parts = push[parts, 'gone_kept = rm[\'`table`\']']
-    parts = push[parts, 'kept_answer = magpie.batch[\'`table`\', answer, by = [`join[quoted, \', \']`]]']
+    parts = push[parts, 'kept_beside = \'`aside`\'']
+    parts = push[parts, 'kept_answer = magpie.batch[kept_beside, answer, by = [`join[quoted, \', \']`]]']
     parts = push[parts, 'if not kept_answer.ok']
+    parts = push[parts, '    gone_kept = rm[kept_beside]']
     parts = push[parts, '    log[\'@@answer \`kept_answer.reason\`\']']
+    parts = push[parts, '    exit[1]']
+    parts = push[parts, 'gone_kept = rm[\'`table`\']']
+    parts = push[parts, 'moved_kept = mv[kept_beside, \'`table`\']']
+    --- (another reader's run put its answer there in between)
+    parts = push[parts, 'if not moved_kept.ok']
+    parts = push[parts, '    gone_kept = rm[\'`table`\']']
+    parts = push[parts, '    moved_kept = mv[kept_beside, \'`table`\']']
+    parts = push[parts, 'if not moved_kept.ok']
+    parts = push[parts, '    gone_kept = rm[kept_beside]']
+    parts = push[parts, '    log[\'@@answer \`moved_kept.reason\`\']']
     parts = push[parts, '    exit[1]']
     parts = push[parts, 'log[\'@@kept \`len[answer]\`\']']
     return join[parts, '\n']
@@ -532,13 +550,18 @@ fn _why_not[out]
 
 --- a notebook (its file, by its whole path) run in the data folder given
 --- with the given_values a flow hands in, its answer kept as the table named:
---- the count of rows kept, or why it was not
+--- the count of rows kept, or why it was not. Two readers may run it at
+--- once, so each run writes its answer in a folder of its own beside the
+--- table, taken away where the run ended before it was put in place
 fn kept_run[home, path, handed, given_values, given_kinds, table, key_cols, limit, base]
     text = read[path]
     if not text.ok
         return error['the notebook `path` could not be read', 'myna']
-    src = kept_program[workspace.cells_of[text], handed, given_values, given_kinds, table, key_cols]
+    beside = '.`table`.`sx.hex[sx.random[6]]`'
+    src = kept_program[workspace.cells_of[text], handed, given_values, given_kinds, table, key_cols, beside = beside]
     r = run[home, 'kept_`slug[table]`', src, limit, base]
+    if exists['`home`/`beside`']
+        gone = rm['`home`/`beside`']
     if not r.ok
         return r
     if r.status eq 142
@@ -554,7 +577,7 @@ test a_notebook_an_app_runs_is_handed_its_values_and_keeps_its_answer[]
     lines = split[src, '\n']
     assert[lines[1] eq 'least = 3']
     assert[lines[2] eq 'name = \'it\\\'s\'']
-    assert['kept_answer = magpie.batch[\'heavy\', answer, by = [\'id\']]' in lines]
+    assert['kept_answer = magpie.batch[kept_beside, answer, by = [\'id\']]' in lines]
     assert[handed_literal['x', 'whole'] eq '0']
     --- (a number as a page's field sends it, in the words Crow reads it by)
     numbers = for n in ['12', ' -3 ', '1.50', '.5', '1e5', '+7', '5.', 'nan', 'inf', '1e999', '']
@@ -706,3 +729,37 @@ test a_runs_output_shows_its_cells[]
     assert[cleaned['@@cell 0 1.5\n3\n@@end 2.0\n@@name xs array'] eq '── cell [1] ──\n3\n── names the cells left ──\n   xs array']
     assert[cleaned['@@cell 0 1.5\n3\n@@end 2.0'] eq '── cell [1] ──\n3']
     assert[cleaned['.runs/n.page.co:10:5: undefined function'] eq 'program line 10:5: undefined function']
+
+--- a notebook an app runs keeps its answer as a table, written whole; an
+--- answer that cannot be kept, or a run that stops, leaves the last one
+test an_answer_that_cannot_be_kept_leaves_the_last_one[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    home = workspace.home[]
+    w = workspace.put_text_at['notebooks/heavy.co', 'use frame, magpie\nkey = \'\'\nmost = 0\n--- %%\nxs = [1, 2, 3]\nif key eq \'stop\'\n    log[xs[9]]\nanswer = frame.new[id = xs]\nif key eq \'other\'\n    answer = frame.new[name = [\'a\']]\n']
+    path = workspace.notebook_file['heavy']
+    sent_kinds = ['text', 'number']
+    n = kept_run[home, path, ['key', 'most'], ['', '.5'], sent_kinds, 'heavy', ['id'], 120, workspace.base_path[]]
+    assert[n.ok and n eq 3, n.reason]
+    assert[workspace.table_count['heavy'] eq 3]
+    for key in ['other', 'stop']
+        n = kept_run[home, path, ['key', 'most'], [key, '1'], sent_kinds, 'heavy', ['id'], 120, workspace.base_path[]]
+        assert[not n.ok, key]
+        assert[workspace.table_count['heavy'] eq 3, 'the last answer is still there']
+    n = kept_run[home, path, ['key', 'most'], ['', '1e5'], sent_kinds, 'heavy', ['id'], 120, workspace.base_path[]]
+    assert[n.ok and workspace.table_count['heavy'] eq 3]
+    --- (a notebook that does not import the store has its answer kept too)
+    w = workspace.put_text_at['notebooks/plain.co', 'use frame\nanswer = frame.new[id = [1, 2]]\n']
+    none = slice[[''], 0, 0]
+    n = kept_run[home, workspace.notebook_file['plain'], none, none, none, 'plain', ['id'], 120, workspace.base_path[]]
+    assert[n.ok and workspace.table_count['plain'] eq 2, n.reason]
+    --- (one stopped at its limit says so, where it had printed nothing)
+    w = workspace.put_text_at['notebooks/slow.co', 'use frame\nsleep[60000]\nanswer = frame.new[id = [1]]\n']
+    n = kept_run[home, workspace.notebook_file['slow'], none, none, none, 'heavy', ['id'], 2, workspace.base_path[]]
+    assert[not n.ok and starts[n.reason, 'it was stopped after 2 s'], n.reason]
+    assert[workspace.table_count['heavy'] eq 3]
+    entries = for e in ls[home]
+        e
+    assert[sort[entries] eq ['.runs', 'heavy', 'plain'], 'nothing is left beside them: `entries`']
+    gone = rm[workspace.base[]]
