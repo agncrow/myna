@@ -240,8 +240,14 @@ fn _at[name]
     return '`home[]`/`name`'
 
 --- a table's folder, as Magpie's verbs take it: a table of the open
---- project by its name, a table shared with it as `project:table`
+--- project by its name, a table shared with it as `project:table`. A table
+--- is a folder of the data folder itself: a name that is a path, a step
+--- upward or a hidden folder's names none (as a share that is not one), so
+--- a query by a name a reader wrote never reads outside the project — the
+--- workspace's users, another project's tables
 fn at[name]
+    if name eq '' or '/' in name or starts[name, '.']
+        return '`home[]`/.not-a-table'
     return _at[name]
 
 --- the folders made where they are not yet: the code's, its notebooks and
@@ -1769,17 +1775,17 @@ fn tables[]
 --- opened table's on every render, and a read of the table whole had
 --- taken seconds each time for a table of 400,000 rows
 fn table_rows[name, n]
-    return tally.preview[_at[name], n]
+    return tally.preview[at[name], n]
 
 --- a table's size and its columns, off its files (myna/tally.co): the
 --- pages that list every table ask both of each on every render, and a
 --- read of the table for either had made a render of a large project's
 --- catalog 44 seconds
 fn table_count[name]
-    return tally.rows[_at[name]]
+    return tally.rows[at[name]]
 
 fn table_columns[name]
-    return tally.columns[_at[name]]
+    return tally.columns[at[name]]
 
 --- a file's cells: the text before the first mark is the first cell, a
 --- file without marks is one cell, and the cells written are read back
@@ -2144,4 +2150,21 @@ test changes_to_a_file_take_turns[]
     aged = shell['touch -t 202601010000 `sq[held]`']
     assert[put_setting['side', 'open'].ok, 'the turn of a program that ended half way']
     assert[setting['side', ''] eq 'open']
+    gone = rm[base[]]
+
+--- a table is a folder of the data folder itself: a path, a step upward or
+--- a hidden folder's name names none, whoever asks by it
+test a_name_that_is_a_path_names_no_table[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    u = magpie.batch['`base[]`/_users', frame.new[name = ['ada'], password = ['hashed']], by = ['name']]
+    assert[u.ok]
+    o = magpie.batch[at['orders'], frame.new[id = [1, 2]]]
+    assert[o.ok]
+    for name in ['../../_users', 'orders/../../../_users', './orders', '.tiles', '..', '.', '', '/', '`base_path[]`/_users']
+        assert[not magpie.latest[at[name]].ok, name]
+        assert[table_count[name] eq 0, name]
+        assert[len[table_columns[name]] eq 0, name]
+    assert[table_count['orders'] eq 2]
     gone = rm[base[]]

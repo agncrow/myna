@@ -259,6 +259,26 @@ test a_query_without_its_fields_says_why[]
     assert[rows_asked['x'] eq 10]
     gone = rm[workspace.code[]]
 
+--- a saved query is a file of the project, its table whatever the file
+--- says: one that is a path climbs out to nothing, whichever verb asks —
+--- not to the workspace's users, two folders up from a project's data
+test a_query_over_a_path_reads_nothing[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    w = magpie.batch['`workspace.base[]`/_users', frame.new[user = ['ann'], hash = ['made up'], run = [1]], by = ['user']]
+    climb = '../../_users'
+    assert[len[magpie.latest['`workspace.home[]`/`climb`']] eq 1, 'the path does lead to the users']
+    whole = '`workspace.base_path[]`/_users'
+    for verb in ['latest', 'summary', 'search', 'run']
+        for path in [climb, whole, './`climb`']
+            f = answer[map[verb = verb, table = path, of = 'hash', how = 'count', column = 'hash', words = 'made', k = '10']]
+            found = 0
+            if f.ok
+                found = len[f]
+            assert[found eq 0, '`verb` of `path` answered `found` rows']
+    gone = rm[workspace.base[]]
+
 --- a table two runs wrote: the run verb answers the newest run's rows,
 --- the columns named, in the order written
 test the_run_verb_answers_the_newest_runs_rows[]
