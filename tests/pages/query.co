@@ -10,6 +10,7 @@ use myna.workspace
 use myna.workbench
 use myna.access
 use myna.projects
+use myna.queries
 use myna.tiles
 use myna.design
 use generated.query as query_page
@@ -73,6 +74,42 @@ test a_search_and_latest_rows_are_asked[]
     change[a, 'query_page.qry_verb', 'Latest']
     click[a, query_page.qry_run_pressed]
     assert['a garden chair' in html[a]]
+    gone = rm[workspace.code[]]
+
+--- a query is a file by its name: saved under the name of another it would
+--- take that one's place, so only the one opened, or saved here, is
+--- written again
+test a_query_is_saved_over_no_other[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
+    theirs = map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'max']
+    assert[workspace.put_query['weekly', theirs, 'now', true].ok]
+    a = app[query_page.render, wide = true]
+    change[a, 'query_page.qry_table', 'orders']
+    change[a, 'query_page.qry_verb', 'Latest']
+    change[a, 'query_page.qry_save_name', 'weekly']
+    click[a, query_page.qry_save_pressed]
+    assert[queries.field_of[workspace.saved_query['weekly'], 'verb'] eq 'summary', 'another query is written over']
+    assert['there is a saved query called' in html[a], html[a]]
+    --- (its own is saved, and saved again)
+    change[a, 'query_page.qry_save_name', 'mine']
+    click[a, query_page.qry_save_pressed]
+    assert[queries.field_of[workspace.saved_query['mine'], 'k'] eq '10']
+    change[a, 'query_page.qry_rows', '25']
+    click[a, query_page.qry_save_pressed]
+    assert[queries.field_of[workspace.saved_query['mine'], 'k'] eq '25', 'the one saved here is saved again']
+    --- (one opened is written over)
+    click[a, query_page.qry_saved_chose['weekly']]
+    click[a, query_page.qry_open_pressed]
+    assert[a.qry_verb eq 'Summary' and a.qry_save_name eq 'weekly']
+    change[a, 'query_page.qry_how', 'min']
+    click[a, query_page.qry_save_pressed]
+    assert[queries.field_of[workspace.saved_query['weekly'], 'how'] eq 'min', 'the one opened is saved']
+    click[a, query_page.qry_remove_pressed]
+    assert[queries.field_of[workspace.saved_query['weekly'], 'verb'] eq '', 'the one picked is removed']
+    assert['Removed' in html[a] and '_queries' not in html[a], 'a query is a file: no versions of it are kept by Myna']
     gone = rm[workspace.code[]]
 
 --- every guard holds on the server, whatever the page sends: a member
@@ -160,8 +197,9 @@ test the_page_is_its_design_on_every_display[]
     found = concat[found, _off['latest', html[a], html[m]]]
     assert[_gone[html[a]] eq ['qry-by', 'qry-of', 'qry-how', 'qry-where', 'qry-op', 'qry-value', 'qry-column', 'qry-words', 'qry-answer-hint', 'qry-bars', 'qry-open', 'qry-pin', 'qry-remove', 'qry-pin-to', 'qry-done'], 'latest lacks: `join[_gone[html[a]], \' \']`']
     d = tiles.make_board['Sales', 0]
+    change[a, 'query_page.qry_save_name', 'kept']
+    change[m, 'query_page.qry_save_name', 'kept too']
     for s in [a, m]
-        change[s, 'query_page.qry_save_name', 'kept']
         click[s, query_page.qry_save_pressed]
     found = concat[found, _off['saved', html[a], html[m]]]
     assert[_gone[html[a]] eq ['qry-by', 'qry-of', 'qry-how', 'qry-where', 'qry-op', 'qry-value', 'qry-column', 'qry-words', 'qry-answer-hint', 'qry-bars', 'qry-pin-hint'], 'saved lacks: `join[_gone[html[a]], \' \']`']

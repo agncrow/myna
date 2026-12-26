@@ -7,7 +7,8 @@
 # a summary and a search write first), and its answer is the table, its
 # rows counted, and for a summary bars of its first aggregate; a query
 # that cannot be asked says why as the page's notice. A query is saved by
-# name, and a saved one picked is put back in the form (Open), pinned to
+# name (over another of the name only where the reader opened it or saved
+# it), and a saved one picked is put back in the form (Open), pinned to
 # a dashboard, or removed; Open as notebook writes it as the first cell
 # of a new notebook, which the link opens. Every guard is the custom
 # code's, on the server: a grant to read the open project to ask or
@@ -59,7 +60,7 @@ flow:
     - { id: run, label: Ask the query, trigger: { press: qry-run }, custom: query.run, as: function, with: [qry-table, qry-verb, qry-by, qry-of, qry-how, qry-where, qry-op, qry-value, qry-column, qry-words, qry-columns, qry-rows, reader-role, reader], gives: answered }
     - { id: to-notebook, label: Write the query as a new notebook, trigger: { press: qry-to-notebook }, custom: query.to_notebook, as: function, with: [qry-save-name, qry-table, qry-verb, qry-by, qry-of, qry-how, qry-where, qry-op, qry-value, qry-column, qry-words, qry-columns, qry-rows, reader-role, reader], gives: notebook-made }
     - { id: open-made, label: Open the notebook made, trigger: { press: qry-open-made }, go: code, with: [{ input: current, reads: notebook-made, column: path }] }
-    - { id: keep, label: Save the query by its name, trigger: { press: qry-save }, custom: query.keep, as: function, with: [qry-save-name, qry-table, qry-verb, qry-by, qry-of, qry-how, qry-where, qry-op, qry-value, qry-column, qry-words, qry-columns, qry-rows, reader-role, reader], again: [saved], done: Saved }
+    - { id: keep, label: Save the query by its name, trigger: { press: qry-save }, custom: query.keep, as: function, with: [qry-save-name, qry-table, qry-verb, qry-by, qry-of, qry-how, qry-where, qry-op, qry-value, qry-column, qry-words, qry-columns, qry-rows, reader-role, reader, opening, kept], gives: kept, again: [saved], done: Saved }
     - id: open
       label: Put the saved query picked back in the form
       trigger: { press: qry-open }
@@ -83,7 +84,7 @@ flow:
         - { input: qry-columns, column: columns }
         - { input: qry-save-name, column: name }
     - { id: pin, label: Pin the saved query picked to a dashboard, trigger: { press: qry-pin }, custom: query.pin, as: function, with: [qry-saved, qry-pin-to, reader-role, reader], row: qry-saved, done: Pinned }
-    - { id: remove, label: Remove the saved query picked, trigger: { press: qry-remove }, custom: query.remove, as: function, with: [qry-saved, reader-role, reader], row: qry-saved, ask-first: 'Remove this saved query?', again: [saved], done: 'Removed; its versions stay in _queries' }
+    - { id: remove, label: Remove the saved query picked, trigger: { press: qry-remove }, custom: query.remove, as: function, with: [qry-saved, reader-role, reader], row: qry-saved, ask-first: 'Remove this saved query?', again: [saved], done: Removed }
     - { id: new-notebook, label: A new notebook, trigger: { press: qry-new-notebook }, go: code, with: [{ input: naming, value: 'true' }] }
   gives:
     - { id: tables, shape: rows, reach: flow }
@@ -103,6 +104,7 @@ flow:
     - { id: answered, shape: rows, reach: flow }
     - { id: notebook-made, shape: row, reach: flow, columns: [name, path] }
     - { id: opening, shape: row, reach: flow, columns: [table, verb, by, of, how, on, op, value, words, column, k, columns, name] }
+    - { id: kept, shape: row, reach: flow, columns: [name] }
   shows:
     - { element: qry-table, reads: tables, column: option }
     - { element: qry-verb, reads: verbs, column: option }

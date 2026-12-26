@@ -195,8 +195,18 @@ fn saved[]
     s = workspace.saved_queries[]
     return frame.new[name = s.name, verb = s.verb, table = s.table]
 
---- a query saved by name: an editor's grant on the open project
-fn keep[name, tbl, shown, by, of, how, on, op, value, column, words, columns, k, role, who]
+--- the name a row of the page holds (a query opened, or saved), '' where
+--- it holds none
+fn _named_in[f]
+    if len[f] eq 0
+        return ''
+    return '`f.name[0]`'
+
+--- a query saved by name: an editor's grant on the open project. One of
+--- the name is replaced where the reader opened it (`opening`: what Open
+--- gave) or saved it (`kept`: what this gave last), and is refused as
+--- another's otherwise: a query is a file, and what it asked would be gone
+fn keep[name, tbl, shown, by, of, how, on, op, value, column, words, columns, k, role, who, opening, kept]
     if not _may[role, who, 'write']
         return error['this needs an editor\'s grant on the open project']
     named = trim[name]
@@ -204,11 +214,13 @@ fn keep[name, tbl, shown, by, of, how, on, op, value, column, words, columns, k,
         return error['name the query to save it']
     if trim[tbl] eq ''
         return error['pick a table first']
+    if exists[workspace.query_file[named]] and named ne _named_in[opening] and named ne _named_in[kept]
+        return error['there is a saved query called `named` already: Open it to change it, or save this one under another name']
     q = _query[tbl, shown, by, of, how, on, op, value, column, words, columns, k]
     w = workspace.put_query[named, q, str[now[]], true]
     if not w.ok
         return error['the query was not saved: `w.reason`']
-    return 1
+    return frame.new[name = [named]]
 
 --- a saved query's fields, to put back in the form: a grant to read
 fn opened[picked, role, who]
@@ -221,8 +233,8 @@ fn opened[picked, role, who]
         return error['there is no saved query called `picked`']
     return frame.new[table = [queries.field_of[q, 'table']], verb = [shown_verb[queries.field_of[q, 'verb']]], by = [queries.field_of[q, 'by']], of = [queries.field_of[q, 'of']], how = [queries.field_of[q, 'how']], on = [queries.field_of[q, 'on']], op = [queries.field_of[q, 'op']], value = [queries.field_of[q, 'value']], words = [queries.field_of[q, 'words']], column = [queries.field_of[q, 'column']], k = [queries.field_of[q, 'k']], columns = [queries.field_of[q, 'columns']], name = [picked]]
 
---- a saved query removed (its versions stay in _queries): an editor's
---- grant
+--- a saved query removed, its file with it (what git holds of it stays):
+--- an editor's grant
 fn remove[picked, role, who]
     if not _may[role, who, 'write']
         return error['this needs an editor\'s grant on the open project']
@@ -243,6 +255,16 @@ fn no_boards[]
         return _none[]
     return _one['no dashboards']
 
+--- whether the dashboard has a tile of the title that asks another query:
+--- a tile's answer is kept by its dashboard and its title, so two of one
+--- title would show one answer
+fn _titled_otherwise[dash, title, q]
+    asked = workspace.query_json[q]
+    for t in workspace.board_named[dash].tiles
+        if t.title eq title and workspace.query_json[t.query] ne asked
+            return true
+    return false
+
 --- a saved query pinned to a dashboard (the one picked, else the first)
 --- as its last tile, a summary as bars and any other as a table: an
 --- editor's grant
@@ -257,7 +279,11 @@ fn pin[picked, board, role, who]
         dash = all_boards[0]
     if dash eq ''
         return error['make a dashboard first, on the Dashboards page']
+    if dash not in all_boards
+        return error['the dashboard `dash` is no longer there: pick another']
     q = workspace.saved_query[picked]
+    if _titled_otherwise[dash, picked, q]
+        return error['`dash` has a tile called `picked` that asks another query: remove it first, or add this one on the Dashboards page with a title of its own']
     draw = 'table'
     if queries.field_of[q, 'verb'] eq 'summary'
         draw = 'bars'
@@ -315,9 +341,10 @@ test every_guard_of_a_query_holds[]
     assert[access.grant['vi', name, 'viewer'].ok]
     got = run['orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi']
     assert[got.ok and len[got] eq 2, '`got`']
-    assert[not keep['kept', 'orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi'].ok]
+    none_yet = frame.new[name = slice[[''], 0, 0]]
+    assert[not keep['kept', 'orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi', none_yet, none_yet].ok]
     assert[len[saved[]] eq 0, 'a viewer saves nothing']
-    assert[keep['kept', 'orders', 'Summary', 'shop', 'qty', 'sum', '', 'eq', '', '', '', '', '10', 'admin', 'ann'].ok]
+    assert[keep['kept', 'orders', 'Summary', 'shop', 'qty', 'sum', '', 'eq', '', '', '', '', '10', 'admin', 'ann', none_yet, none_yet].ok]
     assert[len[saved[]] eq 1]
     back = opened['kept', 'member', 'vi']
     assert[back.ok and '`back.verb[0]`' eq 'Summary' and '`back.by[0]`' eq 'shop', 'a viewer opens it']
@@ -333,6 +360,44 @@ test every_guard_of_a_query_holds[]
     assert[remove['kept', 'member', 'vi'].ok and len[saved[]] eq 0]
     c = projects.close_project[]
     gone = rm[workspace.base[]]
+
+--- a project of its own for a test, its reader an administrator
+fn _asked_alone[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    assert[projects.open_folder[folder].ok]
+    return true
+
+fn _asked_done[]
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+    return true
+
+--- a query is pinned to a dashboard that is there, and under a title that
+--- asks nothing else on it: a tile's answer is kept by its title
+test a_query_is_pinned_to_no_dashboard_that_is_gone_and_over_no_tile[]
+    begun = _asked_alone[]
+    assert[workspace.put_query['stock', map[verb = 'latest', table = 'orders', k = '10'], 'now', true].ok]
+    refused = pin['stock', 'Gone', 'admin', '']
+    assert[not refused.ok, 'a dashboard that is gone is pinned to']
+    assert['the dashboard Gone is no longer there' in refused.reason, refused.reason]
+    assert['Gone' not in workspace.dashboards[], 'the dashboard is made again']
+    d = tiles.make_board['Sales', 0]
+    assert[pin['stock', 'Sales', 'admin', ''].ok]
+    assert[len[workspace.board_tiles['Sales']] eq 1]
+    --- (the same query again is the same tile's answer: allowed)
+    assert[pin['stock', 'Sales', 'admin', ''].ok]
+    assert[workspace.put_query['stock', map[verb = 'latest', table = 'orders', k = '50'], 'now', true].ok]
+    n = len[workspace.board_tiles['Sales']]
+    otherwise = pin['stock', 'Sales', 'admin', '']
+    assert[not otherwise.ok, 'two tiles of one title ask two queries']
+    assert[len[workspace.board_tiles['Sales']] eq n]
+    ended = _asked_done[]
 
 fn magpie_rows[]
     return magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]

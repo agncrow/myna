@@ -56,6 +56,9 @@ answered = frame.new[]
 --- notebook-made: one row, to its flow (flow ask-a-query)
 notebook_made = frame.new[]
 
+--- kept: one row, to its flow (flow ask-a-query)
+kept = frame.new[]
+
 --- opening: one row, to its flow (flow ask-a-query)
 opening = frame.new[]
 
@@ -146,10 +149,11 @@ fn qry_to_notebook_pressed[]
 --- does keep: custom code query.keep, when qry-save is pressed
 fn qry_save_pressed[]
     done_words = ''
-    got = custom_query.keep[qry_save_name, qry_table, qry_verb, qry_by, qry_of, qry_how, qry_where, qry_op, qry_value, qry_column, qry_words, qry_columns, qry_rows, access.reader_role, workbench.shell_who]
+    got = custom_query.keep[qry_save_name, qry_table, qry_verb, qry_by, qry_of, qry_how, qry_where, qry_op, qry_value, qry_column, qry_words, qry_columns, qry_rows, access.reader_role, workbench.shell_who, opening, kept]
     if not got.ok
         notice['Save: `got.reason`']
         return
+    kept = got
     saved_rounds = saved_rounds + 1
     done_words = 'Saved'
     done_for = done_reader
@@ -204,7 +208,7 @@ fn qry_remove_pressed[]
         notice['Remove: `got.reason`']
         return
     saved_rounds = saved_rounds + 1
-    done_words = 'Removed; its versions stay in _queries'
+    done_words = 'Removed'
     done_for = done_reader
 
 --- the choices of qry-table: the option of tables
