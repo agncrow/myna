@@ -3,13 +3,21 @@
 --- writes each run to the runs log as the schedule's; it runs the app's
 --- flows on a schedule that are due (myna/schedules.co: the programs Build
 --- writes, each run kept in _schedule_runs); and it refreshes the
---- dashboards that are due (myna/tiles.co). `crow run
---- scheduler.co` runs it until it is stopped; the Jobs page starts it
---- with the page's port (`crow run -i scheduler.co 3800`), and then it
---- also ends once the page has not answered for three rounds. Either way
---- it ends when asked to, by the file _scheduler.stop in the open
---- project's data folder, and says it is alive by writing the moment of
---- each round to _scheduler.beat there.
+--- dashboards that are due (myna/tiles.co). `crow run -i
+--- myna/scheduler.co`, in the server's own folder, runs it until it is
+--- stopped; the Jobs page starts it with the page's port (`crow run -i
+--- myna/scheduler.co 3800`), and then it also ends once the page has not
+--- answered for three rounds. Either way it ends when asked to, by the
+--- file _scheduler.stop in the open project's data folder.
+---
+--- One scheduler works in a data folder at a time: it holds the folder
+--- and says it is alive by the moment in _scheduler.beat there, written
+--- every few seconds beside it, while a notebook runs for minutes too
+--- (myna/schedules.co, `taken`). It works for the project the server has
+--- open: where that changes it goes along, and where the project now open
+--- has a scheduler already (its app's own server started it) it waits, so
+--- no schedule runs twice.
+use sys as sx
 use myna.workspace
 use myna.engine
 use myna.tiles
@@ -37,38 +45,72 @@ fn _total[ms]
         total = 1000000000000000
     return total
 
---- a notebook run whole, as the page runs it, and written to the runs log
+--- a notebook run whole, as the page runs it, and written to the runs
+--- log. One that is not there (removed by hand, or by a pull) is a run too,
+--- an error with why: it is due again after its interval, and the Jobs
+--- page shows what became of it
 fn _run_one[name, limit]
     srcs = workspace.sources_of_key[name]
     n = len[srcs]
-    if n eq 0
-        return 'empty'
-    file = '`engine.slug[name]`.schedule'
-    r = engine.run[workspace.home[], file, engine.program[srcs, n], limit, workspace.base_path[]]
-    if not r.ok
-        return 'did not run: `r.reason`'
-    firsts = engine.starts_at[srcs, n]
-    ended = engine.states[r.stdout, n, r.status, file, firsts]
-    how = engine.verdict[ended]
-    kept = workspace.put_run[name, str[now[]], 'schedule', n, how, _total[engine.times[r.stdout, n]], slice[r.stdout, 0, 100000]]
+    how = 'error'
+    took = 0
+    said = 'the notebook `name` is not there, or has no cells'
+    if n gt 0
+        file = '`engine.slug[name]`.schedule'
+        r = engine.run[workspace.home[], file, engine.program[srcs, n], limit, workspace.base_path[]]
+        if not r.ok
+            said = 'did not run: `r.reason`'
+        else
+            ended = engine.states[r.stdout, n, r.status, file, engine.starts_at[srcs, n]]
+            how = engine.verdict[ended]
+            took = _total[engine.times[r.stdout, n]]
+            said = slice[r.stdout, 0, 100000]
+    kept = workspace.put_run[name, str[now[]], 'schedule', n, how, took, said]
     if not kept.ok
         return '`how` (not recorded: `kept.reason`)'
     return '`how` (run `kept`)'
 
---- one round: the beat written, then every notebook that is due run, then
---- every flow on a schedule that is due (from `since`, when this scheduler
---- began, where it never ran)
+--- what this program remembers while it runs: when it last ran a
+--- notebook (seconds since 1970), and the lines it logs only once
+struct Ran [at]
+struct Told [lines]
+
+--- whether a notebook is due: its interval after its last run kept, and
+--- after the last one this scheduler made, so a run that could not be
+--- kept (a full disk) is not made again at every round
+fn _due[name]
+    due = workspace.due[name]
+    if due eq ''
+        return false
+    t = moment[due]
+    if not t.ok
+        return false
+    made = recall['myna/scheduler/`workspace.home[]`/`name`', Ran[0.0]]
+    if float[now[]] - made.at lt float[workspace.every[name]]
+        return false
+    return t lte now[]
+
+--- a schedule that can never be due is said once, not at every round
+fn _said_before[line]
+    if ': never due (' not in line
+        return false
+    told = recall['myna/scheduler/told', Told[slice[[''], 0, 0]]]
+    if line in told.lines
+        return true
+    remember['myna/scheduler/told', Told[push[told.lines, line]]]
+    return false
+
+--- one round: every notebook that is due run, then every flow on a
+--- schedule that is due (from `since`, when this scheduler began, where it
+--- never ran), then every dashboard that is due refreshed
 fn _round[limit, since]
-    _beat = write['`workspace.home[]`/_scheduler.beat', str[now[]]]
     for name in workspace.scheduled[]
-        due = workspace.due[name]
-        if due ne ''
-            t = moment[due]
-            if t.ok
-                if t lte now[]
-                    log['`str[now[]]` `name`: `_run_one[name, limit]`']
+        if _due[name]
+            remember['myna/scheduler/`workspace.home[]`/`name`', Ran[float[now[]]]]
+            log['`str[now[]]` `name`: `_run_one[name, limit]`']
     for line in schedules.round[workspace.code[], workspace.home[], since, float[now[]]]
-        log['`str[now[]]` schedule `line`']
+        if not _said_before[line]
+            log['`str[now[]]` schedule `line`']
     for dash in workspace.dashboards[]
         if tiles.due[dash]
             log['`str[now[]]` dashboard `dash`: `tiles.refresh[dash]` tiles refreshed']
@@ -79,41 +121,60 @@ fn _page_answers[port]
     r = request['http://127.0.0.1:`port`/myna-scheduler-asks']
     return r.ok
 
---- another scheduler's beat, newer than a round and a half
-fn _another_runs[]
-    if not exists['`workspace.home[]`/_scheduler.beat']
-        return false
-    text = read['`workspace.home[]`/_scheduler.beat']
-    if not text.ok
-        return false
-    t = moment[trim[text]]
-    if not t.ok
-        return false
-    return now[] - t lt 20.0
-
 workspace.ready[]
 given = args[]
 port = ''
 if len[given] gt 0
     port = given[0]
-going = true
-if _another_runs[]
+--- the data folder whose schedules this scheduler runs, the word it holds
+--- them by ('' while another scheduler does) and the process of its beat
+home = workspace.home[]
+word = ''
+beater = -1
+took = schedules.taken[home]
+going = took.ok
+if not took.ok
+    log['the scheduler cannot work in `home`: `took.reason`']
+else if took eq ''
     log['another scheduler is running (its beat is fresh): this one ends']
     going = false
 else
+    word = took
+    beater = schedules.beating[home, word, sx.process[]]
     log['`str[now[]]` the scheduler starts']
---- the beat is this scheduler's own from its first round: it is removed
---- as it ends, and left alone by one that ends because another runs
-owned = going
+waits = false
 misses = 0
 began = float[now[]]
 while going
-    if exists['`workspace.home[]`/_scheduler.stop']
-        gone = rm['`workspace.home[]`/_scheduler.stop']
+    if workspace.home[] ne home
+        left = schedules.let_go[home, word, beater]
+        home = workspace.home[]
+        word = ''
+        waits = false
+    else if word ne '' and not schedules.held[home, word]
+        word = ''
+        if schedules.holder[home] ne ''
+            log['`str[now[]]` another scheduler has taken over: this one ends']
+            going = false
+    if going and word eq ''
+        again = schedules.taken[home]
+        if again.ok
+            word = again
+        if word ne ''
+            beater = schedules.beating[home, word, sx.process[]]
+            log['`str[now[]]` the schedules of `workspace.current_name[]` are this scheduler\'s']
+            waits = false
+        else if not waits
+            log['`str[now[]]` another scheduler runs the schedules of `workspace.current_name[]`: this one waits']
+            waits = true
+    --- (while it waits, the stop file is for the scheduler that works there)
+    if word ne '' and exists['`home`/_scheduler.stop']
+        gone = rm['`home`/_scheduler.stop']
         log['`str[now[]]` asked to stop']
         going = false
-    else
-        _round[_seconds[workspace.setting['limit', '60']], began]
+    if going
+        if word ne ''
+            _round[_seconds[workspace.setting['limit', '60']], began]
         if port ne ''
             if _page_answers[port]
                 misses = 0
@@ -124,7 +185,6 @@ while going
                 going = false
         if going
             sleep[15.0]
-if owned
-    if exists['`workspace.home[]`/_scheduler.beat']
-        gone = rm['`workspace.home[]`/_scheduler.beat']
+if word ne ''
+    left = schedules.let_go[home, word, beater]
 log['`str[now[]]` the scheduler ends']

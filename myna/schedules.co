@@ -17,11 +17,23 @@
 --- due at its first time after its last run, or after the scheduler began
 --- where it never ran. A run that fails is kept with its fault, and the
 --- next is due as if it had not failed. A time missed while no scheduler
---- ran is made up once at most (one run, not one a time missed).
+--- ran is made up once at most (one run, not one a time missed). A time
+--- the clock passes over (02:30 on the night it goes from 02:00 to 03:00)
+--- is due an hour later that day.
+---
+--- One scheduler works in a data folder at a time (`taken`, `held`), and
+--- says it is alive by the moment in _scheduler.beat there, which the Jobs
+--- page reads.
 use frame, magpie
+use sys as sx
 use market.sessions
+use myna.engine
 
 struct Schedule [flow, label, program, days, at, zone, writes]
+
+--- when this program last ran a schedule (seconds since 1970), remembered
+--- while it runs
+struct Made [at]
 
 --- the folder of the runs kept, in an app's data folder
 fn runs_dir[data]
@@ -125,10 +137,20 @@ fn next_after[s, t]
         if not d.ok
             continue
         if runs_on[s.days, d.year, d.month, d.day]
-            at = moment[d.year, d.month, d.day, hour = hour, minute = minute, tz = s.zone]
+            at = _on_the_clock[d.year, d.month, d.day, hour, minute, s.zone]
+            if at gt float[t]
+                return at
+    return -1.0
+
+--- the moment a zone's clock shows a time on a day, as seconds since 1970;
+--- an hour later where the clock passes the time over that day; -1.0 where
+--- the zone has no such day
+fn _on_the_clock[year, month, day, hour, minute, zone]
+    for over in [0, 1]
+        if hour + over lt 24
+            at = moment[year, month, day, hour = hour + over, minute = minute, tz = zone]
             if at.ok
-                if float[at] gt float[t]
-                    return float[at]
+                return float[at]
     return -1.0
 
 --- ---- the runs kept ----
@@ -191,12 +213,15 @@ fn _last_line[words]
 
 --- a schedule run once: its program run in the app's folder by the crow
 --- CROW names (`crow` where none is), handed the data folder, and the run
---- kept, its fault where the program failed; answers a line saying how it
---- went
-fn run_one[folder, data, s, at]
+--- kept, its fault where the program failed or took more than `limit`
+--- seconds and was stopped; answers a line saying how it went. The limit
+--- is six hours: the schedules run one after another, and one that waits
+--- for ever (on a server that never answers) would keep every other from
+--- its time
+fn run_one[folder, data, s, at, limit = 21600]
     crow = env['CROW', 'crow']
     began = float[now[]]
-    r = shell['cd `_q[folder]` && `_q[crow]` run -i `_q[s.program]` `_q[data]` 2>&1']
+    r = shell['cd `_q[folder]` && `engine.held_to[limit, 142]` `_q[crow]` run -i `_q[s.program]` `_q[data]` 2>&1']
     took = int[(float[now[]] - began) * 1000.0]
     said = ''
     fault = ''
@@ -204,7 +229,9 @@ fn run_one[folder, data, s, at]
         fault = 'did not start: `r.reason`'
     else
         said = _line_of[r.stdout, 'said:']
-        if r.status ne 0
+        if r.status eq 142
+            fault = 'stopped: it was not done after `limit` s'
+        else if r.status ne 0
             fault = _line_of[r.stdout, 'fault:']
             if fault eq ''
                 fault = _last_line[r.stdout]
@@ -232,8 +259,9 @@ fn whole_path[path]
 --- one round: each schedule of the app at `folder` whose time has come by
 --- `at` (seconds since 1970) run, its run kept in `data`; `since` is when
 --- the scheduler began (seconds), from which a schedule that never ran is
---- due. Answers a line for each run, and for each schedule that can never
---- be due
+--- due. A run is remembered by this program too: one that could not be
+--- kept (a full disk) is not made again at every round for the same time.
+--- Answers a line for each run, and for each schedule that can never be due
 fn round[folder_given, data_given, since, at]
     said = slice[[''], 0, 0]
     folder = whole_path[folder_given]
@@ -245,12 +273,106 @@ fn round[folder_given, data_given, since, at]
             t = moment[last]
             if t.ok
                 after = float[t]
+        name = 'myna/schedules/`data`/`s.flow`'
+        ran = recall[name, Made[0.0]]
+        if ran.at gt after
+            after = ran.at
         due = next_after[s, after]
         if due lt 0.0
             said = push[said, '`s.flow`: never due (days `s.days`, at `s.at`, zone `s.zone`)']
         else if due lte at
+            remember[name, Made[float[at]]]
             said = push[said, run_one[folder, data, s, str[moment[at]]]]
     return said
+
+--- ---- one scheduler in a data folder ----
+
+fn _beat_file[data]
+    return '`data`/_scheduler.beat'
+
+fn _owner_file[data]
+    return '`data`/_scheduler.owner'
+
+--- a small file written whole: beside its place, then moved there, since
+--- the Jobs page may read it at any moment
+fn _set_down[path, text]
+    draft = '`path`.`sx.hex[sx.random[6]]`'
+    w = write[draft, text]
+    if not w.ok
+        return w
+    return sx.move[draft, path]
+
+--- whether a scheduler in a data folder has said within twenty seconds
+--- that it is alive
+fn alive[data]
+    if not exists[_beat_file[data]]
+        return false
+    said = read[_beat_file[data]]
+    if not said.ok
+        return false
+    t = moment[trim[said]]
+    if not t.ok
+        return false
+    age = float[now[]] - float[t]
+    return age lt 20.0 and age gt -20.0
+
+--- a data folder's schedules taken by one scheduler: the word it holds
+--- them by, '' where another is alive there. Two that start at one moment
+--- both find nobody, so each writes its word and looks a moment later
+--- whose it is: the last to write stays
+fn taken[data, wait = 1000]
+    if alive[data]
+        return ''
+    word = sx.hex[sx.random[8]]
+    w = _set_down[_owner_file[data], word]
+    if not w.ok
+        return w
+    b = _set_down[_beat_file[data], str[now[]]]
+    sleep[wait]
+    if not held[data, word]
+        return ''
+    return word
+
+--- the word a data folder's schedules are held by, '' where nobody holds
+--- them
+fn holder[data]
+    if not exists[_owner_file[data]]
+        return ''
+    said = read[_owner_file[data]]
+    if not said.ok
+        return ''
+    return trim[said]
+
+--- whether a data folder's schedules are still the scheduler's that holds
+--- them by `word`
+fn held[data, word]
+    return word ne '' and holder[data] eq word
+
+--- the beat kept while the scheduler works: a small program beside it
+--- writes the moment every five seconds for as long as the scheduler (the
+--- process `pid`) lives and holds the folder, since a scheduler says
+--- nothing itself while a notebook runs. Answers its process
+fn beating[data, word, pid]
+    line = 'while kill -0 "$2" 2>/dev/null && [ "$(cat "$0/_scheduler.owner" 2>/dev/null)" = "$1" ]; do date -u +%Y-%m-%dT%H:%M:%SZ > "$0/_scheduler.beat.$1" && mv -f "$0/_scheduler.beat.$1" "$0/_scheduler.beat"; sleep 5; done'
+    r = shell['nohup sh -c `_q[line]` `_q[data]` `_q[word]` `pid` > /dev/null 2>&1 < /dev/null & echo $!']
+    if not r.ok
+        return -1
+    return _whole[trim[r.stdout]]
+
+--- the folder let go by the scheduler that held it: its beat ends and its
+--- files go, unless another has taken the folder since
+fn let_go[data, word, beater]
+    if not held[data, word]
+        return false
+    gone = rm[_owner_file[data]]
+    if beater gt 1
+        ended = shell['kill `beater` 2>/dev/null']
+    --- (a beat being written as it ended is there a moment later)
+    sleep[50]
+    for file in [_beat_file[data], '`_beat_file[data]`.`word`']
+        if exists[file]
+            gone2 = rm[file]
+    return true
 
 --- ---- tests ----
 
@@ -314,4 +436,112 @@ test a_round_runs_what_is_due_and_keeps_each_run_with_its_fault[]
     next_day = round[folder, data, since, _at['2026-11-26T21:06:00Z']]
     assert[len[next_day] eq 2, 'the failing one runs the next day too']
     assert[len[last_runs[data, 10]] eq 4, 'four runs kept']
+    gone = rm['.crow/schedules_test']
+
+--- the clock of a zone goes forward over an hour one night a year: what is
+--- due within it runs that night still, an hour later, and the next night
+--- at its own time
+test a_time_the_clock_passes_over_is_due_an_hour_later[]
+    night = Schedule['n', '', 'p.co', 'each', '02:30', 'America/New_York', 't']
+    first = next_after[night, _at['2026-03-07T12:00:00Z']]
+    assert[first eq _at['2026-03-08T07:30:00Z'], '03:30 on the night of the change (`str[moment[first]]`)']
+    assert[next_after[night, first] eq _at['2026-03-09T06:30:00Z'], '02:30 the night after']
+    midnight = Schedule['m', '', 'p.co', 'each', '00:15', 'America/Havana', 't']
+    assert[next_after[midnight, _at['2026-03-07T12:00:00Z']] eq _at['2026-03-08T05:15:00Z'], 'where the day itself begins an hour late']
+    --- (the hour that comes twice in the autumn runs once)
+    once = next_after[Schedule['o', '', 'p.co', 'each', '01:30', 'America/New_York', 't'], _at['2026-10-31T12:00:00Z']]
+    twice = next_after[Schedule['o', '', 'p.co', 'each', '01:30', 'America/New_York', 't'], once]
+    assert[twice eq _at['2026-11-02T06:30:00Z'], '`str[moment[twice]]`']
+
+fn _app_of_one[name, program]
+    app_dir = _test_dir[name]
+    made = mkdir['`app_dir`/scheduled']
+    made2 = mkdir['`app_dir`/data']
+    w1 = write['`app_dir`/scheduled/one.co', program]
+    w2 = write['`app_dir`/schedules.json', '{"schedules": [{"flow": "one", "program": "scheduled/one.co", "days": "each", "at": "16:05", "zone": "America/New_York", "writes": "t"}]}\n']
+    return whole_path[app_dir]
+
+--- a run that could not be kept (a full disk; here a file stands where the
+--- runs' folder goes) is made once for its time, not again at every round:
+--- what it sent is not sent again
+test a_run_that_is_not_kept_is_not_made_again[]
+    folder = _app_of_one['unkept', 'log[\'said: sent\']\nr = shell[\'echo sent >> sent.txt\']\n']
+    data = '`folder`/data'
+    w = write[runs_dir[data], 'no folder']
+    since = _at['2026-11-25T12:00:00Z']
+    ran = round[folder, data, since, _at['2026-11-25T21:06:00Z']]
+    assert[len[ran] eq 1 and 'was not kept' in ran[0], join[ran, ' | ']]
+    for at in ['2026-11-25T21:06:15Z', '2026-11-25T21:06:30Z', '2026-11-26T20:00:00Z']
+        assert[len[round[folder, data, since, _at[at]]] eq 0, at]
+    assert[read['`folder`/sent.txt'] eq 'sent\n']
+    ran = round[folder, data, since, _at['2026-11-26T21:06:00Z']]
+    assert[len[ran] eq 1, 'the next day it is due again']
+    gone = rm['.crow/schedules_test']
+
+--- a program that never ends is stopped, and its run kept with why: the
+--- other schedules have their turn
+test a_schedule_that_never_ends_is_stopped[]
+    folder = _app_of_one['endless', 'log[\'said: waiting\']\nsleep[90000]\n']
+    data = '`folder`/data'
+    one = listed[folder][0]
+    began = float[now[]]
+    said = run_one[folder, data, one, '2026-11-25T21:06:00Z', limit = 3]
+    assert[float[now[]] - began lt 60.0]
+    assert['stopped: it was not done after 3 s' in said, said]
+    assert['`last_runs[data, 1].fault[0]`' eq 'stopped: it was not done after 3 s']
+    gone = rm['.crow/schedules_test']
+
+--- one scheduler works in a data folder: a second finds the first alive
+--- and has nothing; one that has said nothing for twenty seconds has ended
+--- and its folder is taken, and it finds so if it wakes; of two that start
+--- at one moment one stays
+test one_scheduler_works_in_a_data_folder[]
+    data = whole_path[_test_dir['one']]
+    made = mkdir[data]
+    assert[not alive[data]]
+    first = taken[data, wait = 0]
+    assert[first ne '' and alive[data] and held[data, first]]
+    assert[taken[data, wait = 0] eq '', 'a second has nothing']
+    assert[held[data, first], 'and leaves the first its folder']
+    --- (silent for a minute; and a clock set back a day)
+    for ago in [60.0, -86400.0]
+        w = write[_beat_file[data], str[now[] - ago]]
+        assert[not alive[data], '`ago`']
+    second = taken[data, wait = 0]
+    assert[second ne '' and held[data, second] and not held[data, first]]
+    assert[not let_go[data, first, -1] and alive[data], 'the first leaves the second\'s beat alone']
+    assert[let_go[data, second, -1]]
+    assert[ls[data] eq [], '`ls[data]`']
+    --- (another writes its word while this one waits)
+    r = shell['(sleep 0.2; printf other > `_q[_owner_file[data]]`) > /dev/null 2>&1 &']
+    assert[taken[data, wait = 3000] eq '']
+    assert[held[data, 'other']]
+    gone = rm['.crow/schedules_test']
+
+--- a scheduler is alive while a notebook runs for longer than its rounds
+--- are apart: its beat goes on beside it, and ends with it
+test the_beat_goes_on_while_the_scheduler_lives[]
+    data = whole_path[_test_dir['it\'s beating']]
+    made = mkdir[data]
+    r = shell['sleep 60 > /dev/null 2>&1 & echo $!']
+    pid = int[trim[r.stdout]]
+    word = taken[data, wait = 0]
+    w = write[_beat_file[data], '2026-11-25T21:06:00Z']
+    beater = beating[data, word, pid]
+    assert[beater gt 1]
+    tries = 0
+    while not alive[data] and tries lt 1000
+        sleep[20]
+        tries = tries + 1
+    assert[alive[data], 'the beat is written for it']
+    ended = shell['kill `pid`']
+    tries = 0
+    while sx.alive[beater] and tries lt 2000
+        sleep[20]
+        tries = tries + 1
+    assert[not sx.alive[beater], 'and ends with it']
+    beater = beating[data, word, sx.process[]]
+    assert[let_go[data, word, beater]]
+    assert[not sx.alive[beater]]
+    assert[ls[data] eq [], '`ls[data]`']
     gone = rm['.crow/schedules_test']
