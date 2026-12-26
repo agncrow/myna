@@ -20,7 +20,7 @@ flow:
     - { element: mdl-alias-new }
     - { element: mdl-input }
     - { element: mdl-values }
-    - { row: mdl-versions }
+    - { row: mdl-versions, lets-go: [mdl-aliases] }
     - { row: mdl-aliases }
     - { press: mdl-all-models }
     - { press: mdl-missing-models }

@@ -344,6 +344,7 @@ view _mdl_versions[]
 --- a row of mdl-versions pressed: it is the row picked
 fn mdl_versions_chose[k]
     mdl_versions_picked = '`k`'
+    mdl_aliases_picked = ''
 
 --- the row picked in mdl-versions, none where none is
 fn mdl_versions_row_of[f, picked]

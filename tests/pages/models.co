@@ -104,6 +104,31 @@ test models_list_and_a_model_page[]
     assert['No such model' in html[m] and 'id="mdl-name"' not in html[m]]
     gone = rm[workspace.code[]]
 
+--- the alias picked is the version's: another version picked lets it go,
+--- so Remove takes off none that is not shown (the flow's
+--- `{ row: mdl-versions, lets-go: [mdl-aliases] }`)
+test another_version_picked_lets_the_alias_picked_go[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    one = tracking.start_run['houses', 'triple']
+    saved = serving.save_model[one, 'model', _tripler[], '', '', ['x:double'], [':double']]
+    v1 = registry.register[one, 'model', 'tripler']
+    v2 = registry.register[one, 'model', 'tripler']
+    a1 = registry.set_alias['tripler', 'champion', 1]
+    a2 = registry.set_alias['tripler', 'challenger', 2]
+    m = app[model.render, wide = true]
+    change[m, 'model.model_name', 'tripler']
+    click[m, model.mdl_versions_chose['1']]
+    click[m, model.mdl_aliases_chose['@champion']]
+    click[m, model.mdl_versions_chose['2']]
+    assert[m.aliases.alias eq ['@challenger'], 'the aliases shown are the version picked\'s']
+    click[m, model.mdl_alias_remove_pressed]
+    assert[registry.aliases_for['tripler', 1] eq ['champion'], 'Remove takes off no alias that is not shown']
+    assert[m.mdl_aliases_picked eq '', 'another version lets the alias picked go']
+    gone = rm[workspace.code[]]
+
 --- every change of the registry is an editor's of the open project:
 --- refused on the server to a viewer, whatever the page sends, and to one
 --- who must sign in first (register 182, the description 207, delete the
