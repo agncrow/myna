@@ -539,9 +539,9 @@ view _qry_answer_group[]
         _qry_answer_while[],
         gap = 's']]
 
---- qry-answer-hint: shown while answered has none
+--- qry-answer-hint: shown while said has none
 derive qry_answer_hint_showing
-    asked = answered
+    asked = said
     if not asked.ok
         return true
     return len[asked] eq 0
@@ -551,9 +551,9 @@ view _qry_answer_hint_while[]
         return stack[hidden = true, class = 'kit-gone']
     return views.words['qry-answer-hint', 'Pick a table and a verb, then Run']
 
---- qry-said: shown while answered has rows
+--- qry-said: shown while said has rows
 derive qry_said_showing
-    asked = answered
+    asked = said
     if not asked.ok
         return false
     return len[asked] gt 0
@@ -575,9 +575,9 @@ view _qry_bars_while[]
         return stack[hidden = true, class = 'kit-gone']
     return _qry_bars[]
 
---- qry-answer: shown while answered has rows
+--- qry-answer: shown while said has rows
 derive qry_answer_showing
-    asked = answered
+    asked = said
     if not asked.ok
         return false
     return len[asked] gt 0

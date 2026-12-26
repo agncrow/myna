@@ -76,6 +76,26 @@ test a_search_and_latest_rows_are_asked[]
     assert['a garden chair' in html[a]]
     gone = rm[workspace.code[]]
 
+--- a query that answers no rows has answered: the page says so, not that
+--- nothing was asked yet
+test an_answer_of_no_rows_is_said[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
+    a = app[query_page.render, wide = true]
+    assert['Pick a table and a verb, then Run' in html[a]]
+    change[a, 'query_page.qry_table', 'orders']
+    change[a, 'query_page.qry_by', 'shop']
+    change[a, 'query_page.qry_of', 'qty']
+    change[a, 'query_page.qry_where', 'shop']
+    change[a, 'query_page.qry_value', 'nowhere']
+    click[a, query_page.qry_run_pressed]
+    shown = html[a]
+    assert['Pick a table and a verb, then Run' not in shown, 'the page says nothing was asked']
+    assert['0 rows' in shown and 'The query answered no rows' in shown, shown]
+    gone = rm[workspace.code[]]
+
 --- a query is a file by its name: saved under the name of another it would
 --- take that one's place, so only the one opened, or saved here, is
 --- written again

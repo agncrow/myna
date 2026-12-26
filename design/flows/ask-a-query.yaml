@@ -121,13 +121,13 @@ flow:
     - { element: qry-rows, while: { rows: counted } }
     - { element: qry-made, reads: notebook-made, column: name, while: { rows: notebook-made } }
     - { element: qry-open-made, while: { rows: notebook-made } }
-    - { element: qry-answer-hint, while: { no-rows: answered } }
-    - { element: qry-said, reads: said, column: line, while: { rows: answered } }
+    - { element: qry-answer-hint, while: { no-rows: said } }
+    - { element: qry-said, reads: said, column: line, while: { rows: said } }
     - element: qry-bars
       reads: bars
       chart: { kind: bars, time: label, values: [amount] }
       while: { rows: bars }
-    - { element: qry-answer, reads: answered, empty: The query answered no rows, while: { rows: answered } }
+    - { element: qry-answer, reads: answered, empty: The query answered no rows, while: { rows: said } }
     - { element: qry-saved, reads: saved, empty: 'none yet: name the query and Save', columns: [{ column: name }, { column: verb }, { column: table }] }
     - { element: qry-open, while: { rows: saved } }
     - { element: qry-pin, while: { rows: saved } }

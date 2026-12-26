@@ -14,7 +14,7 @@
 --- read the open project; saving, removing, pinning and a notebook an
 --- editor's grant. Build writes the page (generated/query.co); this is
 --- what no query of the design's says.
-use frame
+use frame, math
 use myna.workspace
 use myna.access
 use myna.projects
@@ -146,28 +146,48 @@ fn run[tbl, shown, by, of, how, on, op, value, column, words, columns, k, role, 
             kept = push[kept, c]
     return frame.select[f, kept]
 
---- the answer's rows counted, in words
+--- the answer's rows counted, in words: no row where nothing was asked
+--- yet (an answer of no rows still names its columns)
 fn said[f]
     n = len[f]
+    if n eq 0 and len[f.columns] eq 0
+        return _none[]
     if n eq 1
         return _one['1 row']
     return _one['`n` rows']
 
---- a number a cell holds, 0 where it holds none
-fn _number[c]
-    n = float[c]
-    if not n.ok
-        return 0.0
-    return n
+--- the cells of an answer's column as numbers: not a number where a cell
+--- is missing (a mean of no values) or holds none. (Read by its place, a
+--- missing cell is a value that can fail; a loop over the column stops at
+--- one)
+fn _numbers_in[f, name]
+    found = slice[[0.0], 0, 0]
+    column = f.`name`
+    for i in range[len[f]]
+        v = nan
+        c = column[i]
+        if c.ok
+            n = float[c]
+            if n.ok
+                v = 0.0 + n
+        found = push[found, v]
+    return found
 
-fn _cell_text[c]
-    s = str[c]
-    if not s.ok
-        return ''
-    return s
+--- the cells of an answer's column as text, '' where one is missing
+fn _texts_in[f, name]
+    found = slice[[''], 0, 0]
+    column = f.`name`
+    for i in range[len[f]]
+        said = ''
+        c = column[i]
+        if c.ok
+            said = '`c`'
+        found = push[found, said]
+    return found
 
 --- a summary's first aggregate as bars, a bar for each group of its first
---- column: no rows for any other answer, or one of more than 40 groups
+--- column (a group whose aggregate is no number has none): no rows for any
+--- other answer, or one of more than 40 groups
 fn bars[f, shown, by, of, how]
     labels = slice[[''], 0, 0]
     amounts = slice[[0.0], 0, 0]
@@ -182,10 +202,13 @@ fn bars[f, shown, by, of, how]
     value_col = '`ofs[0]`_`how`'
     if label_col not in f.columns or value_col not in f.columns
         return none
-    for c in f.`label_col`
-        labels = push[labels, _cell_text[c]]
-    for c in f.`value_col`
-        amounts = push[amounts, _number[c]]
+    numbers = _numbers_in[f, value_col]
+    names = _texts_in[f, label_col]
+    for i in range[len[numbers]]
+        v = numbers[i]
+        if v eq v and v lt inf and v gt -inf
+            labels = push[labels, names[i]]
+            amounts = push[amounts, v]
     return frame.new[label = labels, amount = amounts]
 
 --- ---- saved queries ----
@@ -421,6 +444,26 @@ test a_query_written_by_hand_fills_the_form[]
     got = run['`f.table[0]`', '`f.verb[0]`', '`f.by[0]`', '`f.of[0]`', '`f.how[0]`', '`f.on[0]`', '`f.op[0]`', '`f.value[0]`', '`f.column[0]`', '`f.words[0]`', '`f.shown[0]`', '`f.k[0]`', 'admin', '']
     assert[got.ok and len[got] eq 2, '`got`']
     ended = _asked_done[]
+
+--- a group whose aggregate is missing, or no number, has no bar: a bar of
+--- 0 would say it is nothing
+test a_group_with_no_number_has_no_bar[]
+    f = frame.new[shop = ['north', 'south', 'west', 'east'], qty_mean = [3.0, nan, -2.0, inf]]
+    b = bars[f, 'Summary', 'shop', 'qty', 'mean']
+    names = for l in b.label
+        '`l`'
+    assert[names eq ['north', 'west'], '`b`']
+    assert[b.amount[0] eq 3.0 and b.amount[1] eq -2.0]
+
+--- before anything is asked no rows are counted; an answer with none says
+--- so
+test an_answer_of_no_rows_is_an_answer[]
+    assert[len[said[frame.new[]]] eq 0]
+    one = frame.new[item = ['a'], qty = [1]]
+    words = said[one]
+    assert['`words.line[0]`' eq '1 row']
+    words = said[one[one.qty gt 5]]
+    assert['`words.line[0]`' eq '0 rows']
 
 fn magpie_rows[]
     return magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
