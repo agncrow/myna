@@ -3,9 +3,9 @@
 --- project (the ones its programs and notebooks' cells write, then Myna's
 --- own, an underscore first) with its rows and columns, the tables other
 --- projects of the workspace share with it (each `project:table`), and
---- the one picked with its newest rows. A table is a Magpie log in the
---- project's data folder (a shared one, in its own project's), so its rows
---- are its newest version of each key. Build writes the page
+--- the one picked with its first thousand rows. A table is a Magpie log
+--- in the project's data folder (a shared one, in its own project's), so
+--- its rows are its newest version of each key. Build writes the page
 --- (generated/catalog.co); this is what no query says.
 use frame
 use myna.workspace
@@ -91,8 +91,8 @@ fn chosen[own, others]
     count = _rows_word[workspace.table_count[name]]
     return frame.new[table = [name], line = ['`name` · `count` · newest version of each key']]
 
---- the newest rows of the table picked, at most a thousand, without
---- Magpie's own _pos; none where none is picked
+--- the first thousand rows of the table picked, each the newest of its
+--- key, without Magpie's own _pos; none where none is picked
 fn rows[own, others]
     name = _picked_name[own, others]
     if name eq ''

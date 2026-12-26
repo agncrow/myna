@@ -2,7 +2,7 @@
 --- workbench drawn in WebGL by Lory (drawn/main.co, built for the web and
 --- served at /drawn). The experiments, runs, metrics and models it reads
 --- through MLflow's API (myna/mlapi.co), which the server already
---- answers; the workspace's own — its tables, a table's newest rows, the
+--- answers; the workspace's own — its tables, a table's first rows, the
 --- notebooks and their cells, the scheduled notebooks and every run —
 --- here, from the same functions the HTML pages read.
 use web, frame, magpie
@@ -38,7 +38,8 @@ fn api_tables[]
         found = push[found, Table[n, workspace.table_count[n], _columns[n], _origin[n]]]
     return found
 
---- the newest `n` rows of a table, at most 1000
+--- the first `n` rows of a table, each the newest of its key, at most
+--- 1000
 fn api_rows[name, n]
     return workspace.table_rows[name, max[1, min[n, 1000]]]
 
@@ -48,6 +49,46 @@ fn api_notebooks[]
     for n in workspace.names[]
         found = push[found, Notebook[n, workspace.ids[n], workspace.sources[n], workspace.every[n], workspace.due[n]]]
     return found
+
+--- what an address says under a name (`?name=orders`), '' where it does
+--- not
+fn _said[query, key]
+    if key not in query
+        return ''
+    return '`query[key]`'
+
+--- the rows an address asks for: of the table it names, as many as its `n`
+--- says (200 where that is no number); or why there are none
+fn rows_asked[query]
+    name = _said[query, 'name']
+    if name eq ''
+        return error['name the table: /drawn/api/rows?name=<table>', 'unnamed']
+    if name not in workspace.tables[]
+        return error['no table is named `name`', 'missing']
+    count = 200
+    asked = int[_said[query, 'n']]
+    if asked.ok
+        count = asked
+    return api_rows[name, count]
+
+--- what the run an address names wrote, as the jobs page shows it; or why
+--- there is nothing to show
+fn output_asked[query]
+    run = int[_said[query, 'run']]
+    if not run.ok
+        return error['a run is named by its number', 'unnamed']
+    ran = workspace.runs['']
+    if len[ran[ran.run eq run]] eq 0
+        return error['no run is numbered `run`', 'missing']
+    return engine.cleaned[workspace.run_output[run]]
+
+--- the status a refusal of these answers with
+fn _status_for[kind]
+    if kind eq 'unnamed'
+        return 400
+    if kind eq 'missing'
+        return 404
+    return 500
 
 fn h_tables[req]
     no = tokens.refusal[req.headers, 'read']
@@ -59,15 +100,10 @@ fn h_rows[req]
     no = tokens.refusal[req.headers, 'read']
     if no ne ''
         return respond[tokens.status_of[no], tokens.reason_of[no]]
-    name = '`req.query.name`'
-    if name not in workspace.tables[]
-        return respond[404, 'no table is named `name`']
-    count = 200
-    if 'n' in req.query
-        asked = int['`req.query.n`']
-        if asked.ok
-            count = asked
-    return json[api_rows[name, count]]
+    rows = rows_asked[req.query]
+    if not rows.ok
+        return respond[_status_for[rows.kind], rows.reason]
+    return json[rows]
 
 fn h_notebooks[req]
     no = tokens.refusal[req.headers, 'read']
@@ -81,15 +117,14 @@ fn h_runs[req]
         return respond[tokens.status_of[no], tokens.reason_of[no]]
     return json[workspace.runs['']]
 
---- what a run wrote, as the jobs page shows it
 fn h_run_output[req]
     no = tokens.refusal[req.headers, 'read']
     if no ne ''
         return respond[tokens.status_of[no], tokens.reason_of[no]]
-    run = int['`req.query.run`']
-    if not run.ok
-        return respond[400, 'a run is named by its number']
-    return text[engine.cleaned[workspace.run_output[run]]]
+    out = output_asked[req.query]
+    if not out.ok
+        return respond[_status_for[out.kind], out.reason]
+    return text[out]
 
 --- the drawn workbench's address: its page lies in drawn/main_web, which
 --- the server's files answer at /drawn/ (web/drawn links it)
@@ -117,4 +152,32 @@ test the_drawn_workbench_reads_the_workspace_as_the_pages_do[]
     assert[len[books] eq 1]
     assert[books[0].name eq 'sales']
     assert[books[0].sources eq ['x = 1']]
+    gone = rm[workspace.code[]]
+
+--- an address that names no table or no run, or one there is not, is told
+--- so in words, each with its own status; and the ones it names are found
+test an_address_that_names_nothing_is_told_so[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch['`workspace.home[]`/orders', frame.new[item = ['apples', 'pears', 'plums'], qty = [3, 5, 8]], by = ['item']]
+    assert[w.ok]
+    r1 = rows_asked[map[n = '2']]
+    assert[not r1.ok]
+    assert[_status_for[r1.kind] eq 400 and 'name the table' in r1.reason, r1.reason]
+    r2 = rows_asked[map[name = 'pears']]
+    assert[not r2.ok]
+    assert[_status_for[r2.kind] eq 404 and 'pears' in r2.reason, r2.reason]
+    assert[len[rows_asked[map[name = 'orders']]] eq 3]
+    assert[len[rows_asked[map[name = 'orders', n = '2']]] eq 2]
+    assert[len[rows_asked[map[name = 'orders', n = 'all']]] eq 3]
+    o1 = output_asked[map[n = '2']]
+    assert[not o1.ok]
+    assert[_status_for[o1.kind] eq 400, o1.reason]
+    o2 = output_asked[map[run = '7']]
+    assert[not o2.ok, 'a run there is not has written nothing, it says']
+    assert[_status_for[o2.kind] eq 404 and '7' in o2.reason, o2.reason]
+    run = workspace.put_run['daily', '2026-11-04T10:01:00Z', 'you', 1, 'ok', 12, '@@cell 0 1.0\nthree boxes\n@@end 1.1']
+    assert[run.ok]
+    assert['three boxes' in output_asked[map[run = '`run`']]]
     gone = rm[workspace.code[]]
