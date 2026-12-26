@@ -10,13 +10,14 @@ A notebook's schedule is kept in the project's manifest (`myna.json`,
 its own:
 
 ```text
-crow run -i scheduler.co 3800
+crow run -i myna/scheduler.co 3800
 ```
 
-Every fifteen seconds it runs the notebooks that are due, and records
-each run as the schedule's. It also refreshes the dashboards that are
-due. It ends when the page asks it to, or when the page has not answered
-for three rounds.
+It takes some seconds to start, and the page says so until its first
+round; a second press then starts no second one. Every fifteen seconds
+it runs the notebooks that are due, and records each run as the
+schedule's. It also refreshes the dashboards that are due. It ends when
+the page asks it to, or when the page has not answered for three rounds.
 
-`crow run scheduler.co` runs it without a page, until the file
+`crow run myna/scheduler.co` runs it without a page, until the file
 `_scheduler.stop` is written in the open project's data folder.

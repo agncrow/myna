@@ -4,36 +4,55 @@
 --- page's port so it ends when the page stops answering, and Stop asks it
 --- to stop by a file it looks for; it says it is alive by writing the
 --- moment of its last round (_scheduler.beat in the open project's data
---- folder). Starting and stopping it is an admin's alone, refused here on
---- the server whatever the page sends. Build writes the page
---- (generated/jobs.co); this is what no query says.
+--- folder), and until its first the moment it was started stands there
+--- (_scheduler.starting), so a second press starts no second one. Starting
+--- and stopping it is an admin's alone, refused here on the server whatever
+--- the page sends. Build writes the page (generated/jobs.co); this is what
+--- no query says.
 use frame
 use myna.workspace
+use myna.projects
 use myna.engine
 
+--- how long ago a moment was, in seconds; -1 where none is written. One a
+--- little after `at` is now: the scheduler wrote it since the page took
+--- its time
 fn _beat_age[beat, at]
     if beat eq ''
         return -1.0
     t = moment[trim[beat]]
     if not t.ok
         return -1.0
-    return at - t
+    return max[0.0, at - t]
 
-fn _beat[]
-    if not exists['`workspace.home[]`/_scheduler.beat']
+--- what a file of the scheduler's says ('' where there is none)
+fn _said_in[file]
+    if not exists['`workspace.home[]`/`file`']
         return ''
-    beat = read['`workspace.home[]`/_scheduler.beat']
-    if not beat.ok
+    said = read['`workspace.home[]`/`file`']
+    if not said.ok
         return ''
-    return beat
+    return said
 
 --- how long since the scheduler's last round, in seconds; -1 where it
 --- never ran or has stopped
 fn beat_age[]
-    return _beat_age[_beat[], now[]]
+    return _beat_age[_said_in['_scheduler.beat'], now[]]
+
+--- whether the scheduler was started within the last minute and has not
+--- written its first round yet: it is a program that is read, checked and
+--- then run, which takes some seconds
+fn _starting[]
+    since = _beat_age[_said_in['_scheduler.starting'], now[]]
+    if since lt 0.0 or since gt 60.0
+        return false
+    age = beat_age[]
+    return age lt 0.0 or age gt since
 
 --- the scheduler's state, one line under its label
 fn state[]
+    if _starting[]
+        return frame.new[line = ['starting: its first round follows in a moment']]
     age = beat_age[]
     if age lt 0.0
         return frame.new[line = ['not running: scheduled notebooks wait until it runs']]
@@ -115,17 +134,34 @@ fn _port[]
         return '3800'
     return trim[p]
 
+--- the command that starts the scheduler, what it prints added to its log
+--- in the data folder (quoted for the shell, whatever the folder's name)
+fn _start_line[home, port]
+    kept = projects.sq['`home`/_scheduler.log']
+    return 'nohup crow run -i `_scheduler_path[]` `port` >> `kept` 2>&1 < /dev/null &'
+
 --- the scheduler started in the background, the page's port handed to
---- it: an admin's alone (`role` is the reader's role in the workspace)
+--- it: an admin's alone (`role` is the reader's role in the workspace),
+--- and once, while it starts and while it runs
 fn start[role]
     if role ne 'admin'
         return error['only an admin starts the scheduler']
+    if _starting[]
+        return error['the scheduler is starting already: its first round follows in a moment']
     home = workspace.home[]
     if exists['`home`/_scheduler.stop']
         gone = rm['`home`/_scheduler.stop']
-    r = shell['nohup crow run -i `_scheduler_path[]` `_port[]` >> \'`home`/_scheduler.log\' 2>&1 < /dev/null &']
+    age = beat_age[]
+    if age gte 0.0 and age lt 20.0
+        return 1
+    w = write['`home`/_scheduler.starting', str[now[]]]
+    if not w.ok
+        return error['the scheduler did not start: `w.reason`']
+    r = shell[_start_line[home, _port[]]]
     if not r.ok
         return error['the scheduler did not start: `r.reason`']
+    if r.status ne 0
+        return error['the scheduler did not start: `trim[r.stderr]`']
     return 1
 
 --- the scheduler asked to stop at the end of its round: an admin's alone
@@ -135,6 +171,8 @@ fn stop[role]
     w = write['`workspace.home[]`/_scheduler.stop', str[now[]]]
     if not w.ok
         return error['the scheduler was not asked to stop: `w.reason`']
+    if exists['`workspace.home[]`/_scheduler.starting']
+        gone = rm['`workspace.home[]`/_scheduler.starting']
     return 1
 
 --- the runs and schedules are read, a run's output is cleaned, and a
@@ -160,4 +198,41 @@ test the_runs_and_schedules_are_read[]
     w2 = write['`workspace.home[]`/_scheduler.beat', fmt[now[], style = 'iso']]
     assert[len[scheduler_on[]] eq 1]
     assert['running' in state[].line[0]]
+    gone = rm[workspace.code[]]
+
+--- a beat written since the page took its time is one of now, not none;
+--- while the scheduler starts, which takes some seconds, the page says so
+--- and a second press starts no second one, until its first round or a
+--- minute has passed; and its log is kept whatever the folder is called
+test the_scheduler_is_started_once[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    home = workspace.home[]
+    at = now[]
+    assert[_beat_age[str[at + 1.0], at] eq 0.0, 'a beat a second newer than the page\'s clock']
+    assert[_beat_age[str[at], at + 30.0] gte 29.0 and _beat_age['', at] lt 0.0]
+    w = write['`home`/_scheduler.starting', str[now[]]]
+    assert['starting' in state[].line[0], state[].line[0]]
+    assert[len[scheduler_on[]] eq 0]
+    second = start['admin']
+    assert[not second.ok, 'a second press starts a second scheduler']
+    assert['starting already' in second.reason, second.reason]
+    --- (its first round written, or a minute gone by with none)
+    w = write['`home`/_scheduler.starting', str[now[] - 10.0]]
+    w2 = write['`home`/_scheduler.beat', str[now[]]]
+    assert['running' in state[].line[0] and len[scheduler_on[]] eq 1]
+    gone = rm['`home`/_scheduler.beat']
+    w = write['`home`/_scheduler.starting', str[now[] - 90.0]]
+    assert['not running' in state[].line[0]]
+    --- (one that runs is not started again, and one asked to stop is let go on)
+    w2 = write['`home`/_scheduler.beat', str[now[]]]
+    w3 = write['`home`/_scheduler.stop', 'asked']
+    assert[start['admin'].ok]
+    assert[not exists['`home`/_scheduler.stop']]
+    assert[not exists['`home`/_scheduler.log'], 'a second one was started']
+    assert[stop['admin'].ok]
+    assert[not exists['`home`/_scheduler.starting'], 'stopped, it is not starting']
+    line = _start_line['/tmp/Ann\'s data', '4120']
+    assert['>> \'/tmp/Ann\'\\\'\'s data/_scheduler.log\' 2>&1' in line, line]
     gone = rm[workspace.code[]]
