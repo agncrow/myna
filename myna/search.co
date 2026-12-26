@@ -66,8 +66,12 @@ fn tokens_of[source]
                             closed = true
                             j = j + 1
                     else
-                        if cs[j] eq '\\' and j + 1 lt n
-                            piece = push[piece, cs[j + 1]]
+                        --- a backslash is itself (a folder of Windows, a
+                        --- pattern) but before the string's own quote, which
+                        --- then stands in the text; where no quote after
+                        --- that one closes the string, that one does
+                        if cs[j] eq '\\' and j + 1 lt n and cs[j + 1] eq c and c in slice[cs, j + 2, n]
+                            piece = push[piece, c]
                             j = j + 2
                         else
                             piece = push[piece, cs[j]]
@@ -168,8 +172,13 @@ fn kind_of_prefix[prefix]
     return ''
 
 --- a name read into its kind and key: `metrics.rmse`, `tags.a.b` (the key
---- holds the dots after the first), `metrics.`a b``, or a bare attribute
-fn _named[t, bare_ok]
+--- holds the dots after the first), `metrics.`a b``, or a bare attribute,
+--- backticked or not: any name where `bare_ok`, and one of `names`
+fn _named[t, bare_ok, names]
+    if t.sort eq 'quoted'
+        if bare_ok or t.text in names
+            return Field['attribute', t.text, '', 0.0, false]
+        return _bad['a backticked name needs its prefix, as in metrics.\`a b\`']
     if t.key ne ''
         k = kind_of_prefix[t.text]
         if k eq ''
@@ -183,13 +192,15 @@ fn _named[t, bare_ok]
             if rest eq ''
                 return _bad['\'`t.text`\' names no key']
             return Field[k, rest, '', 0.0, false]
-    if bare_ok
+    if bare_ok or t.text in names
         return Field['attribute', t.text, '', 0.0, false]
     return _bad['\'`t.text`\' needs a prefix: metrics., params., tags., attributes. or datasets.']
 
 --- a filter read into its conditions; '' is no condition. `bare_ok` lets a
---- name stand without a prefix as an attribute (the registry's `name`)
-fn read_filter[source, bare_ok]
+--- name stand without a prefix as an attribute (the registry's `name`);
+--- `bare_names` are those that may where the rest may not (a run's
+--- `status`, as MLflow reads it: a metric's name still needs its prefix)
+fn read_filter[source, bare_ok, bare_names = []]
     conds = []
     if trim[source] eq ''
         return conds
@@ -199,11 +210,9 @@ fn read_filter[source, bare_ok]
     n = len[ts]
     i = 0
     while i lt n
-        if ts[i].sort eq 'quoted'
-            return _bad['a backticked name needs its prefix, as in metrics.\`a b\`']
-        if ts[i].sort ne 'name'
+        if ts[i].sort not in ['name', 'quoted']
             return _bad['a condition begins with a name, not \'`ts[i].text`\'']
-        f = _named[ts[i], bare_ok]
+        f = _named[ts[i], bare_ok, bare_names]
         if not f.ok
             return f
         if i + 1 gte n
@@ -280,17 +289,18 @@ fn read_filter[source, bare_ok]
         i = j
     return conds
 
---- the order clauses read: `metrics.rmse DESC`, `name`, `start_time ASC`
-fn read_order[clauses, bare_ok]
+--- the order clauses read: `metrics.rmse DESC`, `name`, `start_time ASC`;
+--- names without a prefix as a filter's
+fn read_order[clauses, bare_ok, bare_names = []]
     found = []
     for clause in clauses
         if trim[clause] ne ''
             ts = tokens_of[clause]
             if not ts.ok
                 return ts
-            if len[ts] eq 0 or ts[0].sort ne 'name'
+            if len[ts] eq 0 or ts[0].sort not in ['name', 'quoted']
                 return _bad['an order begins with a name: \'`clause`\'']
-            f = _named[ts[0], bare_ok]
+            f = _named[ts[0], bare_ok, bare_names]
             if not f.ok
                 return f
             down = false
@@ -331,13 +341,14 @@ fn like[t, pattern]
     n = len[ts]
     m = len[ps]
     while i lt n
-        if j lt m and (ps[j] eq '_' or ps[j] eq ts[i])
-            i = i + 1
+        --- the pattern's % is asked for first: a text may hold a % too
+        if j lt m and ps[j] eq '%'
+            star = j
+            mark = i
             j = j + 1
         else
-            if j lt m and ps[j] eq '%'
-                star = j
-                mark = i
+            if j lt m and (ps[j] eq '_' or ps[j] eq ts[i])
+                i = i + 1
                 j = j + 1
             else
                 if star gte 0
@@ -390,11 +401,25 @@ fn _held_number[x, c]
         return x gte c.number
     return false
 
+--- whether a number is in the list of an IN, or in none of a NOT IN: each
+--- value of the list read as a number, so 1 is in ('1.0'); a NaN fails
+--- both, as it fails every comparison
+fn _held_listed[x, c]
+    if _nan[x]
+        return false
+    among = false
+    for v in c.values
+        n = float[v]
+        if n.ok
+            if n eq x
+                among = true
+    return among eq (c.op eq 'IN')
+
 --- whether one value holds a condition
 fn _held_by[f, c]
     if f.numeric
         if c.op in ['IN', 'NOT IN']
-            return _held_text[Field[f.of, f.key, _number_shown[f.number], f.number, false], c]
+            return _held_listed[f.number, c]
         if not c.numeric
             if c.op in ['LIKE', 'ILIKE']
                 return _held_text[Field[f.of, f.key, _number_shown[f.number], f.number, false], c]
@@ -442,9 +467,12 @@ fn _any_holds[vs, c]
     return false
 
 --- conditions checked against what an entity may be searched by: an
---- attribute it lacks is refused, as MLflow names it
+--- attribute it lacks is refused, as MLflow names it, and so is what no
+--- dataset is searched by
 fn check_attributes[conds, texts, numbers]
     for c in conds
+        if c.of eq 'dataset' and c.key not in ['name', 'digest', 'context']
+            return _bad['\'`c.key`\' is not what a dataset is searched by: name, digest, context']
         if c.of eq 'attribute'
             if c.key not in texts and c.key not in numbers
                 every = join[concat[[texts, numbers]], ', ']
@@ -550,9 +578,10 @@ fn page_start[token]
     n = int[slice[token, 10, len[token]]]
     if not n.ok
         return _bad['the page token \'`token`\' is not one a search gave']
-    if n lt 0
+    at = workspace.small[n]
+    if at ne n
         return _bad['the page token \'`token`\' is not one a search gave']
-    return workspace.small[n]
+    return at
 
 --- the positions on one page, and the token of the next ('' at the end)
 fn page_of[order, start, most]
@@ -620,8 +649,8 @@ test reading_holding_and_ordering[]
 
 --- ------------------------------------------------------- the finders
 
-fn _orders_or_default[order_by, bare_ok, defaults]
-    orders = read_order[order_by, bare_ok]
+fn _orders_or_default[order_by, bare_ok, defaults, bare_names = []]
+    orders = read_order[order_by, bare_ok, bare_names]
     if not orders.ok
         return orders
     kept = orders
@@ -659,11 +688,16 @@ fn run_fields[r, pf, lf, tf, with_sets]
             fs = push[fs, number_field['metric', ks[i], vs[i]]]
     fs = _tag_fields[fs, tf, r.id]
     if with_sets
-        for d in tracking.inputs_of[r.id]
-            fs = push[fs, text_field['dataset', 'name', d.name]]
-            fs = push[fs, text_field['dataset', 'digest', d.digest]]
-            fs = push[fs, text_field['dataset', 'context', d.context]]
+        fs = _set_fields[fs, tracking.inputs_of[r.id]]
     return fs
+
+fn _set_fields[fs, sets]
+    out = fs
+    for d in sets
+        out = push[out, text_field['dataset', 'name', d.name]]
+        out = push[out, text_field['dataset', 'digest', d.digest]]
+        out = push[out, text_field['dataset', 'context', d.context]]
+    return out
 
 fn _wants[conds, of]
     for c in conds
@@ -674,16 +708,18 @@ fn _wants[conds, of]
 --- the runs of experiments a search finds: a filter, a view ('active',
 --- 'deleted', 'all' or MLflow's words), an order, a page
 fn find_runs[experiment_ids, filter, shown, order_by, most, token]
-    conds = read_filter[filter, false]
+    texts = ['run_id', 'run_name', 'status', 'user_id', 'artifact_uri', 'lifecycle_stage']
+    numbers = ['start_time', 'end_time', 'created']
+    conds = read_filter[filter, false, concat[[texts, numbers]]]
     if not conds.ok
         return conds
-    checked = check_attributes[conds, ['run_id', 'run_name', 'status', 'user_id', 'artifact_uri', 'lifecycle_stage'], ['start_time', 'end_time', 'created']]
+    checked = check_attributes[conds, texts, numbers]
     if not checked.ok
         return checked
-    orders = _orders_or_default[order_by, false, [Order['attribute', 'start_time', true], Order['attribute', 'run_id', false]]]
+    orders = _orders_or_default[order_by, false, [Order['attribute', 'start_time', true], Order['attribute', 'run_id', false]], concat[[texts, numbers]]]
     if not orders.ok
         return orders
-    ok_orders = check_order_attributes[orders, ['run_id', 'run_name', 'status', 'user_id', 'artifact_uri', 'lifecycle_stage'], ['start_time', 'end_time', 'created']]
+    ok_orders = check_order_attributes[orders, texts, numbers]
     if not ok_orders.ok
         return ok_orders
     start = page_start[token]
@@ -692,11 +728,19 @@ fn find_runs[experiment_ids, filter, shown, order_by, most, token]
     pf = tracking.params_frame[]
     lf = tracking.latest_frame[]
     tf = tracking.tags_frame['run']
-    sets = _wants[conds, 'dataset']
+    every = tracking.runs_in[experiment_ids, shown]
+    sets = []
+    if _wants[conds, 'dataset']
+        ids = for r in every
+            r.id
+        sets = tracking.inputs_each[ids]
     kept = []
     rows = []
-    for r in tracking.runs_in[experiment_ids, shown]
-        fs = run_fields[r, pf, lf, tf, sets]
+    for at in range[len[every]]
+        r = every[at]
+        fs = run_fields[r, pf, lf, tf, false]
+        if at lt len[sets]
+            fs = _set_fields[fs, sets[at]]
         if holds_all[conds, fs]
             kept = push[kept, r]
             rows = push[rows, fs]
@@ -784,8 +828,11 @@ fn find_versions[filter, order_by, most, token]
     tf = tracking.tags_frame['model_version']
     kept = []
     rows = []
-    for m in registry.models_all[]
-        for v in registry.versions_of[m.name]
+    every = registry.models_all[]
+    held = registry.versions_each[every]
+    for at in range[len[every]]
+        m = every[at]
+        for v in held[at]
             fs = [text_field['attribute', 'name', v.name], text_field['attribute', 'run_id', v.run], text_field['attribute', 'source_path', v.source], text_field['attribute', 'current_stage', v.stage], number_field['attribute', 'version_number', float[v.version]], number_field['attribute', 'creation_timestamp', float[v.created]], number_field['attribute', 'last_updated_timestamp', float[v.updated]]]
             mine = tf[tf.id eq m.id]
             if mine.ok
@@ -803,35 +850,77 @@ fn find_versions[filter, order_by, most, token]
         kept[i]
     return VersionPage[found, p.next]
 
+--- a logged model's status is filtered by MLflow's short word (READY) or
+--- by the word it is kept and answered as (LOGGED_MODEL_READY)
+fn _status_kept[word]
+    if word in ['PENDING', 'READY']
+        return 'LOGGED_MODEL_`word`'
+    if word eq 'FAILED'
+        return 'LOGGED_MODEL_UPLOAD_FAILED'
+    return word
+
+--- the values a logged model's metrics are searched by: the latest of each
+--- key, as a run's are, whichever run logged it
+fn _latest_each[ms]
+    found = []
+    for m in ms
+        place = -1
+        for i in range[len[found]]
+            if found[i].key eq m.key
+                place = i
+        if place lt 0
+            found = push[found, m]
+        else
+            if tracking.newer[m, found[place]]
+                found[place] = m
+    return found
+
 fn find_logged[experiment_ids, filter, order_by, most, token]
-    conds = read_filter[filter, true]
-    if not conds.ok
-        return conds
-    checked = check_attributes[conds, ['name', 'model_id', 'status', 'source_run_id', 'model_type'], ['creation_timestamp', 'last_updated_timestamp']]
+    texts = ['name', 'model_id', 'status', 'source_run_id', 'model_type']
+    numbers = ['creation_timestamp', 'creation_time', 'last_updated_timestamp']
+    read_conds = read_filter[filter, true]
+    if not read_conds.ok
+        return read_conds
+    conds = []
+    for c in read_conds
+        if c.of eq 'attribute' and c.key eq 'status'
+            c.value = _status_kept[c.value]
+            words = for v in c.values
+                _status_kept[v]
+            c.values = words
+        conds = push[conds, c]
+    checked = check_attributes[conds, texts, numbers]
     if not checked.ok
         return checked
     orders = _orders_or_default[order_by, true, [Order['attribute', 'creation_timestamp', true], Order['attribute', 'model_id', false]]]
     if not orders.ok
         return orders
-    ok_orders = check_order_attributes[orders, ['name', 'model_id', 'status', 'source_run_id', 'model_type'], ['creation_timestamp', 'last_updated_timestamp']]
+    ok_orders = check_order_attributes[orders, texts, numbers]
     if not ok_orders.ok
         return ok_orders
     start = page_start[token]
     if not start.ok
         return start
+    every = tracking.logged_in[experiment_ids]
+    ids = for m in every
+        m.id
     pf = tracking.params_frame[]
     tf = tracking.tags_frame['logged_model']
+    measured = tracking.model_metrics_each[ids]
     kept = []
     rows = []
-    for m in tracking.logged_in[experiment_ids]
-        fs = [text_field['attribute', 'name', m.name], text_field['attribute', 'model_id', m.id], text_field['attribute', 'status', m.status], text_field['attribute', 'source_run_id', m.run], text_field['attribute', 'model_type', m.model_type], number_field['attribute', 'creation_timestamp', float[m.created]], number_field['attribute', 'last_updated_timestamp', float[m.updated]]]
+    for at in range[len[every]]
+        m = every[at]
+        fs = [text_field['attribute', 'name', m.name], text_field['attribute', 'model_id', m.id], text_field['attribute', 'status', m.status], text_field['attribute', 'source_run_id', m.run], text_field['attribute', 'model_type', m.model_type], number_field['attribute', 'creation_timestamp', float[m.created]], number_field['attribute', 'creation_time', float[m.created]], number_field['attribute', 'last_updated_timestamp', float[m.updated]]]
         ps = pf[pf.run eq m.id]
         if ps.ok
             ks = tracking.texts_in[ps.key]
             vs = tracking.texts_in[ps.value]
             for i in range[len[ks]]
                 fs = push[fs, text_field['param', ks[i], vs[i]]]
-        for x in tracking.model_metrics[m.id]
+        ms = for x in measured[at]
+            x.metric
+        for x in _latest_each[ms]
             fs = push[fs, number_field['metric', x.key, x.value]]
         fs = _tag_fields[fs, tf, m.id]
         if holds_all[conds, fs]
@@ -842,16 +931,23 @@ fn find_logged[experiment_ids, filter, order_by, most, token]
         kept[i]
     return LoggedPage[found, p.next]
 
+--- the traces of experiments a search finds; `run_id` is the run a trace
+--- was made in, which its metadata names
 fn find_traces[experiment_ids, filter, order_by, most, token]
+    texts = ['status', 'state', 'name', 'trace_id', 'request_id', 'client_request_id', 'run_id']
+    numbers = ['timestamp_ms', 'timestamp', 'execution_time_ms', 'execution_time', 'end_time_ms', 'end_time']
     conds = read_filter[filter, true]
     if not conds.ok
         return conds
-    checked = check_attributes[conds, ['status', 'state', 'name', 'trace_id', 'request_id', 'client_request_id'], ['timestamp_ms', 'timestamp', 'execution_time_ms']]
+    checked = check_attributes[conds, texts, numbers]
     if not checked.ok
         return checked
     orders = _orders_or_default[order_by, true, [Order['attribute', 'timestamp_ms', true], Order['attribute', 'trace_id', false]]]
     if not orders.ok
         return orders
+    ok_orders = check_order_attributes[orders, texts, numbers]
+    if not ok_orders.ok
+        return ok_orders
     start = page_start[token]
     if not start.ok
         return start
@@ -859,7 +955,7 @@ fn find_traces[experiment_ids, filter, order_by, most, token]
     kept = []
     rows = []
     for t in traces.traces_in[experiment_ids]
-        fs = [text_field['attribute', 'status', t.state], text_field['attribute', 'state', t.state], text_field['attribute', 'name', t.name], text_field['attribute', 'trace_id', t.id], text_field['attribute', 'request_id', t.id], text_field['attribute', 'client_request_id', t.client_request_id], number_field['attribute', 'timestamp_ms', float[t.began]], number_field['attribute', 'timestamp', float[t.began]], number_field['attribute', 'execution_time_ms', float[t.took]]]
+        fs = [text_field['attribute', 'status', t.state], text_field['attribute', 'state', t.state], text_field['attribute', 'name', t.name], text_field['attribute', 'trace_id', t.id], text_field['attribute', 'request_id', t.id], text_field['attribute', 'client_request_id', t.client_request_id], number_field['attribute', 'timestamp_ms', float[t.began]], number_field['attribute', 'timestamp', float[t.began]], number_field['attribute', 'execution_time_ms', float[t.took]], number_field['attribute', 'execution_time', float[t.took]], number_field['attribute', 'end_time_ms', float[t.began + t.took]], number_field['attribute', 'end_time', float[t.began + t.took]]]
         fs = _tag_fields[fs, tf, t.id]
         meta = json[t.metadata]
         if meta.ok
@@ -867,6 +963,8 @@ fn find_traces[experiment_ids, filter, order_by, most, token]
                 x = meta[k]
                 if x.ok
                     fs = push[fs, text_field['metadata', '`k`', '`x`']]
+                    if k eq 'mlflow.sourceRun'
+                        fs = push[fs, text_field['attribute', 'run_id', '`x`']]
         if holds_all[conds, fs]
             kept = push[kept, t]
             rows = push[rows, fs]
@@ -919,3 +1017,87 @@ test finders_over_a_workspace[]
     v = registry.register[made[0].id, '', 'one']
     vs = find_versions['name = \'one\'', [], 0, '']
     assert[len[vs.versions] eq 1]
+
+test a_percent_sign_in_a_text_is_a_character_like_another[]
+    assert[like['100% sure', '100%'] and like['%a', '%'] and like['100%x', '100%'] and like['%%%b', '%b']]
+    assert[like['a%b', 'a_b'] and not like['100% sure', '100'] and not like['abc', '%b']]
+
+test a_number_is_in_a_list_however_it_is_written[]
+    one = [number_field['metric', 'm', 1.0], number_field['attribute', 'start_time', 1000.0]]
+    for said in ['metrics.m IN (\'1.0\', \'7\')', 'metrics.m IN (1)', 'metrics.m NOT IN (2, 3)', 'attributes.start_time IN (1e3)']
+        assert[holds_all[read_filter[said, false], one], said]
+    assert[not holds_all[read_filter['metrics.m NOT IN (\'1.0\')', false], one]]
+    nan = [number_field['metric', 'm', 0.0 / 0.0]]
+    assert[not holds_all[read_filter['metrics.m NOT IN (2)', false], nan] and not holds_all[read_filter['metrics.m IN (2)', false], nan]]
+
+test what_no_search_can_answer_is_refused_not_answered_with_none[]
+    no = check_attributes[read_filter['dataset.source = \'x\'', false], ['run_id'], []]
+    assert[no.kind eq 'invalid']
+    fine = check_attributes[read_filter['dataset.name = \'x\' and datasets.digest IN (\'y\')', false], ['run_id'], []]
+    assert[fine.ok]
+    --- (read as 0, it gave the first page again)
+    assert[page_start['myna-page-9000000000000000000'].kind eq 'invalid']
+
+test a_backslash_in_a_quoted_value_is_itself[]
+    folder = read_filter['params.folder = \'C:\\t1\'', false]
+    assert[folder[0].value eq 'C:\\t1']
+    ended = read_filter['params.folder = \'C:\\\'', false]
+    assert[ended[0].value eq 'C:\\']
+    --- but before the string's own quote, which it lets stand in the text
+    its = read_filter['params.a = \'it\\\'s\' and params.b = \'it\'\'s\'', false]
+    assert[its[0].value eq 'it\'s' and its[1].value eq 'it\'s']
+
+test a_run_s_attributes_are_named_without_a_prefix_and_its_metrics_with_one[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    e = tracking.create_experiment['asked', '']
+    a = tracking.create_run[e, 'first', 'ada', 1000]
+    b = tracking.create_run[e, 'second', 'ada', 2000]
+    done = tracking.end_run[a.id, '']
+    assert[len[find_runs[[e], 'status = \'FINISHED\'', 'active', [], 0, ''].runs] eq 1]
+    assert[len[find_runs[[e], 'start_time > 1500 and \`run_name\` LIKE \'sec%\'', 'active', [], 0, ''].runs] eq 1]
+    assert[find_runs[[e], '', 'active', ['run_name DESC'], 0, ''].runs[0].name eq 'second']
+    assert[find_runs[[e], '', 'active', ['start_time'], 0, ''].runs[0].name eq 'first']
+    for said in ['rmse > 1', '\`rmse\` > 1']
+        no = find_runs[[e], said, 'active', [], 0, '']
+        assert[no.kind eq 'invalid' and 'needs' in no.reason, said]
+    assert[find_runs[[e], '', 'active', ['rmse DESC'], 0, ''].kind eq 'invalid']
+    gone = rm[workspace.code[]]
+
+test a_logged_model_is_found_by_mlflow_s_word_for_its_status_and_by_its_latest_metric[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    e = tracking.create_experiment['asked', '']
+    a = tracking.create_run[e, 'first', 'ada', 1000]
+    one = tracking.create_logged[e, 'one', a.id, '']
+    two = tracking.create_logged[e, 'two', a.id, '']
+    f = tracking.finalize_logged[one.id, 'LOGGED_MODEL_READY']
+    --- the loss of one falls from 9 to 1, that of two stays at 5
+    m = tracking.log_metrics_of[a.id, [tracking.Metric['loss', 9.0, 0, 10], tracking.Metric['loss', 1.0, 1, 11]], one.id]
+    m = tracking.log_metrics_of[a.id, [tracking.Metric['loss', 5.0, 0, 10]], two.id]
+    assert[find_logged[[e], '', ['metrics.loss ASC'], 0, ''].logged[0].name eq 'one']
+    assert[len[find_logged[[e], 'metrics.loss > 8', [], 0, ''].logged] eq 0]
+    for said in ['status = \'READY\'', 'status = \'LOGGED_MODEL_READY\'', 'attributes.status IN (\'READY\', \'FAILED\')', 'status != \'PENDING\'']
+        found = find_logged[[e], said, [], 0, '']
+        assert[len[found.logged] eq 1 and found.logged[0].id eq one.id, said]
+    assert[len[find_logged[[e], 'creation_time > 0', ['creation_time DESC'], 0, ''].logged] eq 2]
+    gone = rm[workspace.code[]]
+
+test the_traces_of_a_run_are_found_as_mlflow_s_client_asks_for_them[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    e = tracking.create_experiment['asked', '']
+    a = tracking.create_run[e, 'first', 'ada', 1000]
+    t = traces.record_trace[traces.TraceInfo['', e, 'ask', 1000, 50, 'OK', '', '', '', '{"mlflow.sourceRun": "`a.id`"}', '', '']]
+    u = traces.record_trace[traces.TraceInfo['', e, 'other', 2000, 10, 'OK', '', '', '', '{}', '', '']]
+    --- an order by what a trace has not is refused, as a run's is
+    assert[find_traces[[e], '', ['nonsense DESC'], 0, ''].kind eq 'invalid']
+    --- `search_traces(run_id=…)`
+    of_run = find_traces[[e], 'attribute.run_id = \'`a.id`\'', [], 0, '']
+    assert[len[of_run.traces] eq 1 and of_run.traces[0].name eq 'ask']
+    slow = find_traces[[e], 'execution_time > 20 and end_time < 1060', ['execution_time DESC'], 0, '']
+    assert[len[slow.traces] eq 1 and slow.traces[0].name eq 'ask']
+    gone = rm[workspace.code[]]
