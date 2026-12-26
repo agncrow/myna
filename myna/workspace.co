@@ -1412,13 +1412,17 @@ fn short_at[at]
 fn put_run[name, at, by, cells, status, ms, output]
     return magpie.batch[_at['_runs'], frame.new[notebook = [name], at = [at], by = [by], cells = [cells], status = [status], ms = [ms], output = [output]]]
 
+--- the runs log's rows without what the runs printed, which is most of
+--- the log: every page that lists the runs and every schedule asked
+--- whether it is due reads them, so each file is read once
+fn _runs_kept[]
+    return tally.followed[_at['_runs'], ['notebook', 'at', 'by', 'cells', 'status', 'ms']]
+
 --- every run, newest first (a notebook's alone where `name` is given)
 fn runs[name]
     empty = frame.new[run = [0], notebook = [''], at = [''], by = [''], cells = [0], status = [''], ms = [0]]
     none = empty[empty.run lt 0]
-    if _empty[_at['_runs']]
-        return none
-    f = magpie.latest[_at['_runs']]
+    f = _runs_kept[]
     if not f.ok
         return none
     ats = for a in f.at
@@ -1436,12 +1440,9 @@ fn run_output[run]
     return v
 
 fn _run_output[run]
-    if _empty[_at['_runs']]
+    if run lt 0
         return ''
-    f = magpie.latest[_at['_runs']]
-    if not f.ok
-        return ''
-    one = f[f._pos eq run]
+    one = magpie.scan[_at['_runs'], run, run, columns = ['output', '_pos']]
     if not one.ok
         return ''
     if len[one] eq 0
@@ -1459,9 +1460,7 @@ fn last_scheduled[name]
     return v
 
 fn _last_scheduled[name]
-    if _empty[_at['_runs']]
-        return ''
-    f = magpie.latest[_at['_runs']]
+    f = _runs_kept[]
     if not f.ok
         return ''
     mine = f[f.notebook eq name]
@@ -1981,8 +1980,10 @@ test the_files_hold_notebooks_queries_schedules_and_settings[]
     assert[every['scratch'] eq 3600]
     assert[scheduled[] eq ['scratch']]
     assert[due['scratch'] eq '2026-11-04T11:00:00Z']
-    r = put_run['scratch', '2026-11-04T11:00:05Z', 'schedule', 1, 'ok', 9, '2']
+    r = put_run['scratch', '2026-11-04T11:00:05Z', 'schedule', 1, 'ok', 9, '3']
     assert[due['scratch'] eq '2026-11-04T12:00:05Z']
+    assert[len[runs['scratch']] eq 2 and runs[''].by[0] eq 'schedule', 'the newest first']
+    assert[run_output[r] eq '3' and run_output[0] eq '2' and run_output[7] eq '' and run_output[-1] eq '']
     s = put_schedule['scratch', 0, '']
     assert[scheduled[] eq []]
     assert[setting['workspace', 'myna'] eq 'myna']

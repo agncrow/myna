@@ -23,6 +23,10 @@
 --- and then reads those rows whole. The rows shown are kept under the
 --- stamp as well, so a page asking on every render reads nothing more
 --- while the log stays as it was.
+---
+--- A log written a row at a time is a file a row, and a page that lists
+--- the whole of one (the runs log) reads each of its files once: the rows
+--- read are kept, and those after them read as the log grows.
 use frame, magpie, memory, sys
 use magpie.manifest
 use magpie.sequencer
@@ -37,6 +41,11 @@ struct Kept [stamp, rows, first]
 --- a log's first rows as a read answers them, as many as were read, and
 --- the stamp of the files they were read from
 struct Shown [stamp, n, rows]
+
+--- the rows of a log with no keys read so far, in the columns asked: the
+--- stamp of its folder as they were read, its first file's, the last
+--- position among them and the rows
+struct Followed [stamp, first, upto, rows]
 
 --- how many of a log's first rows are read and kept at once: the most a
 --- page shows
@@ -144,6 +153,76 @@ fn _newest[dir, by, stamp]
     made = Kept[stamp, len[f], frame.head[f, _kept[]]]
     remember[name, made]
     return made
+
+--- a log's folder as text: its files' names, and when the first, the last
+--- and the manifest were written. A log's files are written once and never
+--- changed, so it is as it was while this is; asking needs no file opened,
+--- where a listing (`magpie.batches`) opens every one
+fn _folder_stamp[dir, names]
+    held = slice[['x'], 0, 0]
+    for n in sort[names]
+        if ends[n, '.batch'] or ends[n, '.segment']
+            held = push[held, '`n`']
+    if len[held] eq 0
+        return ''
+    marks = push[held, _written['`dir`/`held[0]`']]
+    marks = push[marks, _written['`dir`/`held[len[held] - 1]`']]
+    marks = push[marks, _written['`dir`/manifest']]
+    return join[marks, '\n']
+
+--- `followed[dir, columns]`: every row of a log with no keys, in the
+--- columns asked and `_pos` — what `magpie.latest[dir, columns = …]`
+--- answers — with each file read once: the rows are kept for the process,
+--- and as the log grows the ones after them are read alone. The whole is
+--- read again where the log's first file is another (it was merged, or
+--- made again at its path) and where a file written since begins at a
+--- position read already (two programs writing at one moment may give two
+--- rows one position). A log with no rows is refused, as one that is not
+--- there; one whose rows are put and not flushed (`magpie.put`) is one for
+--- `magpie.latest`
+fn followed[dir, columns]
+    names = ls[dir]
+    if not names.ok
+        return error['no log at \'`dir`\'', 'magpie']
+    stamp = _folder_stamp[dir, names]
+    if stamp eq ''
+        return error['no rows in the log at \'`dir`\'', 'magpie']
+    asked = join[columns, ',']
+    name = 'myna/tally/`canonical[dir]`/followed/`asked`'
+    had = recall[name, Followed['', '', -1, frame.new[]]]
+    if stamp eq had.stamp
+        return had.rows
+    b = magpie.batches[dir]
+    if not b.ok
+        return b
+    first = ''
+    top = -1
+    before = 0
+    for i in range[len[b]]
+        if _live[b, i]
+            if first eq ''
+                first = _written['`b.path[i]`']
+            if b.last[i] gt top
+                top = b.last[i] + 0
+            if b.first[i] lte had.upto
+                before = before + b.rows[i]
+    reading = columns
+    if '_pos' not in reading
+        reading = push[reading, '_pos']
+    if first eq had.first and before eq len[had.rows] and before gt 0
+        if top eq had.upto
+            return had.rows
+        more = magpie.since[dir, had.upto + 1, top, reading]
+        if not more.ok
+            return more
+        rows = frame.stack[[had.rows, more]]
+        remember[name, Followed[stamp, first, top, rows]]
+        return rows
+    rows = magpie.latest[dir, upto = top, columns = columns]
+    if not rows.ok
+        return rows
+    remember[name, Followed[stamp, first, top, rows]]
+    return rows
 
 --- `preview[dir, n]`: the log's first `n` rows as a table — what
 --- `frame.head[magpie.latest[dir], n]` answers, its refusal too — read
@@ -413,6 +492,43 @@ test a_keyed_log_shows_its_first_rows_by_their_keys[]
     p = preview[d, 1]
     assert[p.ok]
     assert['shop' in p.columns]
+    gone = rm[_room[]]
+
+--- a log with no keys followed is what the whole read answers, whoever
+--- writes to it: a row added, two at one position (as two programs write
+--- them), the log merged, and one made again at its path
+test a_log_followed_is_what_the_whole_read_answers[]
+    assert[_own[], 'a test writes and removes logs: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[_room[]]
+    d = '`_room[]`/runs'
+    none = slice[['x'], 0, 0]
+    cols = ['who', 'n']
+    assert[not followed[d, cols].ok, 'no log']
+    w = magpie.batch[d, frame.new[who = ['a'], n = [1], said = ['long']]]
+    assert[_text_of[followed[d, cols]] eq _text_of[magpie.latest[d, columns = cols]]]
+    assert['said' not in followed[d, cols].columns]
+    w = magpie.batch[d, frame.new[who = ['b', 'c'], n = [2, 3], said = ['', 'x']]]
+    w = magpie.batch[d, frame.new[who = ['d'], n = [4], said = ['']]]
+    f = followed[d, cols]
+    assert[len[f] eq 4 and f.who[3] eq 'd' and f._pos[3] eq 3]
+    assert[_text_of[f] eq _text_of[magpie.latest[d, columns = cols]]]
+    --- (kept: the same rows are handed out again, no file read)
+    kept = recall['myna/tally/`canonical[d]`/followed/who,n', Followed['', '', -1, frame.new[]]]
+    assert[kept.upto eq 3 and len[kept.rows] eq 4]
+    --- (another program took the same position a moment later)
+    other = merger.write_batch[d, 3, 3, frame.new[who = ['e'], n = [5], said = ['']], none, none]
+    assert[other.ok]
+    assert[len[followed[d, cols]] eq 5]
+    assert[_text_of[followed[d, cols]] eq _text_of[magpie.latest[d, columns = cols]]]
+    m = magpie.merge[d]
+    assert[m.ok]
+    assert[_text_of[followed[d, cols]] eq _text_of[magpie.latest[d, columns = cols]]]
+    w = magpie.batch[d, frame.new[who = ['f'], n = [6], said = ['']]]
+    assert[len[followed[d, cols]] eq 6]
+    gone = rm[d]
+    w = magpie.batch[d, frame.new[who = ['z'], n = [9], said = ['']]]
+    f = followed[d, cols]
+    assert[len[f] eq 1 and f.who[0] eq 'z']
     gone = rm[_room[]]
 
 --- the rows shown are kept while the log's files stay as they were, and
