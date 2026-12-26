@@ -325,8 +325,12 @@ fn drawn_address[section, pages, base]
     return '/_drawn/'
 
 --- whether a section is the workspace's own, shown whatever the reader's
---- grant on the open project
-fn _workspace_section[section]
+--- grant on the open project; on an app's own server (`base` '') a page
+--- the app lists under one of those names (its own Settings) is the
+--- app's, which asks for a grant
+fn _workspace_section[section, pages, base]
+    if base eq '' and app_section[section, pages]
+        return false
     return section in ['Projects', 'Users', 'Access', 'Settings']
 
 --- ---- the frame's views ----
@@ -467,7 +471,7 @@ view screen[section, where, actions, body]
     if access.needed and not access.signed_in
         return framing.sign_in_alone['Sign in · `place_name`', access.sign_in_form[], theme_class[drawn]]
     shown = body
-    if not access.may_read and not _workspace_section[section]
+    if not access.may_read and not _workspace_section[section, app_pages, app_base]
         shown = access.no_access[]
     return framing.screen['`where` · `place_name`', sidebar[section, _closed_in[kept], kept_theme], topbar[where, actions], _app_bar[section], where, shown, theme_class[drawn]]
 
@@ -640,4 +644,41 @@ test a_sign_in_that_has_ended_changes_no_preference[]
     change[a, 'now', now[] + 1.0]
     click[a, shell_flip]
     assert['side' not in workspace.prefs_of['*'], 'the sidebar was closed for everyone']
+    gone = rm[workspace.base[]]
+
+--- (an app's own page that has the name of one of the workspace's)
+view _shop_settings[]
+    return screen['Settings', 'Settings', stack[], stack[p['what the shop keeps'], button['Next theme', click = shell_next_theme]]]
+
+--- an app that calls a page of its own Settings: on the app's own server
+--- that page is the app's, and asks for a grant on its project as the
+--- app's other pages do; the workspace's own Settings asks for none
+test an_apps_page_under_a_name_of_the_workspaces_asks_for_a_grant[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set, as ./test.sh does']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'longenough', 'member'].ok]
+    folder = projects.test_project['shop']
+    m = write['`folder`/myna.json', '{"name": "Shop", "data": "data", "dashboards": [{"name": "Settings", "page": "/shop-settings"}]}']
+    r = projects.open_folder[folder]
+    assert[m.ok and r.ok]
+    vi = map[id = 'vi', name = 'Vi', role = 'member']
+    --- (the workspace's own server, whose Settings is the workspace's)
+    a = app[_shop_settings, wide = true]
+    change[a, 'reader', vi]
+    assert[not a.may_read]
+    assert['what the shop keeps' in html[a]]
+    --- (the app's own server)
+    w = write['`workspace.base[]`/.app', folder]
+    assert[w.ok]
+    b = app[_shop_settings, wide = true]
+    change[b, 'reader', vi]
+    assert[not b.may_read]
+    assert['what the shop keeps' not in html[b], 'a page of the app\'s is shown with no grant on it']
+    assert[access.grant['vi', 'Shop', 'viewer'].ok]
+    change[b, 'now', now[] + 1.0]
+    assert['what the shop keeps' in html[b]]
+    gone2 = rm['`workspace.base[]`/.app']
+    c = projects.close_project[]
     gone = rm[workspace.base[]]
