@@ -40,7 +40,35 @@ fn new_trace_id[]
     return 'tr-`tracking.new_id[]`'
 
 fn _put_trace[t]
-    return magpie.batch[_log['_ml_traces'], frame.new[id = [t.id], experiment = [t.experiment], name = [t.name], began = [t.began], took = [t.took], state = [t.state], request_preview = [t.request_preview], response_preview = [t.response_preview], client_request_id = [t.client_request_id], metadata = [t.metadata], location = [t.location], stage = [t.stage]], by = ['id']]
+    return _put_traces[[t]]
+
+--- traces' rows written in one batch
+fn _put_traces[ts]
+    ids = for t in ts
+        t.id
+    exps = for t in ts
+        t.experiment
+    names = for t in ts
+        t.name
+    begun = for t in ts
+        t.began
+    taken = for t in ts
+        t.took
+    states = for t in ts
+        t.state
+    ins = for t in ts
+        t.request_preview
+    outs = for t in ts
+        t.response_preview
+    asked = for t in ts
+        t.client_request_id
+    metas = for t in ts
+        t.metadata
+    places = for t in ts
+        t.location
+    stages = for t in ts
+        t.stage
+    return magpie.batch[tracking.opened['_ml_traces', ['id']], frame.new[id = ids, experiment = exps, name = names, began = begun, took = taken, state = states, request_preview = ins, response_preview = outs, client_request_id = asked, metadata = metas, location = places, stage = stages]]
 
 --- the folder a trace's files go to, under its experiment's
 fn _trace_place[experiment_id, id]
@@ -76,8 +104,12 @@ fn record_trace[t]
         return error[w.reason, 'invalid']
     k = tracking.touch_experiment[t.experiment]
     tg = tracking.set_tag['trace', held.id, '', 'mlflow.artifactLocation', held.location]
+    if not tg.ok
+        return tg
     if held.name ne ''
         n = tracking.set_tag['trace', held.id, '', 'mlflow.traceName', held.name]
+        if not n.ok
+            return n
     return held
 
 --- every trace as the log holds it
@@ -128,16 +160,38 @@ fn trace_of[id]
             found = t
     return found
 
---- traces deleted: those named, or those of an experiment begun before a
---- time (ms); how many went
-fn delete_traces[experiment_id, ids, before]
-    gone = 0
+--- the traces named, in the order asked for, their log read once for all
+--- of them; an id no trace has is passed over
+fn traces_named[ids]
+    found = slice[[_no_trace[]], 0, 0]
+    v = _all_traces[]
+    if not v.ok
+        return found
+    for id in ids
+        for t in v
+            if t.id eq id and t.stage eq 'active'
+                found = push[found, t]
+    return found
+
+--- traces deleted: those named, or those of an experiment begun at a time
+--- (ms) or before it, the oldest `most` of them where a most is given (0,
+--- every one); how many went
+fn delete_traces[experiment_id, ids, before, most = 0]
+    chosen = []
     for t in traces_in[[experiment_id]]
-        if t.id in ids or (before gt 0 and t.began lt before)
+        if t.id in ids or (before gt 0 and t.began lte before)
             t.stage = 'deleted'
-            w = _put_trace[t]
-            gone = gone + 1
-    return gone
+            chosen = push[chosen, t]
+    n = len[chosen]
+    --- traces_in gives the newest first: the oldest are the last
+    if most gt 0 and most lt n
+        chosen = slice[chosen, n - most, n]
+    if len[chosen] eq 0
+        return 0
+    w = _put_traces[chosen]
+    if not w.ok
+        return error[w.reason, 'invalid']
+    return len[chosen]
 
 --- a trace's state and ending set, as the client's end call says
 fn end_trace[id, state, took, response]
@@ -287,7 +341,7 @@ fn write_spans[t, spans]
 --- ------------------------------------------------------- assessments
 
 fn _put_assessment[a, live]
-    return magpie.batch[_log['_ml_assessments'], frame.new[trace_id = [a.trace_id], id = [a.id], name = [a.name], assessment_type = [a.assessment_type], source_type = [a.source_type], source_id = [a.source_id], value = [a.value], rationale = [a.rationale], span = [a.span], created = [a.created], live = [live]], by = ['trace_id', 'id']]
+    return magpie.batch[tracking.opened['_ml_assessments', ['trace_id', 'id']], frame.new[trace_id = [a.trace_id], id = [a.id], name = [a.name], assessment_type = [a.assessment_type], source_type = [a.source_type], source_id = [a.source_id], value = [a.value], rationale = [a.rationale], span = [a.span], created = [a.created], live = [live]]]
 
 --- feedback or an expectation given on a trace: the value is JSON text
 fn assess[trace, name, assessment_type, value, source_type, source_id, rationale, span]
@@ -310,26 +364,33 @@ fn assess[trace, name, assessment_type, value, source_type, source_id, rationale
         return error[w.reason, 'invalid']
     return a
 
+--- a trace's live assessments, the oldest first
 fn assessments_of[trace]
-    found = []
-    v = _assessments_of[trace]
-    if not v.ok
-        return found
-    return v
+    return assessments_each[[trace]][0]
 
-fn _assessments_of[trace]
-    found = []
+--- the assessments of each trace named, their log read once for all of
+--- them
+fn assessments_each[trace_ids]
+    nothing = for id in trace_ids
+        slice[[_no_assessment[]], 0, 0]
     if _none_in[_log['_ml_assessments']]
-        return found
+        return nothing
     f = magpie.latest[_log['_ml_assessments']]
     if not f.ok
-        return found
+        return nothing
+    f = sort[f, 'created']
+    found = for id in trace_ids
+        _assessments_in[f, id]
+    return found
+
+fn _no_assessment[]
+    return Assessment['', '', '', '', '', '', '', '', '', 0, false]
+
+fn _assessments_in[f, trace]
+    found = slice[[_no_assessment[]], 0, 0]
     mine = f[f.trace_id eq trace]
     if not mine.ok
         return found
-    if len[mine] eq 0
-        return found
-    mine = sort[mine, 'created']
     ids = tracking.texts_in[mine.id]
     names = tracking.texts_in[mine.name]
     sorts = tracking.texts_in[mine.assessment_type]
@@ -349,6 +410,8 @@ fn delete_assessment[trace, id]
     for a in assessments_of[trace]
         if a.id eq id
             w = _put_assessment[a, false]
+            if not w.ok
+                return error[w.reason, 'invalid']
             return id
     return error['no assessment \'`id`\' on trace \'`trace`\'', 'missing']
 
@@ -358,15 +421,12 @@ fn delete_assessment[trace, id]
 --- added with `span`, and `finish` writes it all
 fn begin[experiment_name, name, inputs]
     tracking.ready[]
-    e = tracking.experiment_named[experiment_name]
-    if e.id eq ''
-        made = tracking.create_experiment[experiment_name, '']
-        if not made.ok
-            return made
-        e = tracking.experiment[made]
+    exp = tracking.experiment_for[experiment_name]
+    if not exp.ok
+        return exp
     at = tracking.clock[]
     id = new_trace_id[]
-    info = TraceInfo[id, e.id, name, at, 0, 'IN_PROGRESS', preview[inputs], '', '', '{}', _trace_place[e.id, id], 'active']
+    info = TraceInfo[id, exp, name, at, 0, 'IN_PROGRESS', preview[inputs], '', '', '{}', _trace_place[exp, id], 'active']
     root_span = SpanRow[_span_id[], '', name, 'CHAIN', 'SPAN_KIND_INTERNAL', _nanos[], 0, inputs, '', 'STATUS_CODE_UNSET', '', '{}', 0]
     return Trace[info, [root_span]]
 
@@ -465,3 +525,20 @@ test traces_spans_and_feedback[]
     n = delete_traces[e.id, [id], 0]
     assert[n eq 1]
     assert[len[traces_in[[e.id]]] eq 0]
+
+test traces_are_deleted_by_age_the_oldest_first_and_no_more_than_asked[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    for at in [3000, 1000, 2000, 4000]
+        t = record_trace[TraceInfo['', '0', 'at `at`', at, 5, 'OK', '', '', '', '{}', '', '']]
+    n = delete_traces['0', [], 3000, 1]
+    left = for t in traces_in[['0']]
+        t.name
+    assert[n eq 1 and left eq ['at 4000', 'at 3000', 'at 2000']]
+    --- one begun at the time given goes too
+    n = delete_traces['0', [], 3000]
+    left = for t in traces_in[['0']]
+        t.name
+    assert[n eq 2 and left eq ['at 4000']]
+    gone = rm[workspace.code[]]

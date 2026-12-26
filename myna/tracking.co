@@ -23,7 +23,8 @@
 --- MLflow's own Python client, told it, writes there directly. Every
 --- function is handed what it reads and answers values: the pages, the
 --- REST API (myna/mlapi.co) and a notebook's cells call them alike.
-use frame, magpie
+use frame, magpie, memory
+use magpie.manifest
 use sys as sx
 use myna.workspace
 
@@ -33,18 +34,70 @@ struct Pair [key, value]
 struct Metric [key, value, step, at]
 struct Dataset [name, digest, source_type, source, schema, profile, context]
 struct LoggedModel [id, experiment, name, run, status, model_type, created, updated, location]
+struct ModelMetric [metric, run]
+struct Output [model, step]
 struct Entry [path, is_dir, size]
+struct Counted [n]
 
 --- a log's folder in the open project's data folder
 fn _log[name]
     return workspace.at[name]
 
---- whether a log holds nothing yet, or is not there
+--- the name under which one change at a time is made to a log, where what
+--- is written follows from what was read: the next id, a name that is
+--- free, a run's row, a metric's latest value. Requests are answered side
+--- by side, and two that read the same rows would write over each other,
+--- so such a change runs as a revision of this name in the process's
+--- memory (`memory.revise`), which hands it what the change before it
+--- answered. The name begins with `!`, before every name Magpie takes
+--- inside the change, since names are taken in their order; the last two
+--- characters of an id let the changes to one run go beside another's,
+--- and keep the names few. What a change is handed is made text, or a
+--- number, where it is handed: a function handed on is typed by that, in
+--- a program too that calls the change's function nowhere
+fn turn[name, id]
+    return '!`_log[name]`/`slice[id, max[0, len[id] - 2], len[id]]`'
+
+--- a log's folder for rows to be written to, its manifest there, which
+--- holds the log's keys. Magpie places the manifest at a log's first
+--- write, and of several first writes at one moment (the first values of
+--- a new project, logged by several workers) it refuses some; so it is
+--- placed before them, in a turn of its own, whose name comes after every
+--- `turn`'s, as a change made in its turn writes too
+fn opened[name, by]
+    dir = _log[name]
+    if not exists['`dir`/manifest']
+        p = revise['!~`dir`', Counted[0], _placed, '`dir`', texts_in[by]]
+        if not p.ok
+            return p
+    return dir
+
+fn _placed[last, dir, by]
+    if exists['`dir`/manifest']
+        return last
+    if not exists[dir]
+        made = mkdir[dir]
+        if not made.ok
+            return error[made.reason, 'invalid']
+    nothing = slice[[''], 0, 0]
+    m = manifest.declare[dir, by, nothing, nothing]
+    --- (one another program placed at the same moment is the same)
+    if not m.ok and not exists['`dir`/manifest']
+        return error[m.reason, 'invalid']
+    return last
+
+--- whether a log holds nothing yet, or is not there; one that is there
+--- and cannot be read holds something, and its read says why
 fn _none_in[dir]
     h = magpie.head[dir]
     if not h.ok
-        return true
+        return not exists[dir]
     return h lt 0
+
+--- why nothing was changed: what the change follows from could not be
+--- read, and taken as empty it would be written over
+fn _unread[what, reason]
+    return error['`what` could not be read, so nothing was written: `reason`', 'unread']
 
 --- the time now, in milliseconds since 1970, as MLflow writes times
 fn clock[]
@@ -78,6 +131,20 @@ fn _float_of[c]
     if not n.ok
         return 0.0
     return n
+
+--- a step, which may lie below zero (a warm-up logged before step 0)
+fn _step_of[c]
+    n = int[c]
+    if not n.ok
+        return 0
+    if n lt -4000000000000000000 or n gt 4000000000000000000
+        return 0
+    return n
+
+fn _steps_in[col]
+    found = for c in col
+        _step_of[c]
+    return found
 
 fn floats_in[col]
     found = for c in col
@@ -120,7 +187,7 @@ fn _in_view[stage, shown]
     return stage ne 'deleted'
 
 --- MLflow's limits, checked in this one place: a key 250 characters, a
---- parameter's value 6000, a tag's 8000
+--- parameter's value 6000, a tag's as its entity has it
 fn _limited[what, key, value, most]
     if len[key] gt 250
         return error['a `what`\'s key is at most 250 characters, not `len[key]`', 'invalid']
@@ -129,6 +196,16 @@ fn _limited[what, key, value, most]
     return key
 
 --- ---------------------------------------------------------------- tags
+
+--- the most characters a tag's value holds, as MLflow has them: a
+--- registered model's and a version's 100,000 (a prompt's text is a tag of
+--- its version), an experiment's 20,000 and every other's 8000
+fn _tag_most[entity]
+    if entity in ['registered_model', 'model_version']
+        return 100000
+    if entity eq 'experiment'
+        return 20000
+    return 8000
 
 --- tags written: one batch, each key's value and whether it is live; a
 --- version's tags name the version in `sub`, every other entity ''
@@ -139,7 +216,7 @@ fn put_tags[entity, id, vid, tag_keys, tag_values, live]
     for i in range[n]
         if trim[tag_keys[i]] eq ''
             return error['a tag needs a key', 'invalid']
-        ok = _limited['tag', tag_keys[i], tag_values[i], 8000]
+        ok = _limited['tag', tag_keys[i], tag_values[i], _tag_most[entity]]
         if not ok.ok
             return ok
     entities = for k in tag_keys
@@ -150,7 +227,7 @@ fn put_tags[entity, id, vid, tag_keys, tag_values, live]
         vid
     lives = for k in tag_keys
         live
-    w = magpie.batch[_log['_ml_tags'], frame.new[entity = entities, id = ids, sub = subs, key = tag_keys, value = tag_values, live = lives], by = ['entity', 'id', 'sub', 'key']]
+    w = magpie.batch[opened['_ml_tags', ['entity', 'id', 'sub', 'key']], frame.new[entity = entities, id = ids, sub = subs, key = tag_keys, value = tag_values, live = lives]]
     if not w.ok
         return w
     return n
@@ -188,8 +265,19 @@ fn _tags_frame[entity]
 
 --- the live tags of one entity, by key
 fn tags_of[entity, id, vid]
-    found = []
+    return tags_in[tags_frame[entity], id, vid]
+
+--- the live tags of each entity named, their log read once for all of
+--- them
+fn tags_each[entity, ids]
     f = tags_frame[entity]
+    found = for id in ids
+        tags_in[f, id, '']
+    return found
+
+--- one entity's tags among the rows `tags_frame` read
+fn tags_in[f, id, vid]
+    found = slice[[Pair['', '']], 0, 0]
     mine = f[f.id eq id]
     if not mine.ok
         return found
@@ -216,7 +304,7 @@ fn _no_experiment[]
     return Experiment['', '', '', '', 0, 0]
 
 fn _put_experiment[e]
-    return magpie.batch[_log['_ml_experiments'], frame.new[id = [e.id], name = [e.name], location = [e.location], stage = [e.stage], created = [e.created], updated = [e.updated]], by = ['id']]
+    return magpie.batch[opened['_ml_experiments', ['id']], frame.new[id = [e.id], name = [e.name], location = [e.location], stage = [e.stage], created = [e.created], updated = [e.updated]]]
 
 --- every experiment, the newest first (by id, which counts up)
 fn all_experiments[]
@@ -232,7 +320,7 @@ fn _all_experiments[]
         return found
     f = magpie.latest[_log['_ml_experiments']]
     if not f.ok
-        return found
+        return _unread['the experiments', f.reason]
     ids = texts_in[f.id]
     names = texts_in[f.name]
     places = texts_in[f.location]
@@ -270,27 +358,35 @@ fn experiment[id]
             found = e
     return found
 
+--- an experiment by its name, read as one is made: without the spaces
+--- around it
 fn experiment_named[name]
+    clean = trim[name]
     found = _no_experiment[]
     for e in all_experiments[]
-        if e.name eq name
+        if e.name eq clean
             found = e
     return found
-
-fn _next_experiment_id[]
-    top = 0
-    for e in all_experiments[]
-        n = _id_number[e.id]
-        if n gt top
-            top = n
-    return '`top + 1`'
 
 --- the experiment every run without one goes to, made once
 fn ready[]
     workspace.ready[]
     if experiment['0'].id eq ''
-        at = clock[]
-        w = _put_experiment[Experiment['0', 'Default', '`root[]`/.mlartifacts/0', 'active', at, at]]
+        e = revise[turn['_ml_experiments', ''], _no_experiment[], _default_made]
+
+fn _default_made[last]
+    es = _all_experiments[]
+    if not es.ok
+        return es
+    for e in es
+        if e.id eq '0'
+            return e
+    at = clock[]
+    e = Experiment['0', 'Default', '`root[]`/.mlartifacts/0', 'active', at, at]
+    w = _put_experiment[e]
+    if not w.ok
+        return error[w.reason, 'invalid']
+    return e
 
 --- an experiment made: its id, or why not (a name another holds, deleted
 --- or not, as MLflow refuses it)
@@ -298,33 +394,66 @@ fn create_experiment[name, location]
     clean = trim[name]
     if clean eq ''
         return error['an experiment needs a name', 'invalid']
-    if experiment_named[clean].id ne ''
-        return error['an experiment named \'`clean`\' exists', 'exists']
-    id = _next_experiment_id[]
-    place = trim[location]
+    e = revise[turn['_ml_experiments', ''], _no_experiment[], _made_experiment, '`clean`', '`trim[location]`']
+    if not e.ok
+        return e
+    return e.id
+
+--- the experiment made in its turn: its name free and its id the next
+fn _made_experiment[last, name, location]
+    es = _all_experiments[]
+    if not es.ok
+        return es
+    top = 0
+    for e in es
+        if e.name eq name
+            return error['an experiment named \'`name`\' exists', 'exists']
+        n = _id_number[e.id]
+        if n gt top
+            top = n
+    id = '`top + 1`'
+    place = location
     if place eq ''
         place = '`root[]`/.mlartifacts/`id`'
     at = clock[]
-    w = _put_experiment[Experiment[id, clean, place, 'active', at, at]]
+    made = Experiment[id, name, place, 'active', at, at]
+    w = _put_experiment[made]
     if not w.ok
         return error[w.reason, 'invalid']
-    return id
+    return made
 
 fn _changed_experiment[id, name, stage]
-    e = experiment[id]
-    if e.id eq ''
+    e = revise[turn['_ml_experiments', ''], _no_experiment[], _moved_experiment, '`id`', '`name`', '`stage`']
+    if not e.ok
+        return e
+    return e.id
+
+--- an experiment's row changed in its turn, from the row as it is then
+fn _moved_experiment[last, id, name, stage]
+    es = _all_experiments[]
+    if not es.ok
+        return es
+    held = _no_experiment[]
+    taken = false
+    for e in es
+        if e.id eq id
+            held = e
+        else
+            if name ne '' and e.name eq name
+                taken = true
+    if held.id eq ''
         return error['no experiment with id \'`id`\'', 'missing']
-    if name ne '' and name ne e.name
-        if experiment_named[name].id ne ''
-            return error['an experiment named \'`name`\' exists', 'exists']
-        e.name = name
+    if taken
+        return error['an experiment named \'`name`\' exists', 'exists']
+    if name ne ''
+        held.name = name
     if stage ne ''
-        e.stage = stage
-    e.updated = clock[]
-    w = _put_experiment[e]
+        held.stage = stage
+    held.updated = clock[]
+    w = _put_experiment[held]
     if not w.ok
         return error[w.reason, 'invalid']
-    return e.id
+    return held
 
 --- an experiment's last change moved to now: what a run, a trace or a
 --- model logged into it counts as a change
@@ -345,16 +474,18 @@ fn delete_experiment[id]
     w = _changed_experiment[id, '', 'deleted']
     if not w.ok
         return w
-    for r in runs_in[[id], 'active']
-        d = _set_run_stage[r.id, 'deleted']
+    d = revise[turn['_ml_runs', ''], _no_run[], _staged_runs, '`id`', 'deleted']
+    if not d.ok
+        return d
     return id
 
 fn restore_experiment[id]
     w = _changed_experiment[id, '', 'active']
     if not w.ok
         return w
-    for r in runs_in[[id], 'deleted']
-        d = _set_run_stage[r.id, 'active']
+    d = revise[turn['_ml_runs', ''], _no_run[], _staged_runs, '`id`', 'active']
+    if not d.ok
+        return d
     return id
 
 --- ------------------------------------------------------------------- runs
@@ -363,7 +494,29 @@ fn _no_run[]
     return Run['', '', '', '', 0, 0, '', '', '']
 
 fn _put_run[r]
-    return magpie.batch[_log['_ml_runs'], frame.new[id = [r.id], experiment = [r.experiment], name = [r.name], status = [r.status], start = [r.start], finish = [r.finish], stage = [r.stage], user = [r.user], artifacts = [r.artifacts]], by = ['id']]
+    return _put_runs[[r]]
+
+--- runs' rows written in one batch
+fn _put_runs[rs]
+    ids = for r in rs
+        r.id
+    exps = for r in rs
+        r.experiment
+    names = for r in rs
+        r.name
+    states = for r in rs
+        r.status
+    starts_at = for r in rs
+        r.start
+    ends_at = for r in rs
+        r.finish
+    stages = for r in rs
+        r.stage
+    users = for r in rs
+        r.user
+    places = for r in rs
+        r.artifacts
+    return magpie.batch[opened['_ml_runs', ['id']], frame.new[id = ids, experiment = exps, name = names, status = states, start = starts_at, finish = ends_at, stage = stages, user = users, artifacts = places]]
 
 --- every run as the log holds it, the newest first
 fn _all_runs[]
@@ -372,7 +525,7 @@ fn _all_runs[]
         return found
     f = magpie.latest[_log['_ml_runs']]
     if not f.ok
-        return found
+        return _unread['the runs', f.reason]
     f = sort[f, 'start', desc = true]
     ids = texts_in[f.id]
     exps = texts_in[f.experiment]
@@ -407,11 +560,18 @@ fn run[id]
     found = _no_run[]
     if id eq ''
         return found
+    r = _run_read[id]
+    if not r.ok
+        return found
+    return r
+
+fn _run_read[id]
+    found = _no_run[]
     if _none_in[_log['_ml_runs']]
         return found
     f = magpie.latest[_log['_ml_runs']]
     if not f.ok
-        return found
+        return _unread['the runs', f.reason]
     one = f[f.id eq id]
     if not one.ok
         return found
@@ -463,9 +623,17 @@ fn create_run[experiment_id, name, user, started]
 --- a run changed: its status (RUNNING, SCHEDULED, FINISHED, FAILED,
 --- KILLED), when it ended (0, unchanged) and its name ('' unchanged)
 fn update_run[id, status, finish, name]
-    r = run[id]
+    return revise[turn['_ml_runs', ''], _no_run[], _updated_run, '`id`', '`status`', workspace.small[finish], '`name`']
+
+--- a run's row changed in its turn, from the row as it is then
+fn _updated_run[last, id, status, finish, name]
+    r = _run_read[id]
+    if not r.ok
+        return r
     if r.id eq ''
         return error['no run with id \'`id`\'', 'missing']
+    if r.stage eq 'deleted'
+        return error['the run \'`id`\' is deleted', 'invalid']
     if status ne ''
         if status not in ['RUNNING', 'SCHEDULED', 'FINISHED', 'FAILED', 'KILLED']
             return error['a run\'s status is RUNNING, SCHEDULED, FINISHED, FAILED or KILLED, not \'`status`\'', 'invalid']
@@ -475,13 +643,17 @@ fn update_run[id, status, finish, name]
     if trim[name] ne ''
         r.name = trim[name]
         t = set_tag['run', id, '', 'mlflow.runName', r.name]
+        if not t.ok
+            return t
     w = _put_run[r]
     if not w.ok
         return error[w.reason, 'invalid']
     return r
 
-fn _set_run_stage[id, stage]
-    r = run[id]
+fn _staged_run[last, id, stage]
+    r = _run_read[id]
+    if not r.ok
+        return r
     if r.id eq ''
         return error['no run with id \'`id`\'', 'missing']
     r.stage = stage
@@ -490,11 +662,27 @@ fn _set_run_stage[id, stage]
         return error[w.reason, 'invalid']
     return r
 
+--- every run of an experiment moved to a stage, in one batch
+fn _staged_runs[last, experiment_id, stage]
+    rs = _all_runs[]
+    if not rs.ok
+        return rs
+    moved = []
+    for r in rs
+        if r.experiment eq experiment_id and r.stage ne stage
+            r.stage = stage
+            moved = push[moved, r]
+    if len[moved] gt 0
+        w = _put_runs[moved]
+        if not w.ok
+            return error[w.reason, 'invalid']
+    return last
+
 fn delete_run[id]
-    return _set_run_stage[id, 'deleted']
+    return revise[turn['_ml_runs', ''], _no_run[], _staged_run, '`id`', 'deleted']
 
 fn restore_run[id]
-    return _set_run_stage[id, 'active']
+    return revise[turn['_ml_runs', ''], _no_run[], _staged_run, '`id`', 'active']
 
 --- a run's end: finished now, or with the status given
 fn end_run[id, status]
@@ -522,7 +710,20 @@ fn _writable[id]
 --- a run's parameters, by key (a logged model's too, by its id)
 fn params_of[id]
     found = []
-    f = params_frame[]
+    v = _params_of[id]
+    if not v.ok
+        return found
+    return v
+
+fn _params_of[id]
+    f = _params_frame[]
+    if not f.ok
+        return f
+    return _params_in[f, id]
+
+--- one run's parameters among the rows read
+fn _params_in[f, id]
+    found = slice[[Pair['', '']], 0, 0]
     mine = f[f.run eq id]
     if not mine.ok
         return found
@@ -530,6 +731,13 @@ fn params_of[id]
     vs = texts_in[mine.value]
     for i in range[len[ks]]
         found = push[found, Pair[ks[i], vs[i]]]
+    return found
+
+--- the parameters of each run named, their log read once for all of them
+fn params_each[run_ids]
+    f = params_frame[]
+    found = for id in run_ids
+        _params_in[f, id]
     return found
 
 --- every parameter of every run: run, key, value
@@ -548,33 +756,45 @@ fn _params_frame[]
         return none
     f = magpie.latest[_log['_ml_params']]
     if not f.ok
-        return none
+        return _unread['the parameters', f.reason]
     return frame.new[run = texts_in[f.run], key = texts_in[f.key], value = texts_in[f.value]]
 
 --- parameters logged: a key logged before keeps its value, as MLflow
---- refuses a parameter changed
+--- refuses a parameter changed, and a key is given once
 fn log_params_of[id, param_keys, param_values]
     ok = _writable[id]
     if not ok.ok
         return ok
-    held = params_of[id]
     for i in range[len[param_keys]]
         if trim[param_keys[i]] eq ''
             return error['a parameter needs a key', 'invalid']
         ok_size = _limited['parameter', param_keys[i], param_values[i], 6000]
         if not ok_size.ok
             return ok_size
+        if param_keys[i] in slice[param_keys, 0, i]
+            return error['the parameter \'`param_keys[i]`\' is given twice: a parameter has one value', 'invalid']
+    if len[param_keys] eq 0
+        return 0
+    n = revise[turn['_ml_params', id], Counted[0], _params_logged, '`id`', texts_in[param_keys], texts_in[param_values]]
+    if not n.ok
+        return n
+    return n.n
+
+--- parameters written in the run's turn, none of them changing one held
+fn _params_logged[last, id, param_keys, param_values]
+    held = _params_of[id]
+    if not held.ok
+        return held
+    for i in range[len[param_keys]]
         for p in held
             if p.key eq param_keys[i] and p.value ne param_values[i]
                 return error['the parameter \'`p.key`\' of run \'`id`\' was logged as \'`p.value`\' and cannot be changed to \'`param_values[i]`\'', 'invalid']
-    if len[param_keys] eq 0
-        return 0
     runs_col = for k in param_keys
         id
-    w = magpie.batch[_log['_ml_params'], frame.new[run = runs_col, key = param_keys, value = param_values], by = ['run', 'key']]
+    w = magpie.batch[opened['_ml_params', ['run', 'key']], frame.new[run = runs_col, key = param_keys, value = param_values]]
     if not w.ok
         return error[w.reason, 'invalid']
-    return len[param_keys]
+    return Counted[len[param_keys]]
 
 fn log_param[id, key, value]
     return log_params_of[id, [key], ['`value`']]
@@ -598,19 +818,40 @@ fn _latest_frame[]
         return none
     f = magpie.latest[_log['_ml_latest']]
     if not f.ok
-        return none
-    return frame.new[run = texts_in[f.run], key = texts_in[f.key], value = floats_in[f.value], step = ints_in[f.step], at = ints_in[f.at]]
+        return _unread['the latest metrics', f.reason]
+    return frame.new[run = texts_in[f.run], key = texts_in[f.key], value = floats_in[f.value], step = _steps_in[f.step], at = ints_in[f.at]]
 
 --- a run's latest metrics, by key
 fn latest_of[id]
     found = []
+    v = _latest_of[id]
+    if not v.ok
+        return found
+    return v
+
+fn _latest_of[id]
+    f = _latest_frame[]
+    if not f.ok
+        return f
+    return _latest_in[f, id]
+
+--- the latest metrics of each run named, their log read once for all of
+--- them
+fn latest_each[run_ids]
     f = latest_frame[]
+    found = for id in run_ids
+        _latest_in[f, id]
+    return found
+
+--- one run's latest metrics among the rows read
+fn _latest_in[f, id]
+    found = slice[[Metric['', 0.0, 0, 0]], 0, 0]
     mine = f[f.run eq id]
     if not mine.ok
         return found
     ks = texts_in[mine.key]
     vs = floats_in[mine.value]
-    ss = ints_in[mine.step]
+    ss = _steps_in[mine.step]
     ats = ints_in[mine.at]
     for i in range[len[ks]]
         found = push[found, Metric[ks[i], vs[i], ss[i], ats[i]]]
@@ -618,7 +859,7 @@ fn latest_of[id]
 
 --- whether a value logged is newer than the one held: MLflow keeps the
 --- greatest step, then the latest time, then the greatest value
-fn _newer[m, held]
+fn newer[m, held]
     if m.step ne held.step
         return m.step gt held.step
     if m.at ne held.at
@@ -626,8 +867,9 @@ fn _newer[m, held]
     return m.value gt held.value
 
 --- metrics logged to a run (or to a logged model, `model` its id, '' none):
---- every value appended, and the latest of each key kept
-fn log_metrics_of[id, ms, model]
+--- every value appended, and the latest of each key kept. `models` names
+--- the logged model each value measures, where they are not all one
+fn log_metrics_of[id, ms, model, models = []]
     ok = _writable[id]
     if not ok.ok
         return ok
@@ -648,12 +890,30 @@ fn log_metrics_of[id, ms, model]
         m.step
     ats = for m in ms
         m.at
-    models = for m in ms
-        model
-    w = magpie.batch[_log['_ml_metrics'], frame.new[run = runs_col, key = ks, value = vs, step = ss, at = ats, model = models]]
+    measured = for i in range[len[ms]]
+        _model_at[models, i, model]
+    w = magpie.batch[opened['_ml_metrics', slice[[''], 0, 0]], frame.new[run = runs_col, key = ks, value = vs, step = ss, at = ats, model = measured]]
     if not w.ok
         return error[w.reason, 'invalid']
-    best = latest_of[id]
+    logged = for m in ms
+        Metric['`m.key`', _float_of[m.value], _step_of[m.step], workspace.small[m.at]]
+    l = revise[turn['_ml_latest', id], Counted[0], _latest_kept, '`id`', logged]
+    if not l.ok
+        return l
+    return len[ms]
+
+--- the logged model a value measures: its own where one is named
+fn _model_at[models, i, model]
+    if i lt len[models]
+        return models[i]
+    return model
+
+--- the latest value of each key kept in the run's turn, from those held
+--- then and the values just logged; how many changed
+fn _latest_kept[last, id, ms]
+    best = _latest_of[id]
+    if not best.ok
+        return best
     changed = []
     for m in ms
         place = -1
@@ -664,11 +924,11 @@ fn log_metrics_of[id, ms, model]
             best = push[best, m]
             changed = push[changed, m.key]
         else
-            if _newer[m, best[place]]
+            if newer[m, best[place]]
                 best[place] = m
                 changed = push[changed, m.key]
     if len[changed] eq 0
-        return len[ms]
+        return Counted[0]
     kept = []
     for b in best
         if b.key in changed
@@ -683,10 +943,10 @@ fn log_metrics_of[id, ms, model]
         b.step
     kats = for b in kept
         b.at
-    l = magpie.batch[_log['_ml_latest'], frame.new[run = kruns, key = kks, value = kvs, step = kss, at = kats], by = ['run', 'key']]
+    l = magpie.batch[opened['_ml_latest', ['run', 'key']], frame.new[run = kruns, key = kks, value = kvs, step = kss, at = kats]]
     if not l.ok
         return error[l.reason, 'invalid']
-    return len[ms]
+    return Counted[len[changed]]
 
 fn log_metric[id, key, value, step]
     return log_metrics_of[id, [Metric[key, float[value], step, clock[]]], '']
@@ -714,10 +974,14 @@ fn _history[id, key]
         return found
     if len[one] eq 0
         return found
-    shown = frame.new[value = floats_in[one.value], step = ints_in[one.step], at = ints_in[one.at]]
-    shown = sort[shown, ['step', 'at']]
+    shown = frame.new[value = floats_in[one.value], step = _steps_in[one.step], at = ints_in[one.at]]
+    return _each_once[key, sort[shown, ['step', 'at']]]
+
+--- a metric's rows, sorted by step then time, each value once
+fn _each_once[key, shown]
+    found = slice[[Metric['', 0.0, 0, 0]], 0, 0]
     vs = floats_in[shown.value]
-    ss = ints_in[shown.step]
+    ss = _steps_in[shown.step]
     ats = ints_in[shown.at]
     --- a metric logged twice with the same value, step and time is one (a
     --- client that retries a slow request logs it again; MLflow's store
@@ -754,51 +1018,74 @@ fn _histories[run_ids]
     f = magpie.scan[_log['_ml_metrics']]
     if not f.ok
         return none
-    shown = frame.new[run = texts_in[f.run], key = texts_in[f.key], value = floats_in[f.value], step = ints_in[f.step], at = ints_in[f.at]]
-    mine = shown[shown.run in run_ids]
-    if not mine.ok
+    --- (the rows of these runs alone are read cell by cell: the log holds
+    --- every run's)
+    of_run = slice[[''], 0, 0]
+    ks = slice[[''], 0, 0]
+    vs = slice[[0.0], 0, 0]
+    ss = slice[[0], 0, 0]
+    ats = slice[[0], 0, 0]
+    for id in run_ids
+        mine = f[f.run eq id]
+        if mine.ok and id not in of_run
+            of_run = concat[of_run, texts_in[mine.run]]
+            ks = concat[ks, texts_in[mine.key]]
+            vs = concat[vs, floats_in[mine.value]]
+            ss = concat[ss, _steps_in[mine.step]]
+            ats = concat[ats, ints_in[mine.at]]
+    if len[of_run] eq 0
         return none
-    return sort[mine, ['run', 'key', 'step', 'at']]
+    return sort[frame.new[run = of_run, key = ks, value = vs, step = ss, at = ats], ['run', 'key', 'step', 'at']]
+
+--- one metric of one run among the rows `histories` read, as `history`
+--- answers it
+fn history_in[rows, id, key]
+    mine = rows[rows.run eq id]
+    if not mine.ok
+        return slice[[Metric['', 0.0, 0, 0]], 0, 0]
+    one = mine[mine.key eq key]
+    if not one.ok
+        return slice[[Metric['', 0.0, 0, 0]], 0, 0]
+    return _each_once[key, one]
 
 --- the metrics logged against a logged model
 fn model_metrics[model_id]
-    found = []
-    v = _model_metrics[model_id]
-    if not v.ok
-        return found
-    return v
-
-fn _model_metrics[model_id]
-    found = []
-    if _none_in[_log['_ml_metrics']]
-        return found
-    f = magpie.scan[_log['_ml_metrics']]
-    if not f.ok
-        return found
-    mine = f[f.model eq model_id]
-    if not mine.ok
-        return found
-    ks = texts_in[mine.key]
-    vs = floats_in[mine.value]
-    ss = ints_in[mine.step]
-    ats = ints_in[mine.at]
-    runs_col = texts_in[mine.run]
-    for i in range[len[ks]]
-        found = push[found, Metric[ks[i], vs[i], ss[i], ats[i]]]
+    found = for m in model_metrics_each[[model_id]][0]
+        m.metric
     return found
 
 --- the run each value logged against a logged model was logged in
 fn model_metric_runs[model_id]
-    found = []
+    found = for m in model_metrics_each[[model_id]][0]
+        m.run
+    return found
+
+--- the metrics logged against each logged model named, each with the run
+--- that logged it, their log read once for all of them
+fn model_metrics_each[model_ids]
+    nothing = for id in model_ids
+        slice[[ModelMetric[Metric['', 0.0, 0, 0], '']], 0, 0]
     if _none_in[_log['_ml_metrics']]
-        return found
+        return nothing
     f = magpie.scan[_log['_ml_metrics']]
     if not f.ok
-        return found
-    mine = f[f.model eq model_id]
+        return nothing
+    found = for id in model_ids
+        _model_metrics_in[f, id]
+    return found
+
+fn _model_metrics_in[f, id]
+    found = slice[[ModelMetric[Metric['', 0.0, 0, 0], '']], 0, 0]
+    mine = f[f.model eq id]
     if not mine.ok
         return found
-    found = texts_in[mine.run]
+    ks = texts_in[mine.key]
+    vs = floats_in[mine.value]
+    ss = _steps_in[mine.step]
+    ats = ints_in[mine.at]
+    runs_col = texts_in[mine.run]
+    for i in range[len[ks]]
+        found = push[found, ModelMetric[Metric[ks[i], vs[i], ss[i], ats[i]], runs_col[i]]]
     return found
 
 --- --------------------------------------------------------------- datasets
@@ -825,26 +1112,30 @@ fn log_inputs_of[id, sets]
         d.profile
     contexts = for d in sets
         d.context
-    w = magpie.batch[_log['_ml_inputs'], frame.new[run = runs_col, name = names, digest = digests, source_type = types, source = sources_col, schema = schemas, profile = profiles, context = contexts], by = ['run', 'name', 'digest', 'context']]
+    w = magpie.batch[opened['_ml_inputs', ['run', 'name', 'digest', 'context']], frame.new[run = runs_col, name = names, digest = digests, source_type = types, source = sources_col, schema = schemas, profile = profiles, context = contexts]]
     if not w.ok
         return error[w.reason, 'invalid']
     return len[sets]
 
 --- the datasets a run read
 fn inputs_of[id]
-    found = []
-    v = _inputs_of[id]
-    if not v.ok
-        return found
-    return v
+    return inputs_each[[id]][0]
 
-fn _inputs_of[id]
-    found = []
+--- the datasets of each run named, their log read once for all of them
+fn inputs_each[run_ids]
+    nothing = for id in run_ids
+        slice[[Dataset['', '', '', '', '', '', '']], 0, 0]
     if _none_in[_log['_ml_inputs']]
-        return found
+        return nothing
     f = magpie.latest[_log['_ml_inputs']]
     if not f.ok
-        return found
+        return nothing
+    found = for id in run_ids
+        _inputs_in[f, id]
+    return found
+
+fn _inputs_in[f, id]
+    found = slice[[Dataset['', '', '', '', '', '', '']], 0, 0]
     mine = f[f.run eq id]
     if not mine.ok
         return found
@@ -903,7 +1194,7 @@ fn _no_logged[]
     return LoggedModel['', '', '', '', '', '', 0, 0, '']
 
 fn _put_logged[m, live]
-    return magpie.batch[_log['_ml_logged'], frame.new[id = [m.id], experiment = [m.experiment], name = [m.name], run = [m.run], status = [m.status], model_type = [m.model_type], created = [m.created], updated = [m.updated], location = [m.location], live = [live]], by = ['id']]
+    return magpie.batch[opened['_ml_logged', ['id']], frame.new[id = [m.id], experiment = [m.experiment], name = [m.name], run = [m.run], status = [m.status], model_type = [m.model_type], created = [m.created], updated = [m.updated], location = [m.location], live = [live]]]
 
 fn all_logged[]
     found = []
@@ -955,6 +1246,8 @@ fn create_logged[experiment_id, name, run_id, model_type]
     e = experiment[experiment_id]
     if e.id eq ''
         return error['no experiment with id \'`experiment_id`\'', 'missing']
+    if e.stage eq 'deleted'
+        return error['the experiment \'`e.name`\' is deleted', 'invalid']
     id = 'm-`new_id[]`'
     at = clock[]
     called = trim[name]
@@ -988,41 +1281,53 @@ fn delete_logged[id]
 
 --- the logged models a run made (MLflow 3's outputs), and the step
 fn log_outputs_of[id, model_ids, steps]
+    ok = _writable[id]
+    if not ok.ok
+        return ok
     if len[model_ids] eq 0
         return 0
     runs_col = for m in model_ids
         id
-    w = magpie.batch[_log['_ml_outputs'], frame.new[run = runs_col, model = model_ids, step = steps], by = ['run', 'model']]
+    w = magpie.batch[opened['_ml_outputs', ['run', 'model']], frame.new[run = runs_col, model = model_ids, step = steps]]
     if not w.ok
         return error[w.reason, 'invalid']
     return len[model_ids]
 
 fn outputs_of[id]
-    found = []
-    if _none_in[_log['_ml_outputs']]
-        return found
-    f = magpie.latest[_log['_ml_outputs']]
-    if not f.ok
-        return found
-    mine = f[f.run eq id]
-    if not mine.ok
-        return found
-    found = texts_in[mine.model]
+    found = for o in outputs_each[[id]][0]
+        o.model
     return found
 
 --- the step each of a run's logged models was logged at, in the order
 --- outputs_of gives them
 fn output_steps[id]
-    found = []
+    found = for o in outputs_each[[id]][0]
+        o.step
+    return found
+
+--- the models each run named logged, and each one's step, their log read
+--- once for all of them
+fn outputs_each[run_ids]
+    nothing = for id in run_ids
+        slice[[Output['', 0]], 0, 0]
     if _none_in[_log['_ml_outputs']]
-        return found
+        return nothing
     f = magpie.latest[_log['_ml_outputs']]
     if not f.ok
-        return found
+        return nothing
+    found = for id in run_ids
+        _outputs_in[f, id]
+    return found
+
+fn _outputs_in[f, id]
+    found = slice[[Output['', 0]], 0, 0]
     mine = f[f.run eq id]
     if not mine.ok
         return found
-    found = ints_in[mine.step]
+    ids = texts_in[mine.model]
+    steps = _steps_in[mine.step]
+    for i in range[len[ids]]
+        found = push[found, Output[ids[i], steps[i]]]
     return found
 
 --- ---------------------------------------------------------------- files
@@ -1064,10 +1369,9 @@ fn list_files[root_dir, path]
         if inner.ok
             dirs = push[dirs, Entry[rel, true, 0]]
         else
-            b = sx.file['`at`/`e`']
-            size = 0
-            if b.ok
-                size = len[b]
+            size = sx.filesize['`at`/`e`']
+            if not size.ok
+                size = 0
             files = push[files, Entry[rel, false, size]]
     return concat[dirs, files]
 
@@ -1151,6 +1455,19 @@ fn file_text[root_dir, path]
 
 --- ------------------------------------------------- the client for programs
 
+--- the experiment a program names, made where there is none: its id
+fn experiment_for[name]
+    held = experiment_named[name].id
+    if held ne ''
+        return held
+    made = create_experiment[name, '']
+    if not made.ok
+        --- one another program made at the same moment is the experiment too
+        if made.kind eq 'exists'
+            return experiment_named[name].id
+        return made
+    return made
+
 --- the run a program logs to: the one MLFLOW_RUN_ID names (a project's
 --- run, started for it), else a new run of the experiment named — made
 --- where there is none — under the name given; its id
@@ -1160,13 +1477,9 @@ fn start_run[experiment_name, run_name]
     if given ne ''
         if run[given].id ne ''
             return given
-    e = experiment_named[experiment_name]
-    eid = e.id
-    if eid eq ''
-        made = create_experiment[experiment_name, '']
-        if not made.ok
-            return made
-        eid = made
+    eid = experiment_for[experiment_name]
+    if not eid.ok
+        return eid
     r = create_run[eid, run_name, env['USER', ''], 0]
     if not r.ok
         return r
@@ -1284,4 +1597,133 @@ test experiments_runs_and_what_they_log[]
     nb = start_run['from a notebook', '']
     assert[len[nb] eq 32]
     assert[experiment_named['from a notebook'].id eq '2']
+    gone = rm[workspace.code[]]
+
+test a_change_is_made_in_its_turn[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    ready[]
+    --- a change that follows from what was read is a revision of its log's
+    --- turn, where two asked at one moment wait for each other: what the
+    --- last of them answered is held there
+    e = create_experiment['one', '']
+    assert[recall[turn['_ml_experiments', ''], _no_experiment[]].name eq 'one']
+    renamed = rename_experiment[e, 'two']
+    assert[recall[turn['_ml_experiments', ''], _no_experiment[]].name eq 'two']
+    r = create_run[e, 'first', 'ada', 1000]
+    u = update_run[r.id, 'FINISHED', 2000, '']
+    assert[recall[turn['_ml_runs', ''], _no_run[]].status eq 'FINISHED']
+    d = delete_run[r.id]
+    assert[recall[turn['_ml_runs', ''], _no_run[]].stage eq 'deleted']
+    b = restore_run[r.id]
+    p = log_params_of[r.id, ['alpha', 'layers'], ['1', '2']]
+    assert[recall[turn['_ml_params', r.id], Counted[0]].n eq 2]
+    m = log_metric[r.id, 'loss', 0.5, 0]
+    assert[recall[turn['_ml_latest', r.id], Counted[0]].n eq 1]
+    gone = rm[workspace.code[]]
+
+test a_log_is_placed_in_its_turn_before_its_first_rows[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    ready[]
+    r = create_run['0', 'first', 'ada', 1000]
+    m = log_metric[r.id, 'loss', 0.5, 0]
+    --- (several first writes of a log at one moment: Magpie refused all
+    --- but one or two, and the first runs of a new project were lost)
+    for name in ['_ml_experiments', '_ml_runs', '_ml_tags', '_ml_metrics', '_ml_latest']
+        assert[recall['!~`_log[name]`', Counted[-1]].n eq 0, name]
+    --- one placed and holding no rows reads as one that is not there
+    d = opened['_ml_params', ['run', 'key']]
+    assert[exists['`d`/manifest'] and magpie.head[d] eq -1 and len[params_of[r.id]] eq 0]
+    p = log_param[r.id, 'alpha', '1']
+    assert[p.ok and params_of[r.id][0].value eq '1']
+    --- its keys are the manifest's: a parameter logged again is one row
+    q = log_param[r.id, 'alpha', '1']
+    assert[len[params_of[r.id]] eq 1]
+    gone = rm[workspace.code[]]
+
+test what_cannot_be_read_is_not_written_over[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    ready[]
+    e = create_experiment['kept', '']
+    r = create_run[e, 'first', 'ada', 1000]
+    m = log_metric[r.id, 'loss', 0.5, 9]
+    p = log_param[r.id, 'alpha', '1']
+    logs = ['_ml_experiments', '_ml_params', '_ml_latest']
+    for name in logs
+        cut = cut_short[name]
+    other = create_experiment['other', '']
+    changed = log_param[r.id, 'alpha', '2']
+    older = log_metric[r.id, 'loss', 9.0, 1]
+    ready[]
+    for name in logs
+        whole = mended[name]
+    --- (read as holding nothing, each had been written over: the first
+    --- experiment's id given again, the parameter changed, the metric's
+    --- latest value set back)
+    assert[experiment[e].name eq 'kept' and len[all_experiments[]] eq 2]
+    assert[params_of[r.id][0].value eq '1' and latest_of[r.id][0].step eq 9]
+    assert[other.kind eq 'unread' and changed.kind eq 'unread' and older.kind eq 'unread']
+    gone = rm[workspace.code[]]
+
+--- (for the tests: a log's first file cut short, as a disk that filled
+--- leaves one, and put back whole)
+fn cut_short[name]
+    return shell['cd \'`_log[name]`\' && f=$(ls *.batch | head -1) && cp $f ../`name`.kept && head -c 40 ../`name`.kept > $f']
+
+fn mended[name]
+    return shell['cd \'`_log[name]`\' && f=$(ls *.batch | head -1) && mv ../`name`.kept $f']
+
+test steps_below_zero_and_each_value_s_model_are_kept[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    ready[]
+    r = create_run['0', 'first', 'ada', 1000]
+    m = log_metrics_of[r.id, [Metric['loss', 1.0, 0, 12], Metric['loss', 3.0, -5, 10], Metric['loss', 2.0, -1, 11], Metric['warm', 4.0, -3, 10]], '']
+    steps = for x in history[r.id, 'loss']
+        x.step
+    assert[steps eq [-5, -1, 0]]
+    warm = for x in latest_of[r.id]
+        x.step
+    assert[sort[warm] eq [-3, 0]]
+    one = create_logged['0', 'one', r.id, '']
+    n = log_metrics_of[r.id, [Metric['acc', 0.9, 0, 1], Metric['acc', 0.8, 1, 2]], '', [one.id, '']]
+    assert[n eq 2 and len[history[r.id, 'acc']] eq 2]
+    assert[len[model_metrics[one.id]] eq 1 and model_metrics[one.id][0].value eq 0.9]
+    gone = rm[workspace.code[]]
+
+test names_values_and_files_as_mlflow_has_them[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    ready[]
+    --- a name is read without the spaces around it, as it is made
+    one = start_run[' churn ', 'first']
+    two = start_run[' churn ', 'second']
+    assert[two.ok and run[two].experiment eq run[one].experiment]
+    --- a parameter has one value, in one request too
+    twice = log_params_of[one, ['alpha', 'beta', 'alpha'], ['1', '2', '3']]
+    assert[twice.kind eq 'invalid' and len[params_of[one]] eq 0]
+    --- a prompt's text is a tag of its version, which holds what a run's
+    --- tag does not
+    pieces = for i in range[2000]
+        '0123456789'
+    long = join[pieces, '']
+    assert[set_tag['model_version', 'some', '1', 'mlflow.prompt.text', long].ok]
+    assert[tag_value['model_version', 'some', '1', 'mlflow.prompt.text'] eq long]
+    assert[set_tag['experiment', '0', '', 'note', long].ok]
+    assert[set_tag['run', one, '', 'note', long].kind eq 'invalid']
+    --- a file's size is read without the file
+    w = log_text[one, 'hello', 'hello.txt']
+    kept = run[one].artifacts
+    shut = shell['chmod a-r \'`kept`/hello.txt\'']
+    assert[run_files[one, ''][0].size eq 5]
+    --- nothing is logged into what is deleted
+    d = delete_run[one]
+    assert[log_outputs_of[one, ['m-1'], [0]].kind eq 'invalid']
+    x = delete_experiment[run[two].experiment]
+    assert[run[two].stage eq 'deleted']
+    assert[create_logged[run[two].experiment, 'late', '', ''].kind eq 'invalid']
+    back = restore_experiment[run[two].experiment]
+    assert[run[two].stage eq 'active']
     gone = rm[workspace.code[]]
