@@ -112,6 +112,27 @@ test a_query_is_saved_over_no_other[]
     assert['Removed' in html[a] and '_queries' not in html[a], 'a query is a file: no versions of it are kept by Myna']
     gone = rm[workspace.code[]]
 
+--- Open puts every field of a saved query back, the columns it names too
+test a_saved_querys_columns_are_put_back[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
+    a = app[query_page.render, wide = true]
+    change[a, 'query_page.qry_table', 'orders']
+    change[a, 'query_page.qry_verb', 'Latest']
+    change[a, 'query_page.qry_columns', 'item, qty']
+    change[a, 'query_page.qry_save_name', 'stock']
+    click[a, query_page.qry_save_pressed]
+    change[a, 'query_page.qry_columns', '']
+    click[a, query_page.qry_saved_chose['stock']]
+    click[a, query_page.qry_open_pressed]
+    assert[a.qry_columns eq 'item, qty', a.qry_columns]
+    click[a, query_page.qry_run_pressed]
+    words = html[a]
+    assert['apples' in words and 'north' not in words, words]
+    gone = rm[workspace.code[]]
+
 --- every guard holds on the server, whatever the page sends: a member
 --- with no grant asks nothing, a viewer asks but saves, removes, pins and
 --- writes no notebook

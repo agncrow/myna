@@ -81,7 +81,7 @@ flow:
         - { input: qry-words, column: words }
         - { input: qry-column, column: column }
         - { input: qry-rows, column: k }
-        - { input: qry-columns, column: columns }
+        - { input: qry-columns, column: shown }
         - { input: qry-save-name, column: name }
     - { id: pin, label: Pin the saved query picked to a dashboard, trigger: { press: qry-pin }, custom: query.pin, as: function, with: [qry-saved, qry-pin-to, reader-role, reader], row: qry-saved, done: Pinned }
     - { id: remove, label: Remove the saved query picked, trigger: { press: qry-remove }, custom: query.remove, as: function, with: [qry-saved, reader-role, reader], row: qry-saved, ask-first: 'Remove this saved query?', again: [saved], done: Removed }
@@ -103,7 +103,7 @@ flow:
     - { id: no-boards, shape: rows, reach: flow }
     - { id: answered, shape: rows, reach: flow }
     - { id: notebook-made, shape: row, reach: flow, columns: [name, path] }
-    - { id: opening, shape: row, reach: flow, columns: [table, verb, by, of, how, on, op, value, words, column, k, columns, name] }
+    - { id: opening, shape: row, reach: flow, columns: [table, verb, by, of, how, on, op, value, words, column, k, shown, name] }
     - { id: kept, shape: row, reach: flow, columns: [name] }
   shows:
     - { element: qry-table, reads: tables, column: option }

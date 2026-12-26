@@ -181,7 +181,7 @@ fn qry_open_pressed[]
         qry_words = '`got.words[0]`'
         qry_column = '`got.column[0]`'
         qry_rows = '`got.k[0]`'
-        qry_columns = '`got.columns[0]`'
+        qry_columns = '`got.shown[0]`'
         qry_save_name = '`got.name[0]`'
 
 --- does pin: custom code query.pin, when qry-pin is pressed

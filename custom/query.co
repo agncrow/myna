@@ -222,7 +222,16 @@ fn keep[name, tbl, shown, by, of, how, on, op, value, column, words, columns, k,
         return error['the query was not saved: `w.reason`']
     return frame.new[name = [named]]
 
---- a saved query's fields, to put back in the form: a grant to read
+--- a query's field, or what the form begins with where the query lacks it
+--- (a file written by hand names only what it asks)
+fn _field_or[q, key, first]
+    v = queries.field_of[q, key]
+    if v eq ''
+        return first
+    return v
+
+--- a saved query's fields, to put back in the form: a grant to read. (Its
+--- columns are `shown`: `columns` of a frame is the list of the frame's own)
 fn opened[picked, role, who]
     if not _may[role, who, 'read']
         return error['this needs a grant to read the open project']
@@ -231,7 +240,7 @@ fn opened[picked, role, who]
     q = workspace.saved_query[picked]
     if queries.field_of[q, 'verb'] eq ''
         return error['there is no saved query called `picked`']
-    return frame.new[table = [queries.field_of[q, 'table']], verb = [shown_verb[queries.field_of[q, 'verb']]], by = [queries.field_of[q, 'by']], of = [queries.field_of[q, 'of']], how = [queries.field_of[q, 'how']], on = [queries.field_of[q, 'on']], op = [queries.field_of[q, 'op']], value = [queries.field_of[q, 'value']], words = [queries.field_of[q, 'words']], column = [queries.field_of[q, 'column']], k = [queries.field_of[q, 'k']], columns = [queries.field_of[q, 'columns']], name = [picked]]
+    return frame.new[table = [queries.field_of[q, 'table']], verb = [shown_verb[queries.field_of[q, 'verb']]], by = [queries.field_of[q, 'by']], of = [queries.field_of[q, 'of']], how = [_field_or[q, 'how', 'sum']], on = [queries.field_of[q, 'on']], op = [_field_or[q, 'op', 'eq']], value = [queries.field_of[q, 'value']], words = [queries.field_of[q, 'words']], column = [queries.field_of[q, 'column']], k = [_field_or[q, 'k', '10']], shown = [queries.field_of[q, 'columns']], name = [picked]]
 
 --- a saved query removed, its file with it (what git holds of it stays):
 --- an editor's grant
@@ -397,6 +406,20 @@ test a_query_is_pinned_to_no_dashboard_that_is_gone_and_over_no_tile[]
     otherwise = pin['stock', 'Sales', 'admin', '']
     assert[not otherwise.ok, 'two tiles of one title ask two queries']
     assert[len[workspace.board_tiles['Sales']] eq n]
+    ended = _asked_done[]
+
+--- a query's file written by hand names only what it asks: the form's
+--- other fields are what it begins with, not empty, so that it runs and is
+--- saved as it was meant
+test a_query_written_by_hand_fills_the_form[]
+    begun = _asked_alone[]
+    assert[workspace.put_query['by shop', map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty'], 'now', true].ok]
+    f = opened['by shop', 'admin', '']
+    assert[f.ok]
+    assert['`f.how[0]`' eq 'sum' and '`f.op[0]`' eq 'eq' and '`f.k[0]`' eq '10', '`f`']
+    w = magpie_rows[]
+    got = run['`f.table[0]`', '`f.verb[0]`', '`f.by[0]`', '`f.of[0]`', '`f.how[0]`', '`f.on[0]`', '`f.op[0]`', '`f.value[0]`', '`f.column[0]`', '`f.words[0]`', '`f.shown[0]`', '`f.k[0]`', 'admin', '']
+    assert[got.ok and len[got] eq 2, '`got`']
     ended = _asked_done[]
 
 fn magpie_rows[]
