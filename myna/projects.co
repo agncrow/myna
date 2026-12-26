@@ -24,6 +24,7 @@
 --- read alike); Run runs the binary then, and interprets the program
 --- otherwise.
 use frame, magpie
+use sys as sx
 use myna.workspace
 use myna.engine
 use myna.queries
@@ -65,9 +66,7 @@ fn current_name[]
 
 --- text quoted for the shell
 fn sq[text]
-    q = '\''
-    escaped = replace[text, q, '\'\\\'\'']
-    return '`q``escaped``q`'
+    return workspace.sq[text]
 
 --- a folder's path without a trailing slash
 fn _bare[folder]
@@ -83,7 +82,6 @@ fn _base_name[folder]
             last = piece
     return last
 
---- the manifest's text, '' where the folder has none
 --- whether a path in a project stays inside it: relative, without `..`
 fn inside[path]
     if path eq '' or starts[path, '/']
@@ -349,7 +347,9 @@ fn leave_workspace[]
 --- crowfile using magpie, a manifest with one dashboard, that dashboard's
 --- program, writing a table its tiles show, the notebooks, queries and
 --- data folders, a .gitignore and a git repository; then its packages
---- installed and the project opened
+--- installed and the project opened. Answers the project, or why it was
+--- not made. One whose packages were not installed (no network, say) is
+--- made and open all the same: its last compile says so, failed
 fn new_project[folder, name]
     f = _bare[folder]
     if not starts[f, '/']
@@ -359,26 +359,82 @@ fn new_project[folder, name]
     n = trim[name]
     if n eq ''
         n = _base_name[f]
+    made = _made_in[f, n]
+    if not made.ok
+        return made
+    repository = shell['cd `sq[f]` && git init -q 2>/dev/null']
+    got = shell['cd `sq[f]` && crow install 2>&1']
+    if not got.ok
+        noted = _not_installed[f, got.reason]
+    else
+        if got.status ne 0
+            noted = _not_installed[f, got.stdout]
+    return open_folder[f]
+
+--- an install that failed, kept where the project's last compile is, as
+--- one that failed: the Projects page shows it with its words, and says
+--- what to do. (A compile installs the packages first, but only where
+--- there are none, and an install may have stopped half way.)
+fn _not_installed[f, why]
+    made = shell['mkdir -p `sq[f]`/.myna']
+    w = write['`f`/.myna/compile.log', 'crow install\n`trim[why]`\n\nthe packages are not installed, and no program runs without them: run crow install in `f`\n']
+    if not w.ok
+        return w
+    return write['`f`/.myna/compile.code', '1\n']
+
+--- a new project's files, in a folder with no crowfile. What the folder
+--- holds already is its reader's: a file of the same name is left as it
+--- is, and a .gitignore is given the lines it lacks after its own
+fn _made_in[f, n]
     made = shell['mkdir -p `sq[f]`/dashboards `sq[f]`/notebooks `sq[f]`/queries `sq[f]`/data']
     if not made.ok
         return error['The folder was not made: `made.reason`', 'myna']
     if made.status ne 0
         return error['The folder was not made: `made.stderr`', 'myna']
+    --- (the crowfile is Crow: the characters that would end its string, or
+    --- begin code in it, are left out of the name there)
+    plain = replace[replace[replace[n, '\'', ''], '\\', ''], '\`', '']
     q = '\''
-    plain = replace[n, q, '']
     crowfile = 'name = `q``plain``q`\ndeps = map[magpie = \'github.com/agncrow/magpie/packages/magpie@v0.1.2\']\n'
     w1 = write['`f`/crowfile', crowfile]
     if not w1.ok
         return error['The crowfile was not written: `w1.reason`', 'myna']
-    w2 = write['`f`/dashboards/hello.co', hello_program[]]
-    if not w2.ok
-        return error['The program was not written: `w2.reason`', 'myna']
-    w3 = write['`f`/myna.json', hello_manifest[n]]
-    if not w3.ok
-        return error['The manifest was not written: `w3.reason`', 'myna']
-    w4 = write['`f`/.gitignore', '# the data folder: logs and artifacts, made again by the programs\ndata/\n# compiled programs, the build\'s cache, Myna\'s compile and job logs\nbin/\n.crow_build/\n.myna/\n/dashboards_*\n# installed packages (crow install)\ncrow_modules/\n.DS_Store\n']
-    got = shell['cd `sq[f]` && crow install 2>&1 && (git init -q 2>/dev/null || true)']
-    return open_folder[f]
+    if not exists['`f`/dashboards/hello.co']
+        w2 = write['`f`/dashboards/hello.co', hello_program[]]
+        if not w2.ok
+            return error['The program was not written: `w2.reason`', 'myna']
+    if not exists['`f`/myna.json']
+        w3 = write['`f`/myna.json', hello_manifest[n]]
+        if not w3.ok
+            return error['The manifest was not written: `w3.reason`', 'myna']
+    w4 = _ignores_in['`f`/.gitignore']
+    if not w4.ok
+        return error['The .gitignore was not written: `w4.reason`', 'myna']
+    return 1
+
+--- what git leaves out of a project, in its .gitignore: written, or the
+--- lines a .gitignore that is there lacks added at its end
+fn _ignores_in[path]
+    wanted = ['# the data folder: logs and artifacts, made again by the programs', 'data/', '# compiled programs, the build\'s cache, Myna\'s compile and job logs', 'bin/', '.crow_build/', '.myna/', '/dashboards_*', '# installed packages (crow install)', 'crow_modules/', '.DS_Store']
+    if not exists[path]
+        whole = join[wanted, '\n']
+        return write[path, '`whole`\n']
+    held = read[path]
+    if not held.ok
+        return held
+    lines = for line in split[held, '\n']
+        trim[line]
+    more = []
+    for line in wanted
+        if line not in lines
+            more = push[more, line]
+    if len[more] eq 0
+        return ''
+    body = held
+    if body ne '' and not ends[body, '\n']
+        body = '`body`\n'
+    added = join[more, '\n']
+    return write[path, '`body``added`\n']
 
 --- the program a new project starts with: it writes `greetings` (a row
 --- per greeting) and `hello_summary` (one row), each row marked with the
@@ -428,9 +484,7 @@ fn hello_program[]
     return join[lines, '\n']
 
 fn hello_manifest[name]
-    q = '"'
-    safe = replace[replace[name, '\\', ''], q, '']
-    return '{\n  "name": "`safe`",\n  "data": "data",\n  "programs": ["dashboards/hello.co"],\n  "dashboards": [\n    {\n      "name": "Hello",\n      "program": "dashboards/hello.co",\n      "about": "a program writes tables; its tiles show the newest run",\n      "params": [{"name": "who", "default": "world"}, {"name": "times", "default": "3"}],\n      "tiles": [\n        {"title": "Greetings", "draw": "number", "query": {"verb": "run", "table": "hello_summary", "columns": "greetings", "k": "1"}},\n        {"title": "Each greeting", "draw": "bars", "query": {"verb": "run", "table": "greetings", "columns": "greeting,count", "k": "100"}},\n        {"title": "The newest run", "draw": "table", "query": {"verb": "run", "table": "greetings", "columns": "greeting,count", "k": "100"}}\n      ]\n    }\n  ]\n}\n'
+    return '{\n  "name": `workspace._jtext[name]`,\n  "data": "data",\n  "programs": ["dashboards/hello.co"],\n  "dashboards": [\n    {\n      "name": "Hello",\n      "program": "dashboards/hello.co",\n      "about": "a program writes tables; its tiles show the newest run",\n      "params": [{"name": "who", "default": "world"}, {"name": "times", "default": "3"}],\n      "tiles": [\n        {"title": "Greetings", "draw": "number", "query": {"verb": "run", "table": "hello_summary", "columns": "greetings", "k": "1"}},\n        {"title": "Each greeting", "draw": "bars", "query": {"verb": "run", "table": "greetings", "columns": "greeting,count", "k": "100"}},\n        {"title": "The newest run", "draw": "table", "query": {"verb": "run", "table": "greetings", "columns": "greeting,count", "k": "100"}}\n      ]\n    }\n  ]\n}\n'
 
 --- ---- the fingerprint and the programs' builds ----
 
@@ -637,30 +691,46 @@ fn compile_script[folder]
         built = sq['./`b`']
         kept = sq['bin/`b`']
         stamp = sq['bin/`b`.stamp']
-        lines = push[lines, 'echo; echo "crow build `p`"']
+        lines = push[lines, 'echo; echo crow build `src`']
         lines = push[lines, 'if crow build `src`; then mv -f `built` `kept` && printf %s `stamp_text` > `stamp`; else fail=1; fi']
     lines = push[lines, 'if [ $fail = 0 ]; then echo; echo "every program is compiled into bin/"; else echo; echo "a program did not compile"; fi']
     lines = push[lines, 'echo $fail > .myna/compile.code']
     return join[lines, '\n']
 
 --- a compile started in the background: its output in .myna/compile.log,
---- its exit code in .myna/compile.code when it ends
+--- the process it is in .myna/compile.pid, its exit code in
+--- .myna/compile.code when it ends
 fn start_compile[folder]
     f = _bare[folder]
     if compile_state[f].running
         return error['A compile is under way already', 'myna']
     own = sq['`f`/.myna']
-    code_file = sq['`f`/.myna/compile.code']
-    made = shell['mkdir -p `own` && rm -f `code_file`']
+    made = shell['mkdir -p `own` && cd `own` && : > compile.log && rm -f compile.code compile.pid']
     w = write['`f`/.myna/compile.sh', compile_script[f]]
     if not w.ok
         return error['The compile was not started: `w.reason`', 'myna']
-    r = shell['cd `sq[f]` && (nohup sh .myna/compile.sh > .myna/compile.log 2>&1 &) ; echo started']
+    r = shell['cd `sq[f]` && (nohup sh .myna/compile.sh >> .myna/compile.log 2>&1 < /dev/null & echo $! > .myna/compile.pid) ; echo started']
     if not r.ok
         return error['The compile was not started', 'myna']
     return 1
 
---- the newest compile: under way while it has a log and no exit code yet
+--- whether the process compiling a project is gone (its computer was
+--- switched off, or it was ended, half way). A log with no process noted
+--- is a compile starting this moment, or one an older Myna started, which
+--- is taken for gone once its log is an hour old
+fn _compile_gone[f]
+    noted = read['`f`/.myna/compile.pid']
+    if noted.ok
+        pid = int[trim[noted]]
+        if pid.ok
+            return not sx.alive[pid]
+    at = sx.modified['`f`/.myna/compile.log']
+    if not at.ok
+        return false
+    return float[now[]] - float[at] gt 3600.0
+
+--- the newest compile: under way while it has a log and no exit code yet,
+--- and its process is there
 fn compile_state[folder]
     f = _bare[folder]
     log_text = read['`f`/.myna/compile.log']
@@ -671,6 +741,8 @@ fn compile_state[folder]
         shown = slice[shown, len[shown] - 4000, len[shown]]
     code = read['`f`/.myna/compile.code']
     if not code.ok
+        if _compile_gone[f]
+            return Compiling[false, 1, '`shown`\nthe compile was ended before it was done: compile again']
         return Compiling[true, -1, shown]
     n = int[trim[code]]
     if not n.ok
@@ -777,6 +849,79 @@ test a_project_is_opened_run_and_closed[]
     assert[workspace.home[] eq '`workspace.base[]`/scratch/data']
     assert[workspace.scratch[]]
     gone = rm[workspace.code[]]
+
+--- a project made in a folder that is somebody's already leaves what it
+--- holds: a .gitignore keeps its lines and is given the project's, a
+--- manifest and a program of the same name stay; its crowfile is Crow
+--- whatever the project is called
+test a_new_project_keeps_what_its_folder_holds[]
+    if workspace.base[] ne 'myna_data'
+        c = close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    here = '`workspace.base_path[]`/Ada\'s work'
+    made = mkdir['`here`/dashboards']
+    w = write['`here`/.gitignore', 'secrets.env\ndata/']
+    w = write['`here`/dashboards/hello.co', 'log[\'mine\']\n']
+    m = _made_in[here, 'Ada\'s \`work\` \\ "one"']
+    assert[m.ok, m.reason]
+    kept = read['`here`/.gitignore']
+    assert[starts[kept, 'secrets.env\ndata/\n'], kept]
+    lines = split[kept, '\n']
+    for line in ['bin/', '.myna/', 'crow_modules/']
+        assert[line in lines, line]
+    times = 0
+    for line in lines
+        if line eq 'data/'
+            times = times + 1
+    assert[times eq 1]
+    assert[read['`here`/dashboards/hello.co'] eq 'log[\'mine\']\n']
+    assert[workspace.manifest_of[here].name eq 'Ada\'s \`work\` \\ "one"', 'the name as it was given']
+    assert[starts[read['`here`/crowfile'], 'name = \'Adas work  "one"\'\n'], read['`here`/crowfile']]
+    w = write['`here`/myna.json', '{"name": "Kept"}\n']
+    m = _made_in[here, 'Another']
+    assert[m.ok and workspace.manifest_of[here].name eq 'Kept']
+    assert[read['`here`/.gitignore'] eq kept, 'nothing more to add']
+    --- (an install that failed is the project's failed last compile)
+    n = _not_installed[here, 'could not reach the registry\n']
+    c = compile_state[here]
+    assert[n.ok and not c.running and c.code eq 1]
+    assert['could not reach the registry' in c.log and 'run crow install in' in c.log, c.log]
+    gone = rm[workspace.base[]]
+
+--- a compile is under way while its process is there: one cut short (the
+--- computer switched off half way) is over, says so, and does not stand in
+--- the way of the next
+test a_compile_cut_short_is_over[]
+    if workspace.base[] ne 'myna_data'
+        c = close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    here = '`workspace.base_path[]`/bare'
+    made = mkdir['`here`/crow_modules']
+    made = mkdir['`here`/.myna']
+    w = write['`here`/crowfile', 'name = \'bare\'\n']
+    assert[not compile_state[here].running]
+    w = write['`here`/.myna/compile.log', 'crow build main.co\n']
+    assert[compile_state[here].running, 'one that starts this moment']
+    ended = shell['sh -c \'echo $$\'']
+    w = write['`here`/.myna/compile.pid', ended.stdout]
+    c = compile_state[here]
+    assert[not c.running and c.code eq 1]
+    assert['ended before it was done' in c.log and 'crow build main.co' in c.log, c.log]
+    w = write['`here`/.myna/compile.pid', '`sx.process[]`\n']
+    assert[compile_state[here].running]
+    assert[not start_compile[here].ok, 'one at a time']
+    w = write['`here`/.myna/compile.pid', ended.stdout]
+    assert[start_compile[here].ok, 'the next one starts']
+    tries = 0
+    while compile_state[here].running and tries lt 500
+        sleep[20]
+        tries = tries + 1
+    c = compile_state[here]
+    assert[c.code eq 0 and 'every program is compiled' in c.log, '`c.code` `c.log`']
+    assert['crow build main.co' not in c.log, 'its log is its own']
+    gone = rm[workspace.base[]]
 
 --- a workspace holds several projects, each known by its name: a second
 --- folder under a name another holds is refused; a table one shares is
