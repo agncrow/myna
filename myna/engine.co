@@ -450,13 +450,23 @@ fn cleaned[out]
 --- ---- a notebook a generated app runs, its answer kept as a table ----
 
 --- a value handed to a notebook, as the literal of its kind: a number or a
---- tick as it is (0, false where it is none), text quoted
+--- tick as it is (0, false where it is none), text quoted. A number written
+--- as Crow writes none (`.5`, `1e5`, which a page's number field sends as
+--- they were typed) is read by `float`
 fn handed_literal[v, kind]
     if kind eq 'whole' or kind eq 'number' or kind eq 'money'
-        n = float[v]
-        if n.ok and trim[v] ne ''
-            return trim[v]
-        return '0'
+        t = trim[v]
+        if matches[t, '^-?[0-9]+(\\.[0-9]+)?$']
+            return t
+        n = float[t]
+        if not n.ok
+            return '0'
+        --- (`nan` and `inf` are read as numbers, and are none to hand on)
+        if n - n ne 0.0
+            return '0'
+        if kind eq 'whole'
+            return 'int[float[\'`t`\']]'
+        return 'float[\'`t`\']'
     if kind eq 'yes-no'
         if v eq 'true'
             return 'true'
@@ -546,6 +556,11 @@ test a_notebook_an_app_runs_is_handed_its_values_and_keeps_its_answer[]
     assert[lines[2] eq 'name = \'it\\\'s\'']
     assert['kept_answer = magpie.batch[\'heavy\', answer, by = [\'id\']]' in lines]
     assert[handed_literal['x', 'whole'] eq '0']
+    --- (a number as a page's field sends it, in the words Crow reads it by)
+    numbers = for n in ['12', ' -3 ', '1.50', '.5', '1e5', '+7', '5.', 'nan', 'inf', '1e999', '']
+        handed_literal[n, 'number']
+    assert[numbers eq ['12', '-3', '1.50', 'float[\'.5\']', 'float[\'1e5\']', 'float[\'+7\']', 'float[\'5.\']', '0', '0', '0', '0'], '`numbers`']
+    assert[handed_literal['1e5', 'whole'] eq 'int[float[\'1e5\']]']
     assert[handed_literal['true', 'yes-no'] eq 'true']
     assert[_why_not['a\n@@answer heavy is not written yet\n'] eq 'heavy is not written yet']
 
