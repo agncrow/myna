@@ -30,18 +30,28 @@
 ---             of type checkbox, slider of type range, button a `<button`,
 ---             `<summary`, `role="button"`, an `<a` with an href or the class
 ---             button, table a `<table`, `role="grid"`, a widget or a canvas,
----             chart a canvas, an svg or a widget. text, stat and list are
----             not asked. A table or a chart drawn as its empty state — no
----             control in it at all and at most 20 words ("No trades yet",
----             a chart's box with no symbol) — passes: conform.py has no
----             such rule, and would say so of the page in that state
+---             chart a canvas, an svg that is no icon of Crow's or a widget,
+---             toggle an input of type checkbox. Tabs, a radio, a notice, a
+---             toolbar, tiles, spans and a notebook's cells and editor carry
+---             the class Crow or the kit draws them under (conform.py asks
+---             for the kit's on Web and Phone alone, since the tree the
+---             headset draws carries no class). text, stat and list are not
+---             asked. A table, a chart or another of rows drawn as its empty
+---             state — no control in it at all and at most 20 words ("No
+---             trades yet", a chart's box with no symbol) — passes
+---   asked     none of it says that its question "could not be asked" (what
+---             the kit writes where an answer would be): that is no empty
+---             state, and no state of the design's
 ---   label     its words — the text in its markup (not a title's, a
 ---             script's or a style's), the `title`, `aria-label` and
 ---             `placeholder` of every tag in it, and the words of a label
 ---             it stands in — hold at least 60% of the design label's
 ---             words (lower case letters and digits; entities read), as
 ---             conform.py's `held`; not asked when the label is its
----             group's (the card's heading is then its label)
+---             group's (the card's heading is then its label). A button
+---             writes its own words under any heading, so it is always
+---             asked (`Open` under `Open a folder`); a field, a choice or a
+---             tick unless the heading is its label word for word
 ---   group     the nearest card around it that carries a group's id is the
 ---             design's group (an element with `place` is not asked)
 ---   order     it stands after the element the design lists before it,
@@ -67,7 +77,10 @@
 --- whose words hold all of its heading's; an id the page carries that
 --- starts with the design's prefix (the first word of most of its ids,
 --- `sim-`) and is not in the design is a fault, a numbered repeat of one
---- (`sim-date-2`) let by.
+--- (`sim-date-2`) let by; and an id of the design's stands on one tag.
+--- A design that does not read, or names no element, and a tab it does
+--- not have, are faults too: a page held to nothing passes whatever it
+--- draws.
 ---
 --- Where it differs from conform.py, which reads a laid page: nothing
 --- here can tell what takes no room or runs past the screen's edge
@@ -77,6 +90,12 @@
 --- hides nothing here; and a label's words include what CSS would hide.
 --- The phone is the same checks on the 390-wide render: HTML proves
 --- nothing of widths.
+---
+--- What it does not see: the labels of the page's own tabs (`tabs:`), a
+--- control that carries no id, and a label with no letter or digit in it.
+--- An element of the design's that the page does not show is no fault,
+--- since a state may leave it out: `missing` lists those, for the page's
+--- test to hold.
 
 use frame as frames
 use myna.workspace
@@ -271,16 +290,12 @@ fn _toolbars_placed[els]
         found = push[found, e]
     return found
 
---- whether a tag carries the class `stat`
-fn _is_stat[head]
-    cls = _attr[head, 'class']
-    return ' stat ' in ' `cls` '
-
---- whether a tag within the one at `at` carries the class `stat`
-fn _stat_within[heads, closes, at]
-    i = at + 1
-    while i lt closes[at]
-        if _is_stat[heads[i]]
+--- whether the tag at `at`, or one within it, carries a class
+fn _classed[heads, closes, at, name]
+    i = at
+    while i lte closes[at]
+        cls = _attr[heads[i], 'class']
+        if ' `name` ' in ' `cls` '
             return true
         i = i + 1
     return false
@@ -507,9 +522,10 @@ fn _facts[tags, heads, texts, closes, ups, at]
         if role eq 'grid' or t eq 'table'
             grid = grid + 1
         if t eq 'svg'
-            drawing = drawing + 1
             if ' icon ' in cls
                 drawn_icons = push[drawn_icons, _icon_name[named]]
+            else
+                drawing = drawing + 1
         if t eq 'iframe' or t eq 'video' or t eq 'audio' or t eq 'canvas'
             raw = push[raw, t]
         else if (t eq 'input' or t eq 'textarea' or t eq 'select') and not _in_control[tags, heads, ups, j - 1, t]
@@ -543,8 +559,27 @@ fn _count_in[need, have]
 fn _all_in[need, have]
     return _count_in[need, have] eq len[need]
 
+--- the class a component is drawn under, Crow's own or the kit's, for the
+--- kinds no control tells of ('' for the others)
+fn _class_of[want]
+    if want eq 'tabs' or want eq 'pagination'
+        return 'crow-tabs'
+    if want eq 'radio'
+        return 'crow-radio'
+    if want in ['notice', 'toolbar', 'tiles', 'spans', 'code-cells', 'code-editor']
+        return 'kit-`want`'
+    return ''
+
+--- the kinds that show rows, each with an empty state in place of them
+fn _shows_rows[want]
+    return want in ['table', 'chart', 'tiles', 'spans', 'code-cells']
+
+--- the kinds that write their own label wherever they stand
+fn _says_its_label[want]
+    return want in ['button', 'textfield', 'number', 'select', 'checkbox', 'toggle', 'radio', 'tabs', 'datepicker', 'timepicker', 'slider']
+
 --- whether the markup is the control the type names (text, stat and list
---- are not asked)
+--- are not asked, and those known by a class are asked for it apart)
 fn _kind_ok[f, want]
     if want eq 'datepicker'
         return f.date gt 0
@@ -552,7 +587,7 @@ fn _kind_ok[f, want]
         return f.time gt 0
     if want eq 'number'
         return f.number gt 0 or f.field gt 0
-    if want eq 'checkbox'
+    if want eq 'checkbox' or want eq 'toggle'
         return f.check gt 0
     if want eq 'slider'
         return f.range gt 0
@@ -643,6 +678,23 @@ fn _look_faults[e, f, need, enough]
         out = push[out, 'the design shows its icon and its words, “`e.label`”; the words are not shown']
     return out
 
+--- the ids that stand on more than one tag, each once
+fn _twice[ids]
+    met = map[]
+    out = _no_texts[]
+    i = 0
+    while i lt len[ids]
+        x = ids[i]
+        i = i + 1
+        if x eq ''
+            continue
+        if not (x in met)
+            met = set[met, x, 1]
+        else if met[x] eq 1
+            met = set[met, x, 2]
+            out = push[out, x]
+    return out
+
 --- the first place of each id in the page
 fn _places[ids]
     at = map[]
@@ -725,6 +777,12 @@ fn faults_of[page, html, surface, tab, widgets = 'widgets']
     for g in page.groups
         glabels = set[glabels, g.id, g.label]
     headset = surface eq 'vr' or surface eq 'ar'
+    if tab ne ''
+        named = for t in page.tabs
+            if t.id eq tab
+                1
+        if len[named] eq 0
+            found = push[found, '`surface`: `tab` is no tab of the design: none of its elements were held']
     listed = _listed_in[page, tab]
     before_id = ''
     before_at = -1
@@ -746,21 +804,29 @@ fn faults_of[page, html, surface, tab, widgets = 'widgets']
         said = join[f.words, ' ']
         have = tokens[said]
         want = e.type
-        if not _kind_ok[f, want]
-            empty = (want eq 'table' or want eq 'chart') and f.controls eq 0 and len[have] lte 20
+        drawn_as = _class_of[want]
+        failed = ' could not be asked' in f.shown
+        if failed
+            words = trim[slice[trim[f.shown], 0, 70]]
+            found = push[found, '`surface`: `e.id` (asked): its question failed: “`words`”']
+        if not failed and (not _kind_ok[f, want] or (drawn_as ne '' and not _classed[heads, closes, k, drawn_as]))
+            empty = _shows_rows[want] and f.controls eq 0 and len[have] lte 20
             if not empty
                 what = _found[f, tags[k]]
                 found = push[found, '`surface`: `e.id` (kind): the design says `want`; here it is `what`']
         --- (a figure is drawn by the one component: the class `stat`, on it
         --- or in it, which the stylesheet draws as the design's tile)
-        if want eq 'stat' and not _is_stat[heads[k]] and not _stat_within[heads, closes, k]
+        if want eq 'stat' and not _classed[heads, closes, k, 'stat']
             found = push[found, '`surface`: `e.id` (look): the design says stat; it does not carry the class “stat”, which draws a figure']
         ingroup = _group_around[ids, ups, gids, k]
         need = tokens[e.label]
         glabel = ''
         if e.group in glabels
             glabel = glabels[e.group]
-        headed = e.group ne '' and ingroup eq e.group and _all_in[need, tokens[glabel]]
+        heading = tokens[glabel]
+        headed = e.group ne '' and ingroup eq e.group and _all_in[need, heading]
+        if _says_its_label[want] and (want eq 'button' or not _all_in[heading, need])
+            headed = false
         enough = max[1, floor[float[len[need]] * 0.6 + 0.999]]
         if e.caption and len[need] gt 0 and not headed and _count_in[need, have] lt enough
             reads = trim[slice[trim[sub[_unescaped[said], '\\s+', ' ']], 0, 70]]
@@ -812,15 +878,32 @@ fn faults_of[page, html, surface, tab, widgets = 'widgets']
         base = sub[x, '-[0-9]+$', '']
         if not (base in known)
             found = push[found, '`surface`: `x` (surfaces) is in the page, and not in the design']
+    --- (and the design's own, each on one tag: a second is a part drawn
+    --- twice, which nothing above looked at)
+    for x in _twice[ids]
+        if x in known
+            found = push[found, '`surface`: `x` (surfaces) is in the page more than once']
     return found
 
+--- why a page's design names no element: its YAML does not read, or has
+--- none in it
+fn _why_none[spec]
+    t = design_yaml.to_json[spec]
+    if not t.ok
+        return t.reason
+    return 'it names no element of a page'
+
 --- `faults[spec_path, html, surface, tab]`: `faults_of` the design in the
---- YAML file at `spec_path` (a design that cannot be read is one fault)
+--- YAML file at `spec_path` (a design that cannot be read, or that names no
+--- element, is one fault)
 fn faults[spec_path, html, surface, tab, widgets = 'widgets']
     s = read[spec_path]
     if not s.ok
         return ['the design `spec_path` cannot be read: `s.reason`']
-    return faults_of[read_page[s], html, surface, tab, widgets]
+    page = read_page[s]
+    if len[page.elements] eq 0
+        return ['the design `spec_path` holds the page to nothing: `_why_none[s]`']
+    return faults_of[page, html, surface, tab, widgets]
 
 --- `missing_of[page, html, surface, tab]`: the ids of the elements the
 --- design puts on the display, in that state, that the page does not show
@@ -832,12 +915,16 @@ fn missing_of[page, html, surface, tab]
     return out
 
 --- `missing[spec_path, html, surface, tab]`: `missing_of` the design in
---- the YAML file at `spec_path`
+--- the YAML file at `spec_path` (the file itself where it cannot be read or
+--- names no element)
 fn missing[spec_path, html, surface, tab]
     s = read[spec_path]
     if not s.ok
         return [spec_path]
-    return missing_of[read_page[s], html, surface, tab]
+    page = read_page[s]
+    if len[page.elements] eq 0
+        return [spec_path]
+    return missing_of[page, html, surface, tab]
 
 
 --- ---- tests ----
@@ -1139,6 +1226,120 @@ test a_buttons_look_is_held_on_every_display[]
     pl = _icon_html['play']
     mute = replace[h, '`pl`Start session', pl]
     'lk-start (look): the design shows its icon and its words' in join[faults_of[p, mute, 'web', ''], ' | ']
+
+--- a page held to nothing would pass whatever it draws: a design whose
+--- YAML does not read, one that names no element, and a tab it does not
+--- have are each a fault, and the file is what is missing
+test a_design_that_holds_a_page_to_nothing_is_a_fault[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
+    workspace.ready[]
+    spec = '`workspace.base[]`/.demo.yaml'
+    w = write[spec, _demo_spec[]]
+    assert[w.ok]
+    len[faults[spec, _demo_html[], 'web', '']] eq 0
+    missing[spec, '<p>another page</p>', 'web', ''] eq ['demo-date', 'demo-go', 'demo-chart', 'demo-rows']
+    w = write[spec, replace[_demo_spec[], '      label: Trade date', '     label: Trade date']]
+    found = faults[spec, '<p>another page</p>', 'web', '']
+    assert[len[found] eq 1, 'a design that does not read passed the page']
+    starts[found[0], 'the design `spec` holds the page to nothing: ']
+    missing[spec, _demo_html[], 'web', ''] eq [spec]
+    w = write[spec, 'page:\n  id: demo\n']
+    len[faults[spec, _demo_html[], 'web', '']] eq 1
+    gone = rm[spec]
+    tabbed = faults_of[read_page[_demo_spec[]], _demo_html[], 'web', 'demo-mor']
+    tabbed eq ['web: demo-mor is no tab of the design: none of its elements were held']
+
+--- where an answer would be, the words that its question could not be
+--- asked: short, and with no control in them, as an empty state is, and
+--- not one
+test a_question_that_failed_is_no_empty_state[]
+    p = read_page[_demo_spec[]]
+    rows = '<table><thead><tr><th>sym</th></tr></thead><tbody><tr><td>AAA &amp; co</td></tr></tbody></table>'
+    h = replace[_demo_html[], rows, '<p style="color: var(--crow-down)" title="no such column: sym">results could not be asked</p>']
+    faults_of[p, h, 'web', ''] eq ['web: demo-rows (asked): its question failed: “results could not be asked”']
+
+--- an icon is no chart: a chart's box that holds a button with one, and
+--- no drawing, is not the chart the design asks for
+test an_icon_is_no_chart[]
+    p = read_page[_demo_spec[]]
+    drawn = '<div class="crow-widget" data-crow-props="{}" data-crow-widget="editor"></div>'
+    icon = _icon_html['refresh']
+    h = replace[_demo_html[], drawn, '<p>nothing drawn</p><button title="Ask again">`icon`</button>']
+    'demo-chart (kind): the design says chart; here it is button' in join[faults_of[p, h, 'web', ''], ' | ']
+    svg = replace[_demo_html[], drawn, '<svg class="spark" viewBox="0 0 9 9"><path d="M0 0"></path></svg>']
+    len[faults_of[p, svg, 'web', '']] eq 0
+
+--- an id of the design's stands on one tag: a part drawn a second time is
+--- a fault, which the checks above, reading the first alone, would miss
+test an_element_drawn_twice_is_a_fault[]
+    p = read_page[_demo_spec[]]
+    h = replace[_demo_html[], '</table></div>', '</table></div><button id="demo-go">Delete it all</button>']
+    faults_of[p, h, 'web', ''] eq ['web: demo-go (surfaces) is in the page more than once']
+
+--- a page of the kinds no one tag tells, and of labels a heading holds
+fn _kinds_spec[]
+    return join[[
+        'page:',
+        '  id: kd',
+        '  groups:',
+        '    - id: kd-open-a-folder',
+        '      label: Open a folder',
+        '  elements:',
+        '    - id: kd-view',
+        '      type: tabs',
+        '      label: View',
+        '      group: kd-open-a-folder',
+        '    - id: kd-day',
+        '      type: radio',
+        '      label: Day',
+        '      group: kd-open-a-folder',
+        '    - id: kd-live',
+        '      type: toggle',
+        '      label: Live',
+        '      group: kd-open-a-folder',
+        '    - id: kd-done',
+        '      type: notice',
+        '      label: Opened',
+        '      group: kd-open-a-folder',
+        '    - id: kd-folder',
+        '      type: textfield',
+        '      label: Folder',
+        '      group: kd-open-a-folder',
+        '    - id: kd-open',
+        '      type: button',
+        '      label: Open',
+        '      group: kd-open-a-folder'], '\n']
+
+fn _kinds_html[]
+    return join[[
+        '<div class="stack card" id="kd-open-a-folder"><h3>Open a folder</h3>',
+        '<div class="crow-tabs ctl" id="kd-view" title="View"><label><input type="radio">Rows</label><label><input type="radio">Totals</label></div>',
+        '<div class="crow-radio ctl" id="kd-day" title="Day"><label><input type="radio">Today</label></div>',
+        '<label class="crow-check crow-toggle ctl" id="kd-live"><input type="checkbox">Live</label>',
+        '<div class="row kit-notice tone-success" id="kd-done"><p>Opened</p></div>',
+        '<div class="crow-field ctl" id="kd-folder"><label>Folder</label><input type="text"></div>',
+        '<button id="kd-open">Open</button>',
+        '</div>'], '']
+
+--- tabs, a radio, a toggle and a notice are held to their kind as the
+--- others are; and a button's words and a field's are its own, though the
+--- heading over them holds the design's label among others
+test each_kind_is_held_and_a_heading_labels_no_button[]
+    p = read_page[_kinds_spec[]]
+    h = _kinds_html[]
+    for surface in surfaces[]
+        got = faults_of[p, h, surface, '']
+        assert[len[got] eq 0, join[got, ' | ']]
+    tabs_gone = replace[h, 'crow-tabs', 'row']
+    faults_of[p, tabs_gone, 'web', ''] eq ['web: kd-view (kind): the design says tabs; here it is a <div> with none of the controls']
+    radio_gone = replace[h, 'crow-radio', 'row']
+    'kd-day (kind): the design says radio' in join[faults_of[p, radio_gone, 'web', ''], ' | ']
+    toggle_gone = replace[h, '<input type="checkbox">', '']
+    'kd-live (kind): the design says toggle' in join[faults_of[p, toggle_gone, 'web', ''], ' | ']
+    notice_gone = replace[h, ' kit-notice', '']
+    'kd-done (kind): the design says notice' in join[faults_of[p, notice_gone, 'web', ''], ' | ']
+    faults_of[p, replace[h, '>Open</button>', '>Delete</button>'], 'web', ''] eq ['web: kd-open (label): the design labels it “Open”; here it reads “Delete”']
+    faults_of[p, replace[h, '<label>Folder</label>', '<label>Password</label>'], 'web', ''] eq ['web: kd-folder (label): the design labels it “Folder”; here it reads “Password”']
 
 --- a change past a cell's first 17 characters, or in a row the printed
 --- frame leaves out, is seen in the frame whole
