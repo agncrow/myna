@@ -607,6 +607,16 @@ fn wheeled[ed, dy, rows]
     ed.top = int[ed.spin]
     ed
 
+--- the first line shown kept where the wheel could have put it: in a box
+--- that grew, or over a text that got shorter, the lines above come back
+--- into sight before the box shows none
+fn _in_reach[ed, rows]
+    most = max[0, len[ed.lines] - rows]
+    if ed.spin gt 0.0 + most
+        ed.top = most
+        ed.spin = float[most]
+    ed
+
 fn _is_move[key]
     key in ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']
 
@@ -967,7 +977,7 @@ fn typed[c, ed, evs, box, focused]
         ed.drag = false
     if moved
         ed = clear_of_bar[shown_caret[ed, rows, cols_in[c, ed, box, true]]]
-    Typed[ed, saved, ran, copied, asked]
+    Typed[_in_reach[ed, rows], saved, ran, copied, asked]
 
 --- the console's last line shown: the lines scrolled to the end
 fn follow[ed, box]
@@ -1327,6 +1337,30 @@ test a_frames_text_and_keys_edit_the_text_and_ctrl_s_saves[]
     got.ran eq ''
     d = drawn[c, got.ed, box, true, true]
     len[d.verts] gt 0
+
+--- a cell's box is as tall as its lines: Enter in a full one scrolls it by
+--- a line, and once the page made the box a line taller every line is in
+--- it again; so are the lines above, once lines are taken out below
+test a_box_that_grew_shows_the_lines_above_again[]
+    ed = at[of_text['a\nb\nc\nd'], 3, 1]
+    c = lory.begin[_frame['{"type": "key", "key": "Enter", "code": "Enter"}']]
+    ed = typed[c, ed, lory.events[c], [0.0, 0.0, 400.0, 88.0], true].ed
+    ed.row eq 4
+    ed.top eq 1
+    still = lory.begin[_frame['']]
+    ed = typed[still, ed, lory.events[still], [0.0, 0.0, 400.0, 107.0], true].ed
+    ed.top eq 0
+    ed.spin eq 0.0
+    lines = for i in range[30]
+        'line `i`'
+    long = at[of_text[join[lines, '\n']], 29, 0]
+    long.top = 26
+    long.spin = 26.0
+    long.ar = 5
+    x = lory.begin[_frame['{"type": "key", "key": "Backspace", "code": "Backspace"}']]
+    cut = typed[x, long, lory.events[x], [0.0, 0.0, 400.0, 88.0], true].ed
+    len[cut.lines] eq 6
+    cut.top eq 2
 
 test ctrl_enter_asks_to_run_and_with_shift_to_run_all[]
     box = [10.0, 10.0, 400.0, 300.0]
