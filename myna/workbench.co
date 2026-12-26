@@ -82,10 +82,9 @@ fn clear_find[]
 shell_seen = 0
 
 --- the theme picked in the sidebar's select (`theme`) in this page's
---- session: 'System', 'Light' or 'Dark', '' where none was picked here.
---- A select calls no handler, so a pick draws the page in it at once but
---- is not written to the reader's preferences; the theme kept (Settings)
---- is the one every other page opens in
+--- session, as the select shows it: 'System', 'Light' or 'Dark', '' where
+--- none was picked here. A pick is kept (`theme_picked`), so every other
+--- page opens in it
 theme_pick = ''
 
 --- the workspace picked in the top bar's select (`workspace`): a server
@@ -96,10 +95,14 @@ ws_pick = ''
 account_open = false
 
 --- whose preferences the shell reads and writes: the signed-in reader's
---- own; the workspace's (`*`) where nobody signs in
+--- own; the workspace's (`*`) where nobody signs in; nobody's ('') for a
+--- reader who must sign in first, whose page may still be open from a
+--- sign-in that has ended
 derive shell_who
     if access.signed_in
         return access.reader_id
+    if access.needed
+        return ''
     return '*'
 
 derive shell_prefs
@@ -181,6 +184,10 @@ fn shell_set_theme[chosen]
         return
     theme_pick = _theme_label[t]
     shell_seen = shell_seen + 1
+
+--- the theme picked in the sidebar kept, as Settings keeps one
+fn theme_picked[]
+    shell_set_theme[theme_pick]
 
 --- the theme after this one: the system's, then light, then dark
 fn shell_next_theme[]
@@ -344,7 +351,7 @@ view _app_group_links[section]
 
 --- the theme (`theme`): a select of System, Light and Dark
 view _theme_select[kept_theme]
-    return label['Theme', select[_theme_options[kept_theme], theme_pick], id = 'theme', class = 'themepick ctl']
+    return label['Theme', select[_theme_options[kept_theme], theme_pick, change = theme_picked], id = 'theme', class = 'themepick ctl']
 
 --- the sidebar, as the design draws it: Myna's group, the app's under a
 --- line, and at its foot the frame's own controls (`theme`,
@@ -598,4 +605,39 @@ test the_search_is_for_who_may_read_the_project[]
     change[a, 'sought', 'takings']
     assert[len[a.found_tables] eq 2]
     c = projects.close_project[]
+    gone = rm[workspace.base[]]
+
+--- a theme picked in the sidebar is the reader's from then on: the page
+--- they open next is drawn in it, and its select shows it
+test a_theme_picked_in_the_sidebar_is_kept[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set, as ./test.sh does']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    a = app[_sample, wide = true]
+    change[a, '#theme', 'Dark']
+    assert['shell theme-dark' in html[a]]
+    b = app[_sample, wide = true]
+    assert['shell theme-dark' in html[b], 'the next page forgets the theme picked']
+    assert[elements[b, 'label.themepick option'][0].text eq 'Dark']
+    change[b, '#theme', 'System']
+    assert[workspace.prefs_of['*']['theme'] eq 'system']
+    gone = rm[workspace.base[]]
+
+--- a reader whose sign-in has ended, their page still open, closes the
+--- sidebar for nobody: the workspace's own preferences are everyone's who
+--- keeps none
+test a_sign_in_that_has_ended_changes_no_preference[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set, as ./test.sh does']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'longenough', 'member'].ok]
+    a = app[_sample, wide = true]
+    change[a, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    click[a, shell_flip]
+    assert[workspace.prefs_of['vi']['side'] eq 'closed']
+    assert[access.set_active['vi', false].ok]
+    change[a, 'now', now[] + 1.0]
+    click[a, shell_flip]
+    assert['side' not in workspace.prefs_of['*'], 'the sidebar was closed for everyone']
     gone = rm[workspace.base[]]
