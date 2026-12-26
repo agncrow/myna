@@ -251,8 +251,8 @@ fn _some[names, n]
     more = len[names] - n
     '`first`, +`more`'
 
---- a table's newest rows: the columns of the first, then each row's cells
---- in that order
+--- a table's first rows, each the newest of its key: the columns of the
+--- first, then each row's cells in that order
 fn read_rows[a, j]
     a.table_cols = _no_texts[]
     a.table_rows = _no_rows[]
@@ -440,9 +440,12 @@ fn models_view[a]
 fn catalog_view[a]
     parts = [gui.heading['Catalog'], gui.chosen[gui.table['tables', ['table', 'rows', 'columns', 'origin'], a.tables, 180.0], a.table_pick]]
     parts = push[parts, _none_note[a, 'tables', a.tables, 'The catalog holds no tables yet.']]
-    if a.table_pick gte 0 and len[a.table_cols] gt 0
-        parts = push[parts, gui.heading['Newest rows of `a.table_names[a.table_pick]`']]
-        parts = push[parts, gui.table['rows', a.table_cols, a.table_rows, 300.0]]
+    if a.table_pick gte 0
+        name = a.table_names[a.table_pick]
+        parts = push[parts, gui.heading['First rows of `name`']]
+        if len[a.table_cols] gt 0
+            parts = push[parts, gui.table['rows', a.table_cols, a.table_rows, 300.0]]
+        parts = push[parts, _none_note[a, 'rows:`name`', a.table_rows, 'This table has no rows.']]
     gui.panel[parts]
 
 fn notebooks_view[a]
@@ -813,6 +816,25 @@ test the_catalog_reads_a_tables_rows_in_its_columns_order[]
     a = read_rows[a, json['[{"item": "apples", "qty": 3, "_pos": 0}, {"item": "pears", "qty": 5, "_pos": 1}]']]
     a.table_cols eq ['item', 'qty']
     a.table_rows eq [['apples', '3'], ['pears', '5']]
+
+--- a table picked is named at once, with its rows being read, then with
+--- its first ones — Myna answers a table's first, not its newest — or with
+--- none
+test a_table_picked_says_what_is_shown_of_it[]
+    a = _two_of_each[]
+    a.tab = 'catalog'
+    a = applied[a, gui.Event['tables', 'choose', 'orders', 0.0]]
+    said = for k in catalog_view[a].kids
+        k.words
+    'First rows of orders' in said
+    'reading…' in said
+    read = for k in catalog_view[answered[a, 'rows:orders', 200, '[{"item": "pears"}]']].kids
+        k.words
+    'First rows of orders' in read
+    'reading…' not in read
+    bare = for k in catalog_view[answered[a, 'rows:orders', 200, '[]']].kids
+        k.words
+    'This table has no rows.' in bare
 
 test a_tab_pressed_shows_it_and_asks_for_what_it_needs[]
     a = applied[fresh[], gui.Event['tab:jobs', 'press', '', 0.0]]
