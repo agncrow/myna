@@ -317,7 +317,11 @@ test runs_are_compared_side_by_side[]
     assert[counted[runs].line[0] eq '2 runs compared']
     t = side_by_side[runs]
     assert[t.columns eq ['Run', 'small', 'large'], '`t.columns`']
-    assert['● lr' in t.Run and 'depth' in t.Run, '`t.Run`']
+    --- (looked for in the column's words: `in` the column itself answers
+    --- for each of its rows, which a truth here takes for yes whatever
+    --- they are)
+    rows = join[t.Run, ' | ']
+    assert['| ● lr |' in rows and '| depth |' in rows and not ('● depth' in rows), rows]
     assert[x_axes[runs, ''].option[0] eq 'params.lr']
     assert[y_axes[runs, ''].option[0] eq 'metrics.loss']
     s = scatter[runs, '', '']
