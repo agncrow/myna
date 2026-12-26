@@ -33,5 +33,5 @@ the ones that apply are held off by design:
   - A missing file answers with the relative path, never the server's.
 - **Prompts.** A prompt is formatted in one pass, so a value's text is
   never formatted again.
-- **Charts** are sorted by x with y fitted to the data, and children
-  stay under their parent at any sort.
+- **Child runs** are listed under their parent, however deep, until a
+  head sorts the runs.

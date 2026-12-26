@@ -7,12 +7,16 @@ primary buttons, and a modal for every create or rename.
 
 - **Experiments** (`/experiments`): the experiments on the left, the
   chosen one's runs on the right.
-  - The **Runs** tab is a table: name, created, duration, source, status,
-    the latest metrics and the params. Child runs sit under their parent
-    at any sort. You can filter with MLflow's search grammar
+  - The **Runs** tab is a table: run, created, duration, status, user,
+    then a column for each metric (its latest value) and each param. A
+    metric's column sorts as numbers, and one named as another column is
+    headed apart from it: `duration (metric)`, `loss (param)`. Child runs
+    are listed under their parent, however deep, until a head sorts the
+    rows. You can filter with MLflow's search grammar
     (`metrics.rmse < 6000 and params.lr = '0.3'`), sort by any column,
     show deleted runs and restore them, pick runs, delete them, compare
-    them, or chart them. New and Rename open modals.
+    them, or chart them. New and Rename open modals; Rename and Delete act
+    on the experiment picked in the list, and say so where none is.
   - The **Models** tab lists the logged models.
   - The **Traces** tab lists the traces. Opening one shows its spans as a
     tree, each with a time bar, and the picked span's inputs and outputs.
@@ -27,7 +31,7 @@ primary buttons, and a modal for every create or rename.
   - **Artifacts**: the folder tree, with a text file opened beside it
     (the first 64 kB).
 - **Compare** (`/compare?runs=a,b,c`): params and metrics side by side,
-  with ● marking every row whose values differ. There is a scatter of
+  with ● marking a param whose value differs. There is a scatter of
   any two values (x and y chosen from the lists), and one chart per
   metric with a line per run.
 - **Models** (`/models`): the registered models (name, latest version,
@@ -44,5 +48,5 @@ primary buttons, and a modal for every create or rename.
   - A prompt's version shows its text with the `{{variables}}`, and a
     form fills them.
 
-The charts are SVG drawn in Crow (`myna/charts.co`). They sort by x, fit
-y to the data with 5% room at each end, and leave a gap at a NaN.
+The charts are the kit's: drawn by Kite in the browser, and by Lory in a
+headset.

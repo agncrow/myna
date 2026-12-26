@@ -6,9 +6,11 @@ names the flavor `crow` and the input and output columns. Beside it,
 row, plus whatever files the model reads (its weights).
 
 **Serving.** `POST /serve/:model/:ref/invocations` takes a version
-number, an alias or `@alias` as `:ref`. The body may be any of MLflow's
-input forms: `dataframe_split`, `dataframe_records`, `instances` or
-`inputs`. The answer is `{"predictions": […]}`. Once the workspace has
+number, an alias, `@alias` or `latest` (the newest version) as `:ref`. The
+body may be any of MLflow's input forms: `dataframe_split`,
+`dataframe_records`, `instances` or `inputs`; `inputs` as a map of columns
+(`{"inputs": {"x": [1, 2]}}`) is a row for each place in the lists. The
+answer is `{"predictions": […]}`. Once the workspace has
 users the call carries a [token](workspace.md#tokens), as a call to
 MLflow's API does.
 
