@@ -39,6 +39,7 @@ known_rounds = 0
 ws_rounds = 0
 open_one_rounds = 0
 none_open_rounds = 0
+no_grant_rounds = 0
 closable_rounds = 0
 programs_rounds = 0
 compiling_rounds = 0
@@ -89,11 +90,11 @@ derive leavable
     rounds = leavable_rounds
     return custom_project.leavable[access.reader_role]
 
---- asks open-one: custom code project.opened, handed nothing
+--- asks open-one: custom code project.opened, handed reader-role, reader
 derive open_one
     asked_at = now[]
     rounds = open_one_rounds
-    return custom_project.opened[]
+    return custom_project.opened[access.reader_role, workbench.shell_who]
 
 --- asks none-open: custom code project.closed, handed nothing
 derive none_open
@@ -101,35 +102,41 @@ derive none_open
     rounds = none_open_rounds
     return custom_project.closed[]
 
---- asks closable: custom code project.closable, handed nothing
+--- asks no-grant: custom code project.no_grant, handed reader-role, reader
+derive no_grant
+    asked_at = now[]
+    rounds = no_grant_rounds
+    return custom_project.no_grant[access.reader_role, workbench.shell_who]
+
+--- asks closable: custom code project.closable, handed reader-role, reader
 derive closable
     asked_at = now[]
     rounds = closable_rounds
-    return custom_project.closable[]
+    return custom_project.closable[access.reader_role, workbench.shell_who]
 
---- asks programs: custom code project.programs, handed nothing
+--- asks programs: custom code project.programs, handed reader-role, reader
 derive programs
     asked_at = now[]
     rounds = programs_rounds
-    return custom_project.programs[]
+    return custom_project.programs[access.reader_role, workbench.shell_who]
 
---- asks compiling: custom code project.compiling, handed nothing
+--- asks compiling: custom code project.compiling, handed reader-role, reader
 derive compiling
     asked_at = now[]
     rounds = compiling_rounds
-    return custom_project.compiling[]
+    return custom_project.compiling[access.reader_role, workbench.shell_who]
 
---- asks compile-log: custom code project.compile_log, handed nothing
+--- asks compile-log: custom code project.compile_log, handed reader-role, reader
 derive compile_log
     asked_at = now[]
     rounds = compile_log_rounds
-    return custom_project.compile_log[]
+    return custom_project.compile_log[access.reader_role, workbench.shell_who]
 
---- asks boards: custom code project.boards, handed nothing
+--- asks boards: custom code project.boards, handed reader-role, reader
 derive boards
     asked_at = now[]
     rounds = boards_rounds
-    return custom_project.boards[]
+    return custom_project.boards[access.reader_role, workbench.shell_who]
 
 --- asks known: custom code project.known, handed nothing
 derive known
@@ -180,6 +187,7 @@ fn proj_open_pressed[]
     proj_open_path = ''
     open_one_rounds = open_one_rounds + 1
     none_open_rounds = none_open_rounds + 1
+    no_grant_rounds = no_grant_rounds + 1
     closable_rounds = closable_rounds + 1
     programs_rounds = programs_rounds + 1
     compiling_rounds = compiling_rounds + 1
@@ -201,6 +209,7 @@ fn proj_open_known_pressed[]
         return
     open_one_rounds = open_one_rounds + 1
     none_open_rounds = none_open_rounds + 1
+    no_grant_rounds = no_grant_rounds + 1
     closable_rounds = closable_rounds + 1
     programs_rounds = programs_rounds + 1
     compiling_rounds = compiling_rounds + 1
@@ -234,6 +243,7 @@ fn proj_close_pressed[]
         return
     open_one_rounds = open_one_rounds + 1
     none_open_rounds = none_open_rounds + 1
+    no_grant_rounds = no_grant_rounds + 1
     closable_rounds = closable_rounds + 1
     programs_rounds = programs_rounds + 1
     compiling_rounds = compiling_rounds + 1
@@ -510,7 +520,7 @@ view _proj_join_while[]
     return button['Join', click = proj_join_pressed, id = 'proj-join', class = 'primary']
 
 view _proj_open_project[]
-    if not (proj_compile_showing or proj_dashboards_showing or proj_close_showing or proj_none_showing or proj_folder_showing or proj_data_showing or proj_tables_showing or proj_programs_showing or proj_compile_state_showing or proj_compile_log_showing or proj_boards_showing)
+    if not (proj_compile_showing or proj_dashboards_showing or proj_close_showing or proj_none_showing or proj_no_grant_showing or proj_folder_showing or proj_data_showing or proj_tables_showing or proj_programs_showing or proj_compile_state_showing or proj_compile_log_showing or proj_boards_showing)
         return stack[hidden = true, class = 'kit-gone']
     r_open_one = open_one
     r_compiling = compiling
@@ -522,6 +532,7 @@ view _proj_open_project[]
             _proj_close_while[],
             gap = 's', align = 'end', wrap = true],
         _proj_none_while[],
+        _proj_no_grant_while[],
         _proj_folder_while[r_open_one],
         _proj_data_while[r_open_one],
         row[
@@ -580,6 +591,18 @@ view _proj_none_while[]
     if not proj_none_showing
         return stack[hidden = true, class = 'kit-gone']
     return views.words['proj-none', 'No project is open: this server works in its scratch project. Open a project\'s folder, or make a new project.']
+
+--- proj-no-grant: shown while no-grant has rows
+derive proj_no_grant_showing
+    asked = no_grant
+    if not asked.ok
+        return false
+    return len[asked] gt 0
+
+view _proj_no_grant_while[]
+    if not proj_no_grant_showing
+        return stack[hidden = true, class = 'kit-gone']
+    return views.words['proj-no-grant', 'A project is open, and you have no grant on it: an admin, or its owner, gives one on the Access page.']
 
 --- proj-folder: shown while open-one has rows
 derive proj_folder_showing

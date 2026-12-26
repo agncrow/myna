@@ -10,7 +10,8 @@
 # project and joins a workspace by its folder, or leaves it, and links to
 # the workspace's own server where it is noted. Every guard is the custom
 # code's, on the server, handed the reader's role and the reader: a grant
-# to read a project to open it, an editor's grant to close or compile the
+# to read a project to open it, or to be told what the open one holds (a
+# reader with none is told so), an editor's grant to close or compile the
 # open one, an admin to take one out, join or leave, a reader signed in to
 # make one (its owner then). Users and Access are an admin's links.
 flow:
@@ -44,13 +45,14 @@ flow:
     - { id: front, label: Where the workspace's own server answers, custom: project.front, with: [], columns: [address], fresh: true }
     - { id: joinable, label: One row while an admin's app may join a workspace, custom: project.joinable, with: [reader-role], columns: [line], fresh: true }
     - { id: leavable, label: One row while an admin's app may leave its workspace, custom: project.leavable, with: [reader-role], columns: [line], fresh: true }
-    - { id: open-one, label: The open project, custom: project.opened, with: [], columns: [folder, data, tables], fresh: true }
+    - { id: open-one, label: The open project, custom: project.opened, with: [reader-role, reader], columns: [folder, data, tables], fresh: true }
     - { id: none-open, label: One row while no project is open, custom: project.closed, with: [], columns: [line], fresh: true }
-    - { id: closable, label: One row while the open project may be closed here, custom: project.closable, with: [], columns: [line], fresh: true }
-    - { id: programs, label: The open project's programs, custom: project.programs, with: [], columns: [program, binary, build], fresh: true }
-    - { id: compiling, label: The last compile in words, custom: project.compiling, with: [], columns: [line], fresh: true }
-    - { id: compile-log, label: The last compile's log, custom: project.compile_log, with: [], columns: [line], fresh: true }
-    - { id: boards, label: The open project's dashboards, custom: project.boards, with: [], columns: [dashboard, program, tiles], fresh: true }
+    - { id: no-grant, label: One row while a project is open that the reader has no grant on, custom: project.no_grant, with: [reader-role, reader], columns: [line], fresh: true }
+    - { id: closable, label: One row while the open project may be closed here, custom: project.closable, with: [reader-role, reader], columns: [line], fresh: true }
+    - { id: programs, label: The open project's programs, custom: project.programs, with: [reader-role, reader], columns: [program, binary, build], fresh: true }
+    - { id: compiling, label: The last compile in words, custom: project.compiling, with: [reader-role, reader], columns: [line], fresh: true }
+    - { id: compile-log, label: The last compile's log, custom: project.compile_log, with: [reader-role, reader], columns: [line], fresh: true }
+    - { id: boards, label: The open project's dashboards, custom: project.boards, with: [reader-role, reader], columns: [dashboard, program, tiles], fresh: true }
     - { id: known, label: The projects of the workspace, custom: project.known, with: [], columns: [name, folder, server], key: [folder], fresh: true }
   does:
     - { id: new, label: Open the form that makes a project, trigger: { press: proj-new }, custom: project.making, as: function, with: [], gives: making }
@@ -64,10 +66,10 @@ flow:
       again: [known, ws]
       done: 'Made the project, with a Hello dashboard: open it, then Dashboards, and press Run'
     - { id: cancel, label: Put the form away, trigger: { press: proj-new-cancel }, custom: project.put_away, as: function, with: [], clears: [making] }
-    - { id: open, label: Open a folder by its whole path, trigger: { press: proj-open }, custom: project.open_typed, as: function, with: [proj-open-path, reader-role, reader], clears: [proj-open-path], again: [open-one, none-open, closable, programs, compiling, compile-log, boards, known], done: 'Opened: its dashboards are on the Dashboards page' }
-    - { id: open-known, label: Open the project picked, trigger: { press: proj-open-known }, custom: project.open_picked, as: function, with: [proj-known, reader-role, reader], row: proj-known, again: [open-one, none-open, closable, programs, compiling, compile-log, boards, known], done: 'Opened: its dashboards are on the Dashboards page' }
+    - { id: open, label: Open a folder by its whole path, trigger: { press: proj-open }, custom: project.open_typed, as: function, with: [proj-open-path, reader-role, reader], clears: [proj-open-path], again: [open-one, none-open, no-grant, closable, programs, compiling, compile-log, boards, known], done: 'Opened: its dashboards are on the Dashboards page' }
+    - { id: open-known, label: Open the project picked, trigger: { press: proj-open-known }, custom: project.open_picked, as: function, with: [proj-known, reader-role, reader], row: proj-known, again: [open-one, none-open, no-grant, closable, programs, compiling, compile-log, boards, known], done: 'Opened: its dashboards are on the Dashboards page' }
     - { id: forget, label: Take the project picked out of the workspace, trigger: { press: proj-forget }, custom: project.forget_picked, as: function, with: [proj-known, reader-role], row: proj-known, ask-first: 'Take this project out of the workspace? Its folder stays as it is.', again: [known, ws], done: 'Taken out of the workspace; its folder is as it was' }
-    - { id: close, label: Close the open project, trigger: { press: proj-close }, custom: project.close_open, as: function, with: [reader-role, reader], again: [open-one, none-open, closable, programs, compiling, compile-log, boards, known], done: 'Closed: this server works in its scratch project again' }
+    - { id: close, label: Close the open project, trigger: { press: proj-close }, custom: project.close_open, as: function, with: [reader-role, reader], again: [open-one, none-open, no-grant, closable, programs, compiling, compile-log, boards, known], done: 'Closed: this server works in its scratch project again' }
     - { id: compile, label: Compile every program into bin/, trigger: { press: proj-compile }, custom: project.compile_open, as: function, with: [reader-role, reader], again: [programs, compiling, compile-log], done: 'Compiling every program into bin/: the log follows it' }
     - { id: join, label: Join a workspace by its folder, trigger: { press: proj-join }, custom: project.join_folder, as: function, with: [proj-join-folder, reader-role], clears: [proj-join-folder], again: [ws, front, joinable, leavable, known], done: "Joined: this project's users, grants, projects and shares are that workspace's now" }
     - { id: leave, label: Leave the workspace, trigger: { press: proj-leave }, custom: project.leave_joined, as: function, with: [reader-role], ask-first: 'Leave this workspace? The project becomes a workspace of its own again; its grants and shares stay in the workspace it leaves.', again: [ws, front, joinable, leavable, known], done: 'Left: this project is a workspace of its own again' }
@@ -84,6 +86,7 @@ flow:
     - { id: leavable, shape: rows, reach: flow }
     - { id: open-one, shape: row, reach: flow, columns: [folder, data, tables] }
     - { id: none-open, shape: rows, reach: flow }
+    - { id: no-grant, shape: rows, reach: flow }
     - { id: closable, shape: rows, reach: flow }
     - { id: programs, shape: rows, reach: flow }
     - { id: compiling, shape: row, reach: flow, columns: [line] }
@@ -103,6 +106,7 @@ flow:
     - { element: proj-join-folder, while: { rows: joinable } }
     - { element: proj-join, while: { rows: joinable } }
     - { element: proj-none, while: { rows: none-open } }
+    - { element: proj-no-grant, while: { rows: no-grant } }
     - { element: proj-compile, while: { rows: open-one } }
     - { element: proj-dashboards, while: { rows: open-one } }
     - { element: proj-close, while: { rows: closable } }

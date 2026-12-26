@@ -9,7 +9,9 @@
 --- Every guard is here, on the server, whatever the page sends: `role` is
 --- the reader's role in the workspace (access.reader_role), `who` the
 --- reader the frame knows (workbench.shell_who: the signed-in user, `*`
---- where nobody signs in). Opening a project needs a grant to read it;
+--- where nobody signs in). What the open project holds is asked of a
+--- reader who may read it: another is told that one is open, and that
+--- they have no grant on it. Opening a project needs a grant to read it;
 --- Close and Compile an editor's grant on the open one; taking a project
 --- out, joining and leaving are an admin's; a new project is made by a
 --- reader signed in, who is then its owner. Build writes the page
@@ -107,10 +109,18 @@ fn leavable[role]
         return _none[]
     return _one['leavable']
 
+--- the open project's folder as this reader may read it: '' where none is
+--- open, and '' where they have no grant on it. The page stands whatever
+--- their grant is, for every project of the workspace is listed on it
+fn _here[role, who]
+    if not _may[role, who, 'read']
+        return ''
+    return projects.current[]
+
 --- the open project: its folder, its data folder and how many tables it
---- holds; no row where none is open
-fn opened[]
-    here = projects.current[]
+--- holds; no row where none is open, or none the reader may read
+fn opened[role, who]
+    here = _here[role, who]
     if here eq ''
         return frame.new[folder = slice[[''], 0, 0], data = slice[[''], 0, 0], tables = slice[[''], 0, 0]]
     o = projects.project_of[here]
@@ -124,10 +134,16 @@ fn closed[]
         return _none[]
     return _one['none open']
 
---- one row while a project is open on the workspace's own server: an
---- app's project is its own, and is not closed
-fn closable[]
-    if projects.current[] eq '' or workspace.own_project[] ne ''
+--- one row while a project is open that the reader has no grant on
+fn no_grant[role, who]
+    if projects.current[] eq '' or _may[role, who, 'read']
+        return _none[]
+    return _one['no grant']
+
+--- one row while a project the reader may read is open on the workspace's
+--- own server: an app's project is its own, and is not closed
+fn closable[role, who]
+    if _here[role, who] eq '' or workspace.own_project[] ne ''
         return _none[]
     return _one['closable']
 
@@ -141,11 +157,11 @@ fn _build_of[g]
     return 'not compiled'
 
 --- the open project's programs, each with its binary and its build
-fn programs[]
+fn programs[role, who]
     names = slice[[''], 0, 0]
     bins = slice[[''], 0, 0]
     states = slice[[''], 0, 0]
-    here = projects.current[]
+    here = _here[role, who]
     if here ne ''
         for g in projects.programs_of[here]
             names = push[names, g.program]
@@ -163,15 +179,15 @@ fn _compile_words[c]
     return 'the last compile finished: every program is compiled'
 
 --- the open project's last compile, in words; no row where none is open
-fn compiling[]
-    here = projects.current[]
+fn compiling[role, who]
+    here = _here[role, who]
     if here eq ''
         return _none[]
     return _one[_compile_words[projects.compile_state[here]]]
 
 --- the last compile's log, one row while there is one
-fn compile_log[]
-    here = projects.current[]
+fn compile_log[role, who]
+    here = _here[role, who]
     if here eq ''
         return _none[]
     c = projects.compile_state[here]
@@ -180,11 +196,11 @@ fn compile_log[]
     return _one[c.log]
 
 --- the open project's dashboards: each with its program and its tiles
-fn boards[]
+fn boards[role, who]
     names = slice[[''], 0, 0]
     runs = slice[[''], 0, 0]
     counts = slice[[''], 0, 0]
-    here = projects.current[]
+    here = _here[role, who]
     if here ne ''
         for b in workspace.manifest_of[here].dashboards
             names = push[names, b.name]

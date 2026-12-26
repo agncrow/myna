@@ -3,7 +3,8 @@
 --- path, its programs and dashboards listed, compiled and closed; a
 --- project picked, opened and taken out; a new project made and its form
 --- put away; an app's server, which holds its own project, joining a
---- workspace by its folder and leaving it; every refusal a member meets on
+--- workspace by its folder and leaving it; what the open project holds,
+--- shown to a reader who may read it alone; every refusal a member meets on
 --- the server; and the page its design on every display, in each state.
 --- Made-up names and passwords only. Run from Myna's folder with
 --- MYNA_DATA set.
@@ -175,6 +176,51 @@ test a_member_is_refused_on_the_server[]
     c = projects.close_project[]
     gone = rm[workspace.base[]]
 
+--- the page stands for every reader signed in, and what the open project
+--- holds for those who may read it: a member with no grant is told so, and
+--- is shown no folder, no program, no dashboard and not the compile's log,
+--- which quotes the source; a grant given shows them, an admin needs none
+test what_the_open_project_holds_is_for_who_may_read_it[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[folder.ok]
+    name = projects.project_of[folder].name
+    assert[access.add_user['ann', 'Ann', '', 'made-up-pass', 'admin'].ok]
+    assert[access.add_user['vi', 'Vi', '', 'made-up-pass', 'member'].ok]
+    assert[projects.open_folder[folder].ok]
+    made = mkdir['`folder`/.myna']
+    wl = write['`folder`/.myna/compile.log', 'dashboards/hello.co:3: taken = 90210\n']
+    wc = write['`folder`/.myna/compile.code', '1\n']
+    theirs = ['proj-compile', 'proj-dashboards', 'proj-close', 'proj-folder', 'proj-data', 'proj-tables', 'proj-programs', 'proj-compile-state', 'proj-compile-log', 'proj-boards']
+    m = app[projects_page.render, wide = true]
+    change[m, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    drawn = html[m]
+    for one in theirs
+        assert['id="`one`"' not in drawn, one]
+    assert['90210' not in drawn, 'the log of a compile quotes the source']
+    assert['dashboards/hello.co' not in drawn]
+    assert['you have no grant on it' in drawn]
+    assert['No project is open' not in drawn, 'one is, and it says so']
+    phone = app[projects_page.render, width = 390, wide = true]
+    change[phone, 'reader', map[id = 'vi', name = 'Vi', role = 'member']]
+    found = _off['no grant', drawn, html[phone]]
+    assert[len[found] eq 0, join[found, '\n']]
+    assert[access.grant['vi', name, 'viewer'].ok]
+    change[m, 'now', now[] + 1.0]
+    drawn = html[m]
+    for one in theirs
+        assert['id="`one`"' in drawn, one]
+    assert['90210' in drawn and 'you have no grant on it' not in drawn]
+    a = app[projects_page.render, wide = true]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    assert['id="proj-folder"' in html[a] and '90210' in html[a], 'an admin needs no grant']
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+
 --- where the page is not its design (design/pages/projects.yaml), on the
 --- four displays: the desk's render for web, vr and ar, the 390-wide for
 --- mobile, each fault said with the state's name
@@ -204,7 +250,7 @@ test the_page_is_its_design_on_every_display[]
     a = app[projects_page.render, wide = true]
     m = app[projects_page.render, width = 390, wide = true]
     found = _off['closed', html[a], html[m]]
-    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-compile', 'proj-dashboards', 'proj-close', 'proj-folder', 'proj-data', 'proj-tables', 'proj-programs', 'proj-compile-state', 'proj-compile-log', 'proj-boards', 'proj-known', 'proj-done', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'closed: `join[_gone[html[a]], \' \']`']
+    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-compile', 'proj-dashboards', 'proj-close', 'proj-no-grant', 'proj-folder', 'proj-data', 'proj-tables', 'proj-programs', 'proj-compile-state', 'proj-compile-log', 'proj-boards', 'proj-known', 'proj-done', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'closed: `join[_gone[html[a]], \' \']`']
     change[a, 'projects_page.proj_open_path', '`folder`']
     click[a, projects_page.proj_open_pressed]
     made = mkdir['`folder`/.myna']
@@ -212,11 +258,11 @@ test the_page_is_its_design_on_every_display[]
     wc = write['`folder`/.myna/compile.code', '0\n']
     m = app[projects_page.render, width = 390, wide = true]
     found = concat[found, _off['open', html[a], html[m]]]
-    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-none', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'open: `join[_gone[html[a]], \' \']`']
+    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-none', 'proj-no-grant', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'open: `join[_gone[html[a]], \' \']`']
     click[a, projects_page.proj_new_pressed]
     click[m, projects_page.proj_new_pressed]
     found = concat[found, _off['new', html[a], html[m]]]
-    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-none', 'proj-done'], 'new: `join[_gone[html[a]], \' \']`']
+    assert[_gone[html[a]] eq ['proj-ws-own-server', 'proj-leave', 'proj-join-folder', 'proj-join', 'proj-none', 'proj-no-grant', 'proj-done'], 'new: `join[_gone[html[a]], \' \']`']
     click[a, projects_page.proj_new_cancel_pressed]
     click[a, projects_page.proj_close_pressed]
     w = write['`workspace.base[]`/.app', folder]
@@ -224,7 +270,7 @@ test the_page_is_its_design_on_every_display[]
     b = app[projects_page.render, wide = true]
     bm = app[projects_page.render, width = 390, wide = true]
     found = concat[found, _off['app', html[b], html[bm]]]
-    assert[_gone[html[b]] eq ['proj-new', 'proj-ws-own-server', 'proj-leave', 'proj-close', 'proj-none', 'proj-open-path', 'proj-open', 'proj-open-known', 'proj-forget', 'proj-done', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'app: `join[_gone[html[b]], \' \']`']
+    assert[_gone[html[b]] eq ['proj-new', 'proj-ws-own-server', 'proj-leave', 'proj-close', 'proj-none', 'proj-no-grant', 'proj-open-path', 'proj-open', 'proj-open-known', 'proj-forget', 'proj-done', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'app: `join[_gone[html[b]], \' \']`']
     hub = '`slice[folder, 0, len[folder] - 5]`/hub'
     madeh = mkdir[hub]
     wj = write['`hub`/workspace.json', '{"name": "Hub"}\n']
@@ -233,7 +279,7 @@ test the_page_is_its_design_on_every_display[]
     n = projects.note_server['', 3800]
     bm = app[projects_page.render, width = 390, wide = true]
     found = concat[found, _off['joined', html[b], html[bm]]]
-    assert[_gone[html[b]] eq ['proj-new', 'proj-join-folder', 'proj-join', 'proj-close', 'proj-none', 'proj-open-path', 'proj-open', 'proj-open-known', 'proj-forget', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'joined: `join[_gone[html[b]], \' \']`']
+    assert[_gone[html[b]] eq ['proj-new', 'proj-join-folder', 'proj-join', 'proj-close', 'proj-none', 'proj-no-grant', 'proj-open-path', 'proj-open', 'proj-open-known', 'proj-forget', 'proj-new-folder', 'proj-new-name', 'proj-create', 'proj-new-cancel'], 'joined: `join[_gone[html[b]], \' \']`']
     click[b, projects_page.proj_leave_pressed]
     assert[len[found] eq 0, join[found, '\n']]
     gone2 = rm['`workspace.base[]`/.app']

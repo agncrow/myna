@@ -76,6 +76,10 @@ page:
       type: text
       label: "No project is open: this server works in its scratch project. Open a project's folder, or make a new project."
       group: proj-open-project
+    - id: proj-no-grant
+      type: text
+      label: "A project is open, and you have no grant on it: an admin, or its owner, gives one on the Access page."
+      group: proj-open-project
     - id: proj-folder
       type: text
       label: Folder
