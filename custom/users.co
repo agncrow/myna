@@ -182,21 +182,38 @@ fn deactivate[picked, role, who]
 fn activate[picked, role, who]
     return _active_to[picked, role, who, true]
 
---- a token made for the user picked (the first who can sign in where none
---- is) and answered, to be shown once: the workspace keeps its hash alone.
---- An admin's alone
-fn make_token[owner, purpose, role]
+--- the user the page's select shows: the one picked while they can sign
+--- in, else the first who can (a select whose pick has left its list shows
+--- its first), '' where nobody can
+fn _token_owner[owner, role]
+    live = token_users[role]
+    names = for u in live.user
+        '`u`'
+    if trim[owner] in names
+        return trim[owner]
+    if len[names] eq 0
+        return ''
+    return names[0]
+
+--- a token made for the user the select shows and answered, to be shown
+--- once to the admin who made it (`who`): the workspace keeps its hash
+--- alone. An admin's alone
+fn make_token[owner, purpose, role, who]
     if not _admin[role]
         return error['only an admin makes tokens']
-    whom = trim[owner]
-    if whom eq ''
-        live = token_users[role]
-        if len[live] gt 0
-            whom = '`live.user[0]`'
-    t = tokens.make[whom, purpose]
+    t = tokens.make[_token_owner[owner, role], purpose]
     if not t.ok
         return error[t.reason]
-    return frame.new[token = [t]]
+    return frame.new[token = [t], maker = [who]]
+
+--- the token just made, for the admin who made it: the page holds it until
+--- Done, whoever signs in after them in the same tab, and another reader is
+--- handed no row of it
+fn token_shown[made, role, who]
+    if _admin[role] and len[made] gt 0
+        if '`made.maker[0]`' eq who
+            return frame.new[token = ['`made.token[0]`']]
+    return frame.new[token = slice[[''], 0, 0]]
 
 --- the token picked taken back: a call that carries it is refused from
 --- then on. An admin's alone
@@ -245,10 +262,15 @@ test the_users_are_an_admins_and_every_refusal_holds[]
     assert[activate['bo', 'admin', 'ann'].ok and access.user_named['bo'].active]
     --- (a token: an admin's to make and to take back)
     assert[len[no_tokens['admin']] eq 1]
-    assert[not make_token['bo', 'runs', 'member'].ok and len[tokens.tokens[]] eq 0]
-    t = make_token['bo', 'runs', 'admin']
+    assert[not make_token['bo', 'runs', 'member', 'vi'].ok and len[tokens.tokens[]] eq 0]
+    t = make_token['bo', 'runs', 'admin', 'ann']
     assert[t.ok and starts['`t.token[0]`', 'myna_']]
     assert[len[token_rows['admin']] eq 1 and len[token_rows['member']] eq 0]
+    --- (shown to its maker alone, and only while they are an admin)
+    assert[len[token_shown[frame.new[], 'admin', 'ann']] eq 0, 'none made']
+    held = token_shown[t, 'admin', 'ann']
+    assert['`held.token[0]`' eq '`t.token[0]`']
+    assert[len[token_shown[t, 'admin', 'bo']] eq 0 and len[token_shown[t, 'member', 'ann']] eq 0]
     listed = token_rows['admin']
     id = '`listed.id[0]`'
     assert[not take_back[id, 'member'].ok and len[tokens.tokens[]] eq 1]

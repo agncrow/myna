@@ -7,7 +7,8 @@
 # button: New password, Make admin or member, Deactivate or Activate (never
 # one's own role, never oneself: handed the reader), Take back. A password
 # is handed to custom code alone, which hands it to access to hash, and is
-# emptied once handed. A token made is shown until Done, and never again.
+# emptied once handed. A token made is shown until Done, and never again,
+# and to the admin who made it alone, whoever signs in next in their tab.
 # The steps add nobody: a play on a scratch Myna leaves it with no users.
 flow:
   id: keep-the-users
@@ -46,6 +47,7 @@ flow:
     - { id: token-users, label: The users who can sign in, custom: users.token_users, with: [reader-role], columns: [user], fresh: true }
     - { id: tokens, label: The tokens made, custom: users.token_rows, with: [reader-role], columns: [id, purpose, user, made], key: [id], fresh: true }
     - { id: no-tokens, label: One row while there is no token, custom: users.no_tokens, with: [reader-role], columns: [line], fresh: true }
+    - { id: token-shown, label: The token just made to the admin who made it, custom: users.token_shown, with: [token-made, reader-role, reader], columns: [token] }
   does:
     - { id: open-add, label: Open the form that adds a user, trigger: { press: usr-add }, custom: users.adding, as: function, with: [reader-role], gives: adding }
     - id: add
@@ -67,7 +69,7 @@ flow:
     - { id: make-member, label: Make the user picked a member, trigger: { press: usr-make-member }, custom: users.make_member, as: function, with: [usr-list, reader-role, reader], row: usr-list, again: [listing], done: Made a member }
     - { id: deactivate, label: Deactivate the user picked, trigger: { press: usr-deactivate }, custom: users.deactivate, as: function, with: [usr-list, reader-role, reader], row: usr-list, ask-first: 'Deactivate the user picked? They cannot sign in until activated again.', again: [listing, token-users], done: Deactivated }
     - { id: activate, label: Activate the user picked, trigger: { press: usr-activate }, custom: users.activate, as: function, with: [usr-list, reader-role, reader], row: usr-list, again: [listing, token-users], done: Active again }
-    - { id: make-token, label: Make a token, trigger: { press: usr-make-token }, custom: users.make_token, as: function, with: [usr-token-user, usr-token-for, reader-role], gives: token-made, clears: [usr-token-for], again: [tokens, no-tokens] }
+    - { id: make-token, label: Make a token, trigger: { press: usr-make-token }, custom: users.make_token, as: function, with: [usr-token-user, usr-token-for, reader-role, reader], gives: token-made, clears: [usr-token-for], again: [tokens, no-tokens] }
     - { id: hide-token, label: Put the token away, trigger: { press: usr-token-done }, custom: users.closed, as: function, with: [], clears: [token-made] }
     - { id: take-back, label: Take back the token picked, trigger: { press: usr-take-back }, custom: users.take_back, as: function, with: [usr-tokens, reader-role], row: usr-tokens, ask-first: 'Take back the token picked? A call that carries it is refused from then on.', again: [tokens, no-tokens], done: The token is taken back }
   gives:
@@ -82,7 +84,8 @@ flow:
     - { id: adding, shape: rows, reach: flow, columns: [line] }
     - { id: added, shape: row, reach: flow, columns: [id, name, role] }
     - { id: resetting, shape: rows, reach: flow, columns: [line] }
-    - { id: token-made, shape: row, reach: flow, columns: [token] }
+    - { id: token-made, shape: row, reach: flow, columns: [token, maker] }
+    - { id: token-shown, shape: row, reach: flow, columns: [token] }
   shows:
     - { element: usr-add, while: { rows: admin } }
     - { element: usr-admins-only, while: { no-rows: admin } }
@@ -104,9 +107,9 @@ flow:
     - { element: usr-token-user, reads: token-users, column: user, while: { rows: with-users } }
     - { element: usr-token-for, while: { rows: with-users } }
     - { element: usr-make-token, while: { rows: with-users } }
-    - { element: usr-token-made, reads: token-made, column: token, while: { rows: token-made } }
-    - { element: usr-token-how, while: { rows: token-made } }
-    - { element: usr-token-done, while: { rows: token-made } }
+    - { element: usr-token-made, reads: token-shown, column: token, while: { rows: token-shown } }
+    - { element: usr-token-how, while: { rows: token-shown } }
+    - { element: usr-token-done, while: { rows: token-shown } }
     - { element: usr-tokens-empty, while: { rows: no-tokens } }
     - element: usr-tokens
       reads: tokens

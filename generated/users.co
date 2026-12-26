@@ -111,6 +111,10 @@ derive no_tokens
     rounds = no_tokens_rounds
     return custom_users.no_tokens[access.reader_role]
 
+--- asks token-shown: custom code users.token_shown, handed token-made, reader-role, reader
+derive token_shown
+    return custom_users.token_shown[token_made, access.reader_role, workbench.shell_who]
+
 --- does open-add: custom code users.adding, when usr-add is pressed
 fn usr_add_pressed[]
     done_words = ''
@@ -258,7 +262,7 @@ fn usr_activate_pressed[]
 --- does make-token: custom code users.make_token, when usr-make-token is pressed
 fn usr_make_token_pressed[]
     done_words = ''
-    got = custom_users.make_token[usr_token_user, usr_token_for, access.reader_role]
+    got = custom_users.make_token[usr_token_user, usr_token_for, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['Make a token: `got.reason`']
         return
@@ -345,7 +349,7 @@ fn usr_token_user_choices[f]
         i = i + 1
     return found
 
---- shows usr-token-made: the token of token-made
+--- shows usr-token-made: the token of token-shown
 view _usr_token_made[r]
     if len[r] eq 0
         return views.labelled['usr-token-made', 'The token — copy it now', '—']
@@ -567,7 +571,7 @@ view _usr_tokens_group[]
     if not (usr_tokens_about_showing or usr_token_user_showing or usr_token_for_showing or usr_make_token_showing or usr_token_made_showing or usr_token_how_showing or usr_token_done_showing or usr_tokens_empty_showing or usr_tokens_showing or usr_take_back_showing)
         return stack[hidden = true, class = 'kit-gone']
     r_token_users = token_users
-    r_token_made = token_made
+    r_token_shown = token_shown
     return views.card['usr-tokens-group', 'Tokens', stack[
         _usr_tokens_about_while[],
         row[
@@ -575,7 +579,7 @@ view _usr_tokens_group[]
             _usr_token_for_while[],
             _usr_make_token_while[],
             gap = 's', align = 'end', wrap = true],
-        _usr_token_made_while[r_token_made],
+        _usr_token_made_while[r_token_shown],
         _usr_token_how_while[],
         row[
             _usr_token_done_while[],
@@ -635,21 +639,21 @@ view _usr_make_token_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Make a token', click = usr_make_token_pressed, id = 'usr-make-token']
 
---- usr-token-made: shown while token-made has rows
+--- usr-token-made: shown while token-shown has rows
 derive usr_token_made_showing
-    asked = token_made
+    asked = token_shown
     if not asked.ok
         return false
     return len[asked] gt 0
 
-view _usr_token_made_while[r_token_made]
+view _usr_token_made_while[r_token_shown]
     if not usr_token_made_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _usr_token_made[r_token_made]
+    return _usr_token_made[r_token_shown]
 
---- usr-token-how: shown while token-made has rows
+--- usr-token-how: shown while token-shown has rows
 derive usr_token_how_showing
-    asked = token_made
+    asked = token_shown
     if not asked.ok
         return false
     return len[asked] gt 0
@@ -659,9 +663,9 @@ view _usr_token_how_while[]
         return stack[hidden = true, class = 'kit-gone']
     return views.words['usr-token-how', 'How a caller sends it: copy the token now, as nothing shows it again. MLflow\'s client sends it where MLFLOW_TRACKING_TOKEN holds it; any other caller sends the header Authorization: Bearer, then the token.']
 
---- usr-token-done: shown while token-made has rows
+--- usr-token-done: shown while token-shown has rows
 derive usr_token_done_showing
-    asked = token_made
+    asked = token_shown
     if not asked.ok
         return false
     return len[asked] gt 0

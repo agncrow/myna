@@ -2,8 +2,9 @@
 --- page Build writes (generated/users.co): the first user an admin who is
 --- signed in, a second a member, a role changed but never one's own, a
 --- password given (hashed by access), a user deactivated and activated, a
---- token made, shown once and taken back; every refusal a member meets on
---- the server; and the page its design on every display, in each state.
+--- token made, shown once, to its maker alone, and taken back; every
+--- refusal a member meets on the server; and the page its design on every
+--- display, in each state.
 --- Made-up names and passwords only. Run from Myna's folder with
 --- MYNA_DATA set.
 use web, ui, frame
@@ -88,10 +89,6 @@ test users_are_added_and_changed[]
     assert[tokens.user_of[made] eq '']
     gone = rm[workspace.base[]]
 
---- every guard holds on the server, whatever the page sends: a member
---- may not add a user, change a role, give a password, deactivate,
---- activate, make a token or take one back, and is handed no row of the
---- users or the tokens
 --- the Add form's role is member again once a user is added (or the form
 --- put away): a second user is never an admin by the last choice left in it
 test the_role_is_member_again_after_each_add[]
@@ -125,7 +122,46 @@ test the_role_is_member_again_after_each_add[]
     change[a, 'users.usr_new_role', 'admin']
     click[a, users.usr_new_cancel_pressed]
     assert[a.usr_new_role eq 'member', 'and again once the form is put away']
+    gone = rm[workspace.base[]]
 
+--- a token made is shown until Done to the admin who made it, and to
+--- nobody who signs in after them in the same tab, a member or another
+--- admin; it is there still for its maker, until their Done. It is made
+--- for the user the select shows, though the one picked can no longer
+--- sign in
+test a_token_made_is_its_makers_to_see[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[access.add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['bo', 'Bo', '', 'longenough', 'admin'].ok]
+    assert[access.add_user['cy', 'Cy', '', 'longenough', 'member'].ok]
+    a = app[users.render, wide = true]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    change[a, 'users.usr_token_user', 'cy']
+    change[a, 'users.usr_token_for', 'training runs']
+    assert[access.set_active['cy', false].ok]
+    click[a, users.usr_make_token_pressed]
+    made = '`a.token_made.token[0]`'
+    assert[tokens.user_of[made] eq 'ann', 'the select shows ann once cy cannot sign in']
+    assert[made in html[a]]
+    change[a, 'reader', map[]]
+    assert[made not in html[a], 'signed out']
+    change[a, 'reader', map[id = 'bo', name = 'Bo', role = 'admin']]
+    drawn = html[a]
+    assert['id="usr-tokens"' in drawn, 'another admin sees that a token was made']
+    assert[made not in drawn and 'id="usr-token-made"' not in drawn, 'and not the token']
+    assert['id="usr-token-done"' not in drawn and 'id="usr-token-how"' not in drawn]
+    change[a, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    assert[made in html[a], 'its maker has not said Done']
+    click[a, users.usr_token_done_pressed]
+    assert[made not in html[a]]
+    gone = rm[workspace.base[]]
+
+--- every guard holds on the server, whatever the page sends: a member
+--- may not add a user, change a role, give a password, deactivate,
+--- activate, make a token or take one back, and is handed no row of the
+--- users or the tokens
 test a_member_is_refused_everything[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
