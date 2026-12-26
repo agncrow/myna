@@ -231,12 +231,39 @@ fn _every_word[seconds]
 
 --- ---- the tiles ----
 
---- a number a cell holds, 0 where it holds none
-fn _number[c]
-    n = float[c]
-    if not n.ok
-        return 0.0
-    return n
+--- the cells of an answer's column as numbers: not a number where a cell
+--- is missing (a mean of no values) or holds none. (Read by its place, a
+--- missing cell is a value that can fail; a loop over the column stops at
+--- one)
+fn _numbers_in[f, name]
+    found = slice[[0.0], 0, 0]
+    column = f.`name`
+    for i in range[len[f]]
+        v = nan
+        c = column[i]
+        if c.ok
+            n = float[c]
+            if n.ok
+                v = 0.0 + n
+        found = push[found, v]
+    return found
+
+--- the cells of an answer's column as text, '' where one is missing
+fn _texts_in[f, name]
+    found = slice[[''], 0, 0]
+    column = f.`name`
+    for i in range[len[f]]
+        said = ''
+        c = column[i]
+        if c.ok
+            said = '`c`'
+        found = push[found, said]
+    return found
+
+--- whether a value is one to draw: a cell that holds none, and a share of
+--- nothing (not a number, or without end), are not
+fn _drawable[v]
+    return v eq v and v lt inf and v gt -inf
 
 --- when the tile's answer was made, and from which saved query
 fn _caption[query, at]
@@ -285,11 +312,9 @@ fn _kept_of[key, asked, answers]
     labels = slice[[''], 0, 0]
     amounts = slice[[0.0], 0, 0]
     if label_col ne ''
-        labels = for c in f.`label_col`
-            workspace.text_of[c]
+        labels = _texts_in[f, label_col]
     if value_col ne ''
-        amounts = for c in f.`value_col`
-            _number[c]
+        amounts = _numbers_in[f, value_col]
     return Kept['', at, rows, labels, amounts, value_col, f, query]
 
 --- a tile's name on the page: its place, with how it is drawn and its
@@ -319,10 +344,13 @@ fn _board_of[current]
         found = push[found, Shown[_tile_name['`i + 1`', draws[i], titles[i]], titles[i], draws[i], _kept_of[workspace.tile_key[name, titles[i]], asked[i], answers]]]
     return found
 
---- a number tile's figure and the words under it
+--- a number tile's figure and the words under it: a dash where the
+--- answer's first value is none
 fn _figure[k]
     if len[k.amounts] eq 0
         return '`k.rows`'
+    if not _drawable[k.amounts[0]]
+        return '—'
     return queries.shown_number[k.amounts[0]]
 
 fn _figure_words[k]
@@ -354,7 +382,8 @@ fn board_tiles[current]
         said = push[said, _figure_words[s.kept]]
     return frame.new[tile = tile, title = title, draw = draw, caption = caption, problem = problem, figure = figure, said = said]
 
---- each bars tile's bars: a row a label (its first 12), its amount
+--- each bars tile's bars: a row a label (its first 12), its amount; a
+--- label with no value has no bar
 fn tile_bars[current]
     tile = slice[[''], 0, 0]
     label = slice[[''], 0, 0]
@@ -366,9 +395,10 @@ fn tile_bars[current]
                 said = '`i + 1`'
                 if i lt len[k.labels]
                     said = k.labels[i]
-                tile = push[tile, s.tile]
-                label = push[label, said]
-                amount = push[amount, k.amounts[i]]
+                if _drawable[k.amounts[i]]
+                    tile = push[tile, s.tile]
+                    label = push[label, said]
+                    amount = push[amount, k.amounts[i]]
     return frame.new[tile = tile, label = label, amount = amount]
 
 --- each table tile's cells (its first 200 rows): a row a cell, its row's
@@ -384,11 +414,11 @@ fn tile_cells[current]
             for c in f.columns
                 if c ne '_pos'
                     i = 0
-                    for v in f.`c`
+                    for said in _texts_in[f, c]
                         tile = push[tile, s.tile]
                         at = push[at, i]
                         name = push[name, c]
-                        cell = push[cell, workspace.text_of[v]]
+                        cell = push[cell, said]
                         i = i + 1
     return frame.new[tile = tile, at = at, name = name, cell = cell]
 
@@ -764,4 +794,28 @@ test two_tiles_of_one_title_ask_one_query[]
     figures = for v in shown.figure
         '`v`'
     assert[figures eq ['10', '10', '4'], join[figures, ' ']]
+    done = _boards_gone[]
+
+--- a value that is missing, or is no number, is not drawn as a 0: it has
+--- no bar, and a number tile shows a dash
+test a_missing_value_is_not_shown_as_nothing[]
+    b = _two_boards[]
+    assert[add_one['A', 'gaps', 'bars', '', 'admin', ''].ok]
+    q = workspace.put_query['of b', map[verb = 'summary', table = 'gaps', of = 'v', how = 'mean', on = 'item', op = 'eq', value = 'b'], '2026-11-05T10:00:02Z', true]
+    q = workspace.put_query['of c', map[verb = 'summary', table = 'gaps', of = 'v', how = 'max', on = 'item', op = 'eq', value = 'c'], '2026-11-05T10:00:03Z', true]
+    assert[add_one['A', 'of b', 'number', '', 'admin', ''].ok]
+    assert[add_one['A', 'of c', 'number', '', 'admin', ''].ok]
+    bars = tile_bars['A']
+    labels = for v in bars.label
+        '`v`'
+    assert[labels eq ['a'], join[labels, ' ']]
+    shown = board_tiles['A']
+    figures = for v in shown.figure
+        '`v`'
+    assert[figures[2] eq '—' and figures[3] eq '—', join[figures, ' ']]
+    --- (a table shows the cell empty)
+    assert[add_one['A', 'of b', 'table', 'Listed', 'admin', ''].ok]
+    cells = for v in tile_cells['A'].cell
+        '`v`'
+    assert['' in cells, join[cells, ' ']]
     done = _boards_gone[]
