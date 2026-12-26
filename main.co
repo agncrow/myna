@@ -6,9 +6,10 @@
 --- notebook), the dashboards, the jobs (the scheduler and every run), the
 --- experiments and models, the users and their grants, and the settings.
 --- Myna's own folder is myna_data/ beside the program (or the folder
---- MYNA_DATA names); ./test.sh runs the tests. The pages and routes are
---- the package's (myna/main.co): an app that depends on Myna serves them
---- the same way, with its own pages after (docs/platform.md).
+--- MYNA_DATA names); ./test.sh runs the tests. The routes are the
+--- package's (myna/main.co), and an app that depends on Myna may register
+--- them the same way; the pages are registered here, for this server alone
+--- (docs/platform.md).
 use web, ui
 use myna.main
 --- (the pages Build writes from design/: generated/<page>.co, served in
