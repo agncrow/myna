@@ -615,10 +615,8 @@ fn tables_in[dir]
     if not entries.ok
         return found
     for e in entries
-        if not starts[e, '.'] and not starts[e, '_']
-            h = magpie.head['`dir`/`e`']
-            if h.ok
-                found = push[found, e]
+        if not starts[e, '.'] and not starts[e, '_'] and _is_log['`dir`/`e`']
+            found = push[found, e]
     return found
 
 --- ---- the manifest ----
@@ -1833,6 +1831,23 @@ fn _tile_answers[]
 
 --- ---- the tables ----
 
+--- whether a folder is a Magpie log: it holds a log's files (or rows this
+--- program is still to write there). One whose files are damaged is a log
+--- all the same: its table is listed, with no rows, and says what is wrong
+--- with it when it is opened, where one left out would look removed. A
+--- folder of other files is none
+fn _is_log[dir]
+    names = ls[dir]
+    if not names.ok
+        return false
+    for n in names
+        if n eq 'manifest' or ends[n, '.batch'] or ends[n, '.segment']
+            return true
+    h = magpie.head[dir]
+    if not h.ok
+        return false
+    return h gte 0
+
 --- the tables in the data folder: every Magpie log there, the workspace's
 --- own (an underscore first) after the programs' and the notebooks'
 fn tables[]
@@ -1843,13 +1858,11 @@ fn tables[]
     mine = []
     own = []
     for e in entries
-        if not starts[e, '.']
-            h = magpie.head[_at[e]]
-            if h.ok
-                if starts[e, '_']
-                    own = push[own, e]
-                else
-                    mine = push[mine, e]
+        if not starts[e, '.'] and _is_log[_at[e]]
+            if starts[e, '_']
+                own = push[own, e]
+            else
+                mine = push[mine, e]
     return concat[mine, own]
 
 --- a table's first rows, as many as asked — each the newest of its key —
@@ -2379,4 +2392,28 @@ test git_says_what_changed_file_by_file[]
     assert[put_text_at['a.co', '2\n'].ok and put_text_at['b.co', '2\n'].ok]
     assert[git_status[] eq ' M a.co\n M b.co', git_status[]]
     assert[not version_text_at['a.co', ' '].ok]
+    gone = rm[base[]]
+
+--- a table is a folder that holds a log's files: one with a file cut short
+--- is listed still, with no rows, and says why where it is read, and a
+--- folder of other files, or an empty one, is no table
+test a_damaged_table_is_listed_and_a_plain_folder_is_not[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    for name in ['takings', 'orders']
+        b = magpie.batch[at[name], frame.new[day = ['mon'], total = [3]], by = ['day']]
+        assert[b.ok]
+    made = mkdir['`home[]`/exports']
+    w = write['`home[]`/exports/mon.csv', 'a,b\n1,2\n']
+    made = mkdir['`home[]`/nothing']
+    assert[sort[tables[]] eq ['orders', 'takings'], '`tables[]`']
+    w = write['`home[]`/takings/000000000000.batch', 'cut']
+    assert[sort[tables[]] eq ['orders', 'takings'], '`tables[]`']
+    assert[sort[tables_in[home[]]] eq ['orders', 'takings']]
+    assert[table_count['takings'] eq 0 and len[table_columns['takings']] eq 0]
+    f = table_rows['takings', 5]
+    assert[not f.ok]
+    assert['takings' in f.reason, f.reason]
+    assert[table_count['orders'] eq 1]
     gone = rm[base[]]
