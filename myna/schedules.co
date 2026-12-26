@@ -24,7 +24,7 @@
 --- One scheduler works in a data folder at a time (`taken`, `held`), and
 --- says it is alive by the moment in _scheduler.beat there, which the Jobs
 --- page reads.
-use frame, magpie
+use frame, magpie, memory
 use sys as sx
 use market.sessions
 use myna.engine

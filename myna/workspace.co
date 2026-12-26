@@ -21,6 +21,7 @@
 --- handed what it reads and answers values, so the pages and the
 --- scheduler call them alike.
 use frame, magpie, memory
+use bits as chars
 use sys as sx
 use myna.tally
 
@@ -1281,7 +1282,7 @@ fn versions_at[path]
     ats = []
     changes = []
     for line in split[trim[r.stdout], '\n']
-        pieces = split[line, char[31]]
+        pieces = split[line, chars.char[31]]
         if len[pieces] eq 3
             hashes = push[hashes, pieces[0]]
             ats = push[ats, pieces[1]]
@@ -2233,7 +2234,7 @@ test a_control_character_in_a_name_is_written_as_json[]
     assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[base[]]
     ready[]
-    odd = '`char[1]`a`char[8]`b`char[11]`c`char[12]`d`char[27]`e`char[31]` "q" \\ \n\r\t é 日本'
+    odd = '`chars.char[1]`a`chars.char[8]`b`chars.char[11]`c`chars.char[12]`d`chars.char[27]`e`chars.char[31]` "q" \\ \n\r\t é 日本'
     assert[put_setting['limit', '90'].ok]
     assert[put_setting['note', odd].ok]
     assert[setting['note', ''] eq odd]

@@ -17,6 +17,7 @@
 --- open: where that changes it goes along, and where the project now open
 --- has a scheduler already (its app's own server started it) it waits, so
 --- no schedule runs twice.
+use memory
 use sys as sx
 use myna.workspace
 use myna.engine
