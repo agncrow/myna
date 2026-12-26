@@ -140,56 +140,56 @@ derive tree
     rounds = tree_rounds
     return custom_code.tree[]
 
---- asks no-files: custom code code.no_files, handed nothing
+--- asks no-files: custom code code.no_files, handed tree
 derive no_files
     rounds = no_files_rounds
-    return custom_code.no_files[]
+    return custom_code.no_files[tree]
 
---- asks none-open: custom code code.none_open, handed current, closed
+--- asks none-open: custom code code.none_open, handed shown, tree
 derive none_open
-    return custom_code.none_open[current, closed]
+    return custom_code.none_open[shown, tree]
 
---- asks shown: custom code code.shown, handed current, closed
+--- asks shown: custom code code.shown, handed current, closed, tree
 derive shown
-    return custom_code.shown[current, closed]
+    return custom_code.shown[current, closed, tree]
 
---- asks tabs: custom code code.tabs, handed tabbed, current, closed
+--- asks tabs: custom code code.tabs, handed tabbed, shown, tree
 derive tabs_v
-    return custom_code.tabs[split[tabbed, '|'], current, closed]
+    return custom_code.tabs[split[tabbed, '|'], shown, tree]
 
---- asks is-code: custom code code.is_code, handed current, closed
+--- asks is-code: custom code code.is_code, handed shown
 derive is_code
-    return custom_code.is_code[current, closed]
+    return custom_code.is_code[shown]
 
---- asks switch: custom code code.switch_words, handed current, closed, as-text
+--- asks switch: custom code code.switch_words, handed shown, as-text
 derive switch
-    return custom_code.switch_words[current, closed, as_text]
+    return custom_code.switch_words[shown, as_text]
 
---- asks as-cells: custom code code.as_cells, handed current, closed, as-text
+--- asks as-cells: custom code code.as_cells, handed shown, as-text
 derive as_cells
-    return custom_code.as_cells[current, closed, as_text]
+    return custom_code.as_cells[shown, as_text]
 
---- asks as-text-shown: custom code code.as_text_shown, handed current, closed, as-text
+--- asks as-text-shown: custom code code.as_text_shown, handed shown, as-text
 derive as_text_shown
-    return custom_code.as_text_shown[current, closed, as_text]
+    return custom_code.as_text_shown[shown, as_text]
 
---- asks text-reading: custom code code.text_reading, handed current, closed, as-text, text-editing
+--- asks text-reading: custom code code.text_reading, handed shown, as-text, text-editing
 derive text_reading
-    return custom_code.text_reading[current, closed, as_text, text_editing]
+    return custom_code.text_reading[shown, as_text, text_editing]
 
---- asks text-state: custom code code.text_state, handed current, closed, as-text, text-editing
+--- asks text-state: custom code code.text_state, handed shown, as-text, text-editing
 derive text_state
-    return custom_code.text_state[current, closed, as_text, text_editing]
+    return custom_code.text_state[shown, as_text, text_editing]
 
---- asks file-text: custom code code.file_text, handed current, closed, as-text, text-editing
+--- asks file-text: custom code code.file_text, handed shown, as-text, text-editing
 derive file_text
     rounds = file_text_rounds
-    return custom_code.file_text[current, closed, as_text, text_editing]
+    return custom_code.file_text[shown, as_text, text_editing]
 
---- asks cells: custom code code.cell_rows, handed current, closed, as-text, ran, editing
+--- asks cells: custom code code.cell_rows, handed shown, as-text, ran, editing
 derive cells_v
     rounds = cells_v_rounds
-    return custom_code.cell_rows[current, closed, as_text, ran, editing]
+    return custom_code.cell_rows[shown, as_text, ran, editing]
 
 --- asks run-note: custom code code.run_note, handed ran
 derive run_note
@@ -199,19 +199,19 @@ derive run_note
 derive variables
     return custom_code.variables[ran]
 
---- asks about: custom code code.about, handed current, closed, history, ran
+--- asks about: custom code code.about, handed shown, history, ran
 derive about
     rounds = about_rounds
-    return custom_code.about[current, closed, history, ran]
+    return custom_code.about[shown, history, ran]
 
 --- asks schedule-choices: custom code code.schedule_choices, handed nothing
 derive schedule_choices
     return custom_code.schedule_choices[]
 
---- asks runs: custom code code.runs, handed current, closed, ran
+--- asks runs: custom code code.runs, handed shown, ran
 derive runs
     rounds = runs_rounds
-    return custom_code.runs[current, closed, ran]
+    return custom_code.runs[shown, ran]
 
 --- asks run-shown: custom code code.run_shown, handed code-runs
 derive run_shown
@@ -233,7 +233,7 @@ derive git_out
 fn code_tree_pressed[one]
     code_tree_entry = one
     done_words = ''
-    got = custom_code.opened[code_tree_entry, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.opened[code_tree_entry, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['Files: `got.reason`']
         return
@@ -247,6 +247,7 @@ fn code_tree_pressed[one]
     text_editing = frame.new[]
     ran = frame.new[]
     more = frame.new[]
+    history = frame.new[]
     tree_rounds = tree_rounds + 1
     cells_v_rounds = cells_v_rounds + 1
     about_rounds = about_rounds + 1
@@ -255,7 +256,7 @@ fn code_tree_pressed[one]
 fn code_tabs_pressed[one]
     code_tabs_entry = one
     done_words = ''
-    got = custom_code.opened[code_tabs_entry, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.opened[code_tabs_entry, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['Open files: `got.reason`']
         return
@@ -269,6 +270,7 @@ fn code_tabs_pressed[one]
     text_editing = frame.new[]
     ran = frame.new[]
     more = frame.new[]
+    history = frame.new[]
     tree_rounds = tree_rounds + 1
     cells_v_rounds = cells_v_rounds + 1
     about_rounds = about_rounds + 1
@@ -276,7 +278,7 @@ fn code_tabs_pressed[one]
 --- does close: custom code code.closed_shown, when code-tab-close is pressed
 fn code_tab_close_pressed[]
     done_words = ''
-    got = custom_code.closed_shown[split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.closed_shown[split[tabbed, '|'], current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['✕: `got.reason`']
         return
@@ -290,6 +292,7 @@ fn code_tab_close_pressed[]
     text_editing = frame.new[]
     ran = frame.new[]
     more = frame.new[]
+    history = frame.new[]
     tree_rounds = tree_rounds + 1
     cells_v_rounds = cells_v_rounds + 1
     about_rounds = about_rounds + 1
@@ -317,7 +320,7 @@ fn code_notebook_cancel_pressed[]
 --- does create: custom code code.create, when code-notebook-create is pressed
 fn code_notebook_create_pressed[]
     done_words = ''
-    got = custom_code.create[code_notebook_name, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.create[code_notebook_name, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['Create: `got.reason`']
         return
@@ -334,6 +337,7 @@ fn code_notebook_create_pressed[]
     text_editing = frame.new[]
     ran = frame.new[]
     more = frame.new[]
+    history = frame.new[]
     tree_rounds = tree_rounds + 1
     no_files_rounds = no_files_rounds + 1
     cells_v_rounds = cells_v_rounds + 1
@@ -379,7 +383,7 @@ fn code_file_cancel_pressed[]
 --- does create-file: custom code code.create_file, when code-file-create is pressed
 fn code_file_create_pressed[]
     done_words = ''
-    got = custom_code.create_file[code_file_path, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.create_file[code_file_path, split[tabbed, '|'], current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['Create: `got.reason`']
         return
@@ -395,6 +399,7 @@ fn code_file_create_pressed[]
     text_editing = frame.new[]
     ran = frame.new[]
     more = frame.new[]
+    history = frame.new[]
     tree_rounds = tree_rounds + 1
     no_files_rounds = no_files_rounds + 1
     cells_v_rounds = cells_v_rounds + 1
@@ -403,7 +408,7 @@ fn code_file_create_pressed[]
 --- does delete: custom code code.delete_shown, when code-delete-file is pressed
 fn code_delete_file_pressed[]
     done_words = ''
-    got = custom_code.delete_shown[split[tabbed, '|'], current, closed, access.reader_role, workbench.shell_who]
+    got = custom_code.delete_shown[split[tabbed, '|'], current, shown, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['Delete: `got.reason`']
         return
@@ -417,6 +422,7 @@ fn code_delete_file_pressed[]
     text_editing = frame.new[]
     ran = frame.new[]
     more = frame.new[]
+    history = frame.new[]
     tree_rounds = tree_rounds + 1
     no_files_rounds = no_files_rounds + 1
     cells_v_rounds = cells_v_rounds + 1
@@ -448,11 +454,12 @@ fn code_more_pressed[]
 --- does run-all: custom code code.run_all, when code-run-all is pressed
 fn code_run_all_pressed[]
     done_words = ''
-    got = custom_code.run_all[current, closed, ran, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.run_all[current, shown, ran, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['Run all: `got.reason`']
         return
     ran = got
+    text_editing = frame.new[]
     cells_v_rounds = cells_v_rounds + 1
     about_rounds = about_rounds + 1
     runs_rounds = runs_rounds + 1
@@ -463,7 +470,7 @@ fn code_cell_run_pressed[]
     if code_cells_picked eq ''
         notice['Run: pick a row of Cells first']
         return
-    got = custom_code.run_to[code_cells_picked, current, closed, ran, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.run_to[code_cells_picked, current, shown, ran, editing, code_cell_editor, access.reader_role, workbench.shell_who, cells_v]
     if not got.ok
         notice['Run: `got.reason`']
         return
@@ -475,7 +482,7 @@ fn code_cell_run_pressed[]
 --- does run-file: custom code code.run_file, when code-run-file is pressed
 fn code_run_file_pressed[]
     done_words = ''
-    got = custom_code.run_file[current, closed, editing, code_cell_editor, text_editing, code_text_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.run_file[current, shown, editing, code_cell_editor, text_editing, code_text_editor, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['Run the file: `got.reason`']
         return
@@ -487,22 +494,24 @@ fn code_run_file_pressed[]
 --- does test-file: custom code code.test_file, when code-test-file is pressed
 fn code_test_file_pressed[]
     done_words = ''
-    got = custom_code.test_file[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.test_file[current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['Test the file: `got.reason`']
         return
     console = got
+    text_editing = frame.new[]
     cells_v_rounds = cells_v_rounds + 1
     about_rounds = about_rounds + 1
 
 --- does check-file: custom code code.check_file, when code-check-file is pressed
 fn code_check_file_pressed[]
     done_words = ''
-    got = custom_code.check_file[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.check_file[current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['Check the file: `got.reason`']
         return
     console = got
+    text_editing = frame.new[]
     cells_v_rounds = cells_v_rounds + 1
     about_rounds = about_rounds + 1
 
@@ -519,7 +528,7 @@ fn code_console_clear_pressed[]
 fn code_schedule_pressed[one]
     code_schedule_entry = one
     done_words = ''
-    got = custom_code.schedule[code_schedule_entry, current, closed, access.reader_role, workbench.shell_who]
+    got = custom_code.schedule[code_schedule_entry, current, shown, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['Schedule: `got.reason`']
         return
@@ -533,13 +542,14 @@ fn code_cell_edit_pressed[]
     if code_cells_picked eq ''
         notice['Edit: pick a row of Cells first']
         return
-    got = custom_code.edit[code_cells_picked, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.edit[code_cells_picked, current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who, cells_v]
     if not got.ok
         notice['Edit: `got.reason`']
         return
     editing = got
     if len[got] gt 0
         code_cell_editor = '`got.source[0]`'
+        code_cells_picked = '`got.at[0]`'
     cells_v_rounds = cells_v_rounds + 1
 
 --- does up: custom code code.moved_up, when code-cell-up is pressed
@@ -548,7 +558,7 @@ fn code_cell_up_pressed[]
     if code_cells_picked eq ''
         notice['↑: pick a row of Cells first']
         return
-    got = custom_code.moved_up[code_cells_picked, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.moved_up[code_cells_picked, current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who, cells_v]
     if not got.ok
         notice['↑: `got.reason`']
         return
@@ -565,7 +575,7 @@ fn code_cell_down_pressed[]
     if code_cells_picked eq ''
         notice['↓: pick a row of Cells first']
         return
-    got = custom_code.moved_down[code_cells_picked, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.moved_down[code_cells_picked, current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who, cells_v]
     if not got.ok
         notice['↓: `got.reason`']
         return
@@ -602,7 +612,7 @@ fn code_cell_delete_pressed[]
     if code_cells_picked eq ''
         notice['Delete: pick a row of Cells first']
         return
-    got = custom_code.delete_cell[code_cells_picked, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.delete_cell[code_cells_picked, current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who, cells_v]
     if not got.ok
         notice['Delete: `got.reason`']
         return
@@ -617,7 +627,7 @@ fn code_cell_delete_pressed[]
 --- does add: custom code code.add_cell, when code-add-cell is pressed
 fn code_add_cell_pressed[]
     done_words = ''
-    got = custom_code.add_cell[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.add_cell[current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['+ cell: `got.reason`']
         return
@@ -632,7 +642,7 @@ fn code_add_cell_pressed[]
 --- does text-edit: custom code code.text_edit, when code-text-edit is pressed
 fn code_text_edit_pressed[]
     done_words = ''
-    got = custom_code.text_edit[current, closed]
+    got = custom_code.text_edit[current, shown]
     if not got.ok
         notice['Edit: `got.reason`']
         return
@@ -643,7 +653,7 @@ fn code_text_edit_pressed[]
 --- does text-save: custom code code.save_text, when code-text-save is pressed
 fn code_text_save_pressed[]
     done_words = ''
-    got = custom_code.save_text[code_text_editor, current, closed, access.reader_role, workbench.shell_who]
+    got = custom_code.save_text[code_text_editor, current, closed, access.reader_role, workbench.shell_who, text_editing]
     if not got.ok
         notice['Save: `got.reason`']
         return
@@ -665,7 +675,7 @@ fn code_text_cancel_pressed[]
 --- does history: custom code code.history, when code-history is pressed
 fn code_history_pressed[]
     done_words = ''
-    got = custom_code.history[current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.history[current, shown, editing, code_cell_editor, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['History: `got.reason`']
         return
@@ -692,7 +702,7 @@ fn code_restore_pressed[]
     if code_versions_picked eq ''
         notice['Restore: pick a row of Versions: the file\'s commits first']
         return
-    got = custom_code.restore[code_versions_picked, current, closed, access.reader_role, workbench.shell_who]
+    got = custom_code.restore[code_versions_picked, current, shown, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['Restore: `got.reason`']
         return
@@ -749,12 +759,13 @@ fn code_git_init_pressed[]
 --- does git-commit: custom code code.git_commit, when code-git-commit is pressed
 fn code_git_commit_pressed[]
     done_words = ''
-    got = custom_code.git_commit[code_git_message, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who]
+    got = custom_code.git_commit[code_git_message, current, closed, editing, code_cell_editor, access.reader_role, workbench.shell_who, text_editing, code_text_editor]
     if not got.ok
         notice['Commit: `got.reason`']
         return
     git = got
     code_git_message = ''
+    text_editing = frame.new[]
     cells_v_rounds = cells_v_rounds + 1
     about_rounds = about_rounds + 1
     done_words = 'Committed'
