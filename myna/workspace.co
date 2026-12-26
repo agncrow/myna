@@ -1001,17 +1001,18 @@ fn notebook_path[name]
 
 --- whether a path names a file of the code: relative, no step upward,
 --- no dot-folder, not the data folder's (which may lie deeper than the
---- project's top), the packages' or the builds'
+--- project's top), the packages' or the builds'. Packages and a build's
+--- `target` lie beside any crowfile, so at any depth (a program in a
+--- folder of its own has its own); `bin` is the project's at its top
 fn good_path[path]
     p = trim[path]
     if not _inside[p]
         return false
     pieces = split[p, '/']
     for piece in pieces
-        if starts[piece, '.']
+        if starts[piece, '.'] or piece eq 'crow_modules' or piece eq 'target'
             return false
-    top = pieces[0]
-    if top eq 'crow_modules' or top eq 'target' or top eq 'bin'
+    if pieces[0] eq 'bin'
         return false
     data = _data_of[_manifest_json_or_empty[code[]]]
     return not (p eq data or starts[p, '`data`/'])
@@ -2359,6 +2360,29 @@ test a_data_folder_deep_in_the_project_is_no_code[]
     assert['var/notes.md' in code_files[]]
     assert['var/logs/models/model.json' not in code_files[]]
     assert[not remove_at['var/logs/models/model.json'].ok]
+    gone = rm[base[]]
+
+--- a program in a folder of its own has its packages beside it, links to
+--- other projects' folders as a rule: they are no code of this one, so
+--- nothing in them is listed, written or removed
+test packages_deep_in_the_project_are_no_code[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    made = mkdir['`base[]`/other/kite']
+    w = write['`base[]`/other/kite/main.co', 'log[1]\n']
+    made = mkdir['`code[]`/drawn/crow_modules']
+    linked = shell['ln -s ../../../other/kite `sq[code[]]`/drawn/crow_modules/kite']
+    theirs = 'drawn/crow_modules/kite/main.co'
+    assert[read['`code[]`/`theirs`'] eq 'log[1]\n', 'the package is reached by its link']
+    for path in ['drawn/main.co', 'drawn/bin/tool.co', 'drawn/targets.md']
+        assert[put_text_at[path, 'x\n'].ok, path]
+        assert[path in code_files[], path]
+    assert[theirs not in code_files[]]
+    assert[not put_text_at[theirs, 'log[2]\n'].ok]
+    assert[not remove_at[theirs].ok]
+    assert[not good_path['drawn/target/debug/out.json']]
+    assert[read['`base[]`/other/kite/main.co'] eq 'log[1]\n']
     gone = rm[base[]]
 
 --- a project whose folder has an apostrophe in its name, and a file and a
