@@ -919,37 +919,52 @@ fn notebook_file[name]
 fn cell_mark[]
     return '--- %%'
 
+--- a file's cells: what each holds, and the mark it begins with, its line
+--- whole (a title may follow the mark); '' for a first cell with no mark
+struct Cells [texts, marks]
+
 --- a file's text as its cells: the text before the first mark is the
 --- first cell (left out where it is empty and a mark follows), and each
 --- mark begins another; a file with no mark is one cell
 fn cells_of[text]
+    return _cells_in[text].texts
+
+fn _cells_in[text]
     cells = []
+    marks = []
     held = []
-    first = true
+    mark = ''
     body = text
     if ends[body, '\n']
         body = slice[body, 0, len[body] - 1]
     for line in split[body, '\n']
         if starts[line, cell_mark[]]
             joined = join[held, '\n']
-            if not (first and joined eq '')
+            if mark ne '' or joined ne ''
                 cells = push[cells, joined]
+                marks = push[marks, mark]
             held = []
-            first = false
+            mark = line
         else
             held = push[held, line]
-    cells = push[cells, join[held, '\n']]
-    return cells
+    return Cells[push[cells, join[held, '\n']], push[marks, mark]]
 
---- cells as a file's text: the first bare, each other under its mark
-fn text_of_cells[sources]
+--- cells as a file's text: the first bare, each other under its mark —
+--- the one `marks` gives it, with its title, else a plain one. A first
+--- cell that is empty begins with a mark where another follows: bare, it
+--- would be read back as no cell, and the second as the first
+fn text_of_cells[sources, marks = []]
     parts = []
     n = 0
     for s in sources
-        if n eq 0
+        mark = cell_mark[]
+        if n lt len[marks]
+            if marks[n] ne ''
+                mark = marks[n]
+        if n eq 0 and mark eq cell_mark[] and (s ne '' or len[sources] eq 1)
             parts = push[parts, s]
         else
-            parts = push[parts, '`cell_mark[]`\n`s`']
+            parts = push[parts, '`mark`\n`s`']
         n = n + 1
     body = join[parts, '\n']
     return '`body`\n'
@@ -1025,33 +1040,93 @@ fn cells_at[path]
         return []
     return cells_of[t]
 
---- a cell of a file written: its source put in its place (the place after
---- the last adds a cell), or, `live` false, taken out; the file is
---- written whole, and removed with its last cell. Answers how many cells
---- the file holds, or why nothing was written
+--- a cell of a file written: its source put in its place, under the mark
+--- it had (the place after the last adds a cell), or, `live` false, taken
+--- out; the file is written whole, and removed with its last cell. Answers
+--- how many cells the file holds, or why nothing was written
 fn put_cell_at[path, cell, source, live]
     if not good_path[path]
         return error['`path` is not a file of the project', 'myna']
-    cells = cells_at[path]
+    file = '`code[]`/`trim[path]`'
+    made = _folders_of[file]
+    turn = _turn[file]
+    if not turn.ok
+        return turn
+    n = _put_cell_at[path, cell, source, live]
+    over = _let_go[file, turn]
+    return n
+
+fn _put_cell_at[path, cell, source, live]
+    c = _cells_to_change[path]
+    if not c.ok
+        return c
+    cells = c.texts
+    marks = c.marks
     n = len[cells]
-    if live
-        if cell lt 0 or cell gt n
-            return error['The file has no cell `cell`', 'myna']
-        if cell eq n
-            cells = push[cells, source]
-        else
-            cells = concat[concat[slice[cells, 0, cell], [source]], slice[cells, cell + 1, n]]
+    if cell lt 0 or cell gt n or (cell eq n and not live)
+        return error['The file has no cell `cell`', 'myna']
+    if live and cell eq n
+        cells = push[cells, source]
+        marks = push[marks, '']
+    else if live
+        cells = concat[concat[slice[cells, 0, cell], [source]], slice[cells, cell + 1, n]]
     else
-        if cell lt 0 or cell gte n
-            return error['The file has no cell `cell`', 'myna']
         cells = concat[slice[cells, 0, cell], slice[cells, cell + 1, n]]
+        marks = concat[slice[marks, 0, cell], slice[marks, cell + 1, n]]
     if len[cells] eq 0
         gone = remove_at[path]
         return 0
-    w = put_text_at[path, text_of_cells[cells]]
+    return _cells_written[path, cells, marks]
+
+--- two cells of a file trade places, their marks with them, in one write
+--- (a cell moved a place up or down trades with its neighbour): answers how
+--- many cells the file holds, or why nothing was written
+fn swap_cells_at[path, a, b]
+    if not good_path[path]
+        return error['`path` is not a file of the project', 'myna']
+    file = '`code[]`/`trim[path]`'
+    if not exists[file]
+        return error['There is no `path`', 'myna']
+    turn = _turn[file]
+    if not turn.ok
+        return turn
+    n = _swap_cells_at[path, a, b]
+    over = _let_go[file, turn]
+    return n
+
+fn _swap_cells_at[path, a, b]
+    c = _cells_to_change[path]
+    if not c.ok
+        return c
+    n = len[c.texts]
+    for i in [a, b]
+        if i lt 0 or i gte n
+            return error['The file has no cell `i`', 'myna']
+    cells = c.texts
+    marks = c.marks
+    cells[a] = c.texts[b]
+    cells[b] = c.texts[a]
+    marks[a] = c.marks[b]
+    marks[b] = c.marks[a]
+    return _cells_written[path, cells, marks]
+
+--- a file's cells as a change to them begins: none where there is no file.
+--- A change writes the file whole, so one that is there and is no text (a
+--- table a spreadsheet wrote in Latin-1) is refused and left as it is
+fn _cells_to_change[path]
+    if not exists['`code[]`/`trim[path]`']
+        return Cells[[], []]
+    t = text_at[path]
+    if not t.ok
+        return error['The file is left as it is: `t.reason`', 'myna']
+    return _cells_in[t]
+
+fn _cells_written[path, cells, marks]
+    text = text_of_cells[cells, marks]
+    w = put_text_at[path, text]
     if not w.ok
         return error['The file was not written: `w.reason`', 'myna']
-    return len[cells]
+    return len[cells_of[text]]
 
 --- every file of the code the Code page lists: the notebooks first, then
 --- the rest in their folders (sources, the manifest, the crowfile, styles,
@@ -2167,4 +2242,66 @@ test a_name_that_is_a_path_names_no_table[]
         assert[table_count[name] eq 0, name]
         assert[len[table_columns[name]] eq 0, name]
     assert[table_count['orders'] eq 2]
+    gone = rm[base[]]
+
+--- a first cell left empty is a cell: the file read back holds as many as
+--- were written, however often it is saved; and a cell moved to the top or
+--- cleared there takes no other with it
+test an_empty_first_cell_is_kept[]
+    for cells in [['', 'b'], ['', '', 'c'], ['', ''], [''], ['a', ''], ['a', '', 'c'], ['', '\n', 'c'], ['\n', 'b']]
+        assert[cells_of[text_of_cells[cells]] eq cells, '`cells`']
+    assert[text_of_cells[['', 'b']] eq '--- %%\n\n--- %%\nb\n']
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    p = 'notebooks/n.co'
+    w = put_text_at[p, 'a = 1\n--- %%\nb = 2\n--- %%\nc = 3\n']
+    assert[put_cell_at[p, 0, '', true] eq 3]
+    assert[put_cell_at[p, 0, '', true] eq 3]
+    assert[cells_at[p] eq ['', 'b = 2', 'c = 3']]
+    --- (a new notebook, one empty cell, takes a second)
+    assert[put_cell['new', 0, '', true, ''] eq 1]
+    assert[put_cell['new', 1, '', true, ''] eq 2]
+    assert[put_cell['new', 1, 'x = 1', true, ''] eq 2]
+    assert[sources['new'] eq ['', 'x = 1']]
+    --- (a cell's text that holds a mark is two cells, and is counted so)
+    assert[put_cell['new', 1, 'x = 1\n--- %%\ny = 2', true, ''] eq 3]
+    gone = rm[base[]]
+
+--- a cell's mark keeps the title that follows it when a cell is written,
+--- added or taken out, and goes with its cell when two trade places
+test a_cells_title_stays_with_it[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    p = 'notebooks/n.co'
+    w = put_text_at[p, 'use frame\n--- %% load\na = 1\n--- %% chart\nb = 2\n']
+    assert[put_cell_at[p, 1, 'a = 3', true] eq 3]
+    assert[put_cell_at[p, 3, 'c = 4', true] eq 4]
+    assert[text_at[p] eq 'use frame\n--- %% load\na = 3\n--- %% chart\nb = 2\n--- %%\nc = 4\n']
+    assert[swap_cells_at[p, 1, 2] eq 4]
+    assert[text_at[p] eq 'use frame\n--- %% chart\nb = 2\n--- %% load\na = 3\n--- %%\nc = 4\n']
+    assert[swap_cells_at[p, 0, 1] eq 4]
+    assert[text_at[p] eq '--- %% chart\nb = 2\n--- %%\nuse frame\n--- %% load\na = 3\n--- %%\nc = 4\n']
+    assert[put_cell_at[p, 0, '', false] eq 3]
+    assert[text_at[p] eq 'use frame\n--- %% load\na = 3\n--- %%\nc = 4\n']
+    assert[not swap_cells_at[p, 2, 3].ok]
+    assert[not swap_cells_at['notebooks/none.co', 0, 1].ok]
+    gone = rm[base[]]
+
+--- a file that is not text (a table a spreadsheet wrote in Latin-1) shows
+--- no cells, and a cell written to it is refused: it stays as it was
+test a_file_that_is_no_text_is_left_as_it_is[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    c = code[]
+    made = shell['mkdir `sq[c]`/tables && printf \'name\\nJos\\351\\n\' > `sq[c]`/tables/people.csv']
+    before = hash[shell['od -c `sq[c]`/tables/people.csv'].stdout, 'sha256']
+    assert[cells_at['tables/people.csv'] eq []]
+    w = put_cell_at['tables/people.csv', 0, 'x', true]
+    assert[not w.ok]
+    assert['not text' in w.reason, w.reason]
+    assert[not swap_cells_at['tables/people.csv', 0, 0].ok]
+    assert[hash[shell['od -c `sq[c]`/tables/people.csv'].stdout, 'sha256'] eq before]
     gone = rm[base[]]
