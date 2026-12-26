@@ -133,6 +133,23 @@ fn ws_dir[]
         return j
     return base[]
 
+--- the workspace's folder, made where it is not there yet: the program's
+--- own, or the one MYNA_WORKSPACE names. The folder of a workspace the
+--- program joined is not made: another program keeps it, and where it is
+--- not at its place (a disk not mounted, a folder moved) an empty one made
+--- there would be a workspace with no users, which takes whoever comes
+--- for its admin
+fn ws_made[]
+    d = ws_dir[]
+    if exists[d]
+        return d
+    if d eq _joined[]
+        return error['the workspace this program joined is not at `d`', 'myna']
+    made = mkdir[d]
+    if not made.ok
+        return error['the workspace\'s folder was not made: `made.reason`', 'myna']
+    return d
+
 --- the folder the program runs in, as myna/main.co's `ready` noted it
 --- when it started (`.cwd` in the program's own folder); '' where it
 --- noted none
@@ -410,9 +427,9 @@ fn ws_name[]
     return 'Myna'
 
 fn put_ws_name[name]
-    d = ws_dir[]
-    if not exists[d]
-        made = mkdir[d]
+    d = ws_made[]
+    if not d.ok
+        return d
     return _put_whole['`d`/workspace.json', '{\n  "name": `_jtext[trim[name]]`\n}\n']
 
 --- ---- what a reader prefers ----
@@ -456,9 +473,9 @@ fn put_pref[who, name, value]
         return error['A theme is system, light or dark', 'myna']
     if name eq 'side' and value not in ['open', 'closed']
         return error['The sidebar is open or closed', 'myna']
-    d = ws_dir[]
-    if not exists[d]
-        made = mkdir[d]
+    d = ws_made[]
+    if not d.ok
+        return d
     return magpie.batch[_prefs_log[], frame.new[who = [who], name = [name], value = [value], at = [str[now[]]]], by = ['who', 'name']]
 
 --- ---- a project's name in its workspace ----
@@ -546,9 +563,9 @@ fn put_share[source, tbl, target, who, live]
         return error['A table shared is one of the project\'s own, by its name', 'myna']
     if s eq g
         return error['A project reads its own tables: share with another', 'myna']
-    d = ws_dir[]
-    if not exists[d]
-        made = mkdir[d]
+    d = ws_made[]
+    if not d.ok
+        return d
     return magpie.batch[_shares_log[], frame.new[source = [s], tbl = [t], target = [g], who = [who], at = [str[now[]]], live = ['`live`']], by = ['source', 'tbl', 'target']]
 
 --- whether the open project reads the workspace's shares: the scratch
@@ -2392,6 +2409,28 @@ test git_says_what_changed_file_by_file[]
     assert[put_text_at['a.co', '2\n'].ok and put_text_at['b.co', '2\n'].ok]
     assert[git_status[] eq ' M a.co\n M b.co', git_status[]]
     assert[not version_text_at['a.co', ' '].ok]
+    gone = rm[base[]]
+
+--- the folder of a workspace this program joined is another program's:
+--- with it gone nothing is kept there and none is made in its place (one
+--- made empty would be a workspace with no users). A program's own folder
+--- is made
+test a_joined_workspace_that_is_gone_is_not_made[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    assert[put_ws_name['Ours'].ok, 'a program\'s own folder is made']
+    assert[ws_name[] eq 'Ours']
+    away = '`base[]`/team'
+    w = write['`base[]`/.workspace', away]
+    assert[ws_dir[] eq away]
+    r = put_ws_name['Theirs']
+    assert[not r.ok]
+    assert['is not at `away`' in r.reason, r.reason]
+    assert[not put_pref['ann', 'theme', 'dark'].ok]
+    assert[not put_share['One', 'orders', '*', 'ann', true].ok]
+    assert[not exists[away]]
+    made = mkdir[away]
+    assert[put_pref['ann', 'theme', 'dark'].ok, 'once it is back it is written in']
     gone = rm[base[]]
 
 --- a table is a folder that holds a log's files: one with a file cut short

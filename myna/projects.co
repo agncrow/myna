@@ -153,7 +153,7 @@ fn _write_row[ws, p, live]
 --- is not (a project moved keeps its name, and so its grants and shares)
 fn _register_in[ws, p, live]
     if not exists[ws]
-        made = mkdir[ws]
+        return error['There is no workspace at `ws`', 'myna']
     if live
         for q in _projects_in[ws]
             if q.name eq p.name and q.folder ne p.folder
@@ -163,7 +163,10 @@ fn _register_in[ws, p, live]
     return _write_row[ws, p, live]
 
 fn _register[p, live]
-    return _register_in[workspace.ws_dir[], p, live]
+    ws = workspace.ws_made[]
+    if not ws.ok
+        return ws
+    return _register_in[ws, p, live]
 
 --- a project opened: registered in the workspace, and — on a workspace's
 --- own server — the server pointed at its folder; answers the project, or
@@ -231,9 +234,9 @@ fn _server_key[folder]
 --- whose app it is (its folder; '' for the workspace's own server) and
 --- the port it answers on, on this machine
 fn note_server[folder, port]
-    d = workspace.ws_dir[]
-    if not exists[d]
-        made = mkdir[d]
+    d = workspace.ws_made[]
+    if not d.ok
+        return d
     return magpie.batch[_servers_log[], frame.new[folder = [_server_key[folder]], url = ['http://localhost:`port`'], at = [str[now[]]]], by = ['folder']]
 
 --- every address noted, by the project's folder (`*`: the workspace's
@@ -848,4 +851,32 @@ test projects_belong_to_a_workspace[]
     assert[len[_projects_in[hub]] eq 0]
     assert[not leave_workspace[].ok]
     gone2 = rm['`workspace.base[]`/.app']
+    gone = rm[workspace.base[]]
+
+--- an app whose workspace is not at its place (a disk not mounted, a
+--- folder moved) makes none there: the empty folder would be a workspace
+--- with no users, which takes whoever comes for its admin. It says so, and
+--- leaves the workspace without making one
+test a_workspace_that_is_gone_is_not_made_by_its_app[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    made = mkdir[workspace.base[]]
+    one = test_project['one']
+    assert[one.ok]
+    wa = write['`workspace.base[]`/.app', one]
+    hub = '`slice[one, 0, len[one] - 4]`/hub'
+    made = mkdir[hub]
+    wn = write['`hub`/workspace.json', '{"name": "Hub"}\n']
+    assert[join_workspace[hub].ok]
+    gone = rm[hub]
+    r = open_folder[one]
+    assert[not r.ok]
+    assert['is not at `hub`' in r.reason, r.reason]
+    assert[not note_server[one, 3900].ok]
+    assert[not exists[hub], 'no workspace is made where the one joined was']
+    left = leave_workspace[]
+    assert[left.ok]
+    assert[not exists[hub]]
+    assert[len[projects[]] eq 1, 'the project is a workspace of its own again']
+    assert[note_server[one, 3900].ok]
     gone = rm[workspace.base[]]
