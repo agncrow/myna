@@ -280,7 +280,7 @@ fn _here[]
 
 --- whether a path is a folder of its own, not a link to one
 fn _real_folder[path]
-    r = shell['test -d \'`path`\' && test ! -L \'`path`\' && echo yes || echo no']
+    r = shell['test -d `sq[path]` && test ! -L `sq[path]` && echo yes || echo no']
     if not r.ok
         return false
     return trim[r.stdout] eq 'yes'
@@ -295,7 +295,7 @@ fn _package_linked[mods, name, target]
     --- program started in another folder, a cell's, looks from there)
     if not exists[target]
         return 0
-    done = shell['ln -sfn \'`target`\' \'`link`\'']
+    done = shell['ln -sfn `sq[target]` `sq[link]`']
     return 1
 
 --- Myna's own package, by its whole path: what a project's notebook
@@ -321,7 +321,7 @@ fn _scratch_packages[c]
     root = _here[]
     if root eq ''
         return 0
-    old = shell['test -L \'`mods`\' && rm \'`mods`\'; echo done']
+    old = shell['test -L `sq[mods]` && rm `sq[mods]`; echo done']
     if not exists[mods]
         made = mkdir[mods]
     n = 0
@@ -1236,7 +1236,7 @@ fn versions_at[path]
     none = empty[empty.version eq 'none']
     if not good_path[path] or not in_git[]
         return none
-    r = shell['cd \'`code[]`\' && git log --format=%h%x1f%ci%x1f%s -- \'`trim[path]`\' 2>/dev/null']
+    r = shell['cd `sq[code[]]` && git --literal-pathspecs log --format=%h%x1f%ci%x1f%s -- `sq[trim[path]]` 2>/dev/null']
     if not r.ok
         return none
     if r.status ne 0 or trim[r.stdout] eq ''
@@ -1264,10 +1264,13 @@ fn version_text_at[path, version]
     if not in_git[]
         return error['The code is not in git', 'myna']
     v = trim[version]
+    if v eq ''
+        return error['A version is a commit\'s hash', 'myna']
     for ch in split[v, '']
         if ch not in 'abcdef0123456789'
             return error['A version is a commit\'s hash', 'myna']
-    r = shell['cd \'`code[]`\' && git show \'`v`:`trim[path]`\' 2>/dev/null']
+    named = '`v`:`trim[path]`'
+    r = shell['cd `sq[code[]]` && git show `sq[named]` 2>/dev/null']
     if not r.ok
         return r
     if r.status ne 0
@@ -1287,13 +1290,13 @@ fn version_text[name, version]
 --- repository's top (the scratch project lies inside Myna's checkout,
 --- which is not its repository)
 fn in_git[]
-    r = shell['cd \'`code[]`\' && git rev-parse --show-toplevel 2>/dev/null']
+    r = shell['cd `sq[code[]]` && git rev-parse --show-toplevel 2>/dev/null']
     if not r.ok
         return false
     if r.status ne 0
         return false
     top = trim[r.stdout]
-    here = shell['cd \'`code[]`\' && pwd -P']
+    here = shell['cd `sq[code[]]` && pwd -P']
     if not here.ok
         return false
     return top eq trim[here.stdout]
@@ -1302,7 +1305,7 @@ fn in_git[]
 fn git_branch[]
     if not in_git[]
         return ''
-    r = shell['cd \'`code[]`\' && git rev-parse --abbrev-ref HEAD 2>/dev/null']
+    r = shell['cd `sq[code[]]` && git rev-parse --abbrev-ref HEAD 2>/dev/null']
     if not r.ok
         return ''
     if r.status ne 0
@@ -1310,22 +1313,26 @@ fn git_branch[]
     return trim[r.stdout]
 
 --- what git would commit: a line per changed file, as `git status
---- --short` writes them; '' where nothing changed
+--- --short` writes them (two letters, a space, the file: a first letter
+--- that is a space says the change is not staged); '' where nothing changed
 fn git_status[]
     if not in_git[]
         return ''
-    r = shell['cd \'`code[]`\' && git status --short --untracked-files=all 2>/dev/null']
+    r = shell['cd `sq[code[]]` && git status --short --untracked-files=all 2>/dev/null']
     if not r.ok
         return ''
     if r.status ne 0
         return ''
-    return trim[r.stdout]
+    out = r.stdout
+    while ends[out, '\n']
+        out = slice[out, 0, len[out] - 1]
+    return out
 
 --- a file's changes against the last commit
 fn git_diff[path]
     if not good_path[path] or not in_git[]
         return ''
-    r = shell['cd \'`code[]`\' && git diff --no-color -- \'`trim[path]`\' 2>/dev/null']
+    r = shell['cd `sq[code[]]` && git --literal-pathspecs diff --no-color -- `sq[trim[path]]` 2>/dev/null']
     if not r.ok
         return ''
     if r.status ne 0
@@ -1334,7 +1341,7 @@ fn git_diff[path]
 
 --- a repository made of the code
 fn git_init[]
-    r = shell['cd \'`code[]`\' && git init -q 2>&1']
+    r = shell['cd `sq[code[]]` && git init -q 2>&1']
     if not r.ok
         return error['git init did not run', 'myna']
     if r.status ne 0
@@ -1348,9 +1355,7 @@ fn git_commit[message]
     m = trim[message]
     if m eq ''
         return error['A commit needs a message', 'myna']
-    q = '\''
-    safe = replace[m, q, '']
-    r = shell['cd \'`code[]`\' && git add -A && git commit -q -m \'`safe`\' 2>&1']
+    r = shell['cd `sq[code[]]` && git add -A && git commit -q -m `sq[m]` 2>&1']
     if not r.ok
         return error['git commit did not run', 'myna']
     if r.status ne 0
@@ -1361,7 +1366,7 @@ fn git_commit[message]
 fn git_pull[]
     if not in_git[]
         return error['The code is not in git', 'myna']
-    r = shell['cd \'`code[]`\' && git pull --ff-only 2>&1']
+    r = shell['cd `sq[code[]]` && git pull --ff-only 2>&1']
     if not r.ok
         return error['git pull did not run', 'myna']
     if r.status ne 0
@@ -1371,7 +1376,7 @@ fn git_pull[]
 fn git_push[]
     if not in_git[]
         return error['The code is not in git', 'myna']
-    r = shell['cd \'`code[]`\' && git push 2>&1']
+    r = shell['cd `sq[code[]]` && git push 2>&1']
     if not r.ok
         return error['git push did not run', 'myna']
     if r.status ne 0
@@ -2324,4 +2329,54 @@ test a_data_folder_deep_in_the_project_is_no_code[]
     assert['var/notes.md' in code_files[]]
     assert['var/logs/models/model.json' not in code_files[]]
     assert[not remove_at['var/logs/models/model.json'].ok]
+    gone = rm[base[]]
+
+--- a project whose folder has an apostrophe in its name, and a file and a
+--- commit's words with one, are worked in as any other; a file whose name
+--- holds the shell's own characters runs nothing
+test names_with_an_apostrophe_reach_git_as_they_are[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    p = '`base[]`/Ada\'s work'
+    made = mkdir['`p`/notebooks']
+    w = write['`p`/crowfile', 'name = \'ada\'\n']
+    w = write['`base[]`/.project', p]
+    assert[code[] eq p]
+    f = 'notebooks/what\'s new/it\'s.co'
+    assert[put_text_at[f, 'log[1]\n'].ok, 'the folders above a file are made']
+    assert[not in_git[]]
+    assert[git_init[].ok]
+    assert[in_git[]]
+    who = shell['cd `sq[p]` && git config user.name Ada && git config user.email ada@example.com']
+    trap = 'notebooks/x\'; echo caught > caught.txt; \'.co'
+    assert[put_text_at[trap, 'log[2]\n'].ok]
+    assert[git_commit['don\'t stop: \`date\` "$HOME"'].ok]
+    v = versions_at[f]
+    assert[len[v] eq 1]
+    assert[str[v.change[0]] eq 'don\'t stop: \`date\` "$HOME"', str[v.change[0]]]
+    assert[version_text_at[f, str[v.version[0]]] eq 'log[1]\n']
+    assert[put_text_at[f, 'log[3]\n'].ok]
+    assert['log[3]' in git_diff[f]]
+    assert[len[versions_at[trap]] eq 1]
+    assert[git_diff[trap] eq '']
+    assert[len[code_files[]] eq 3, 'nothing a name said was run: `code_files[]`']
+    gone = rm[base[]]
+
+--- git's words come as git wrote them: the first changed file's letters
+--- with the space before them, and a file whose name has a bracket by that
+--- name alone
+test git_says_what_changed_file_by_file[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    assert[git_init[].ok]
+    who = shell['cd `sq[code[]]` && git config user.name Ada && git config user.email ada@example.com']
+    assert[put_text_at['a.co', '1\n'].ok and put_text_at['b.co', '1\n'].ok and put_text_at['a[bc].co', '1\n'].ok]
+    assert[git_commit['the three'].ok]
+    assert[put_text_at['ab.co', '1\n'].ok]
+    assert[git_commit['another'].ok]
+    assert[len[versions_at['a[bc].co']] eq 1, 'the versions of the file named, not of one its name matches']
+    assert[put_text_at['a.co', '2\n'].ok and put_text_at['b.co', '2\n'].ok]
+    assert[git_status[] eq ' M a.co\n M b.co', git_status[]]
+    assert[not version_text_at['a.co', ' '].ok]
     gone = rm[base[]]
