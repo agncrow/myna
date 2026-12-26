@@ -16,6 +16,7 @@
 use web
 use math
 use myna.workspace
+use myna.projects
 use myna.tracking
 use myna.registry
 use myna.tokens
@@ -29,7 +30,8 @@ fn _q[s]
 
 --- the MLmodel file of a Crow model: its flavor, the program and data it
 --- holds, the run it came from, and the signature of what it takes and
---- answers (each column as `name:type`, MLflow's column types)
+--- answers (each column as `name:type`, MLflow's column types). It is
+--- YAML: an apostrophe in a quoted text is written twice
 fn mlmodel_text[run_id, path, data_name, inputs, outputs]
     nl = '\n'
     cols = for c in inputs
@@ -37,28 +39,43 @@ fn mlmodel_text[run_id, path, data_name, inputs, outputs]
     outs = for c in outputs
         _column_json[c]
     lines = [
-        'artifact_path: `path`',
+        'artifact_path: `_yaml[path]`',
         'flavors:',
         '  crow:',
         '    code: predict.co',
-        '    data: `data_name`',
+        '    data: `_yaml[data_name]`',
         '    predict: predict',
         'model_uuid: `tracking.new_id[]`',
         'run_id: `run_id`',
         'utc_time_created: \'`str[now[]]`\'',
         'signature:',
-        '  inputs: \'[`join[cols, \', \']`]\'',
-        '  outputs: \'[`join[outs, \', \']`]\'',
+        '  inputs: \'[`_twice[join[cols, \', \']]`]\'',
+        '  outputs: \'[`_twice[join[outs, \', \']]`]\'',
         '']
     return join[lines, nl]
 
+fn _twice[words]
+    return replace[words, '\'', '\'\'']
+
+--- a file's name as YAML reads it: as it is, or quoted where one of its
+--- characters would be read as something else
+fn _yaml[name]
+    for ch in split[lower[name], '']
+        if ch not in 'abcdefghijklmnopqrstuvwxyz0123456789_./-'
+            return '\'`_twice[name]`\''
+    return name
+
+--- one column of a signature: its type is what follows the last colon,
+--- its name all before it
 fn _column_json[c]
     pieces = split[c, ':']
-    if len[pieces] lt 2
+    last = len[pieces] - 1
+    if last lt 1
         return '{"type": "double"}'
-    if trim[pieces[0]] eq ''
-        return '{"type": `_q[trim[pieces[1]]]`}'
-    return '{"name": `_q[trim[pieces[0]]]`, "type": `_q[trim[pieces[1]]]`}'
+    named = trim[join[slice[pieces, 0, last], ':']]
+    if named eq ''
+        return '{"type": `_q[trim[pieces[last]]]`}'
+    return '{"name": `_q[named]`, "type": `_q[trim[pieces[last]]]`}'
 
 --- a Crow model kept in a run's files at `path`: its MLmodel, its program
 --- and its data; the path, or why not
@@ -89,6 +106,9 @@ fn is_crow_model[folder]
 
 --- ------------------------------------------------------------- reading
 
+fn _no_texts[]
+    return slice[[''], 0, 0]
+
 fn _texts_of[v]
     found = []
     i = 0
@@ -112,23 +132,60 @@ fn records_of[body]
         return _records_of_split[split_form]
     records = j['dataframe_records']
     if records.ok
+        if type[records] ne 'array'
+            return error['dataframe_records is a list of records', 'invalid']
         return encode[records]
     for key in ['instances', 'inputs']
         given = j[key]
         if given.ok
-            t = trim[encode[given]]
-            if starts[t, '[']
-                return t
-            return '[`t`]'
+            if type[given] eq 'array'
+                return encode[given]
+            if type[given] eq 'map'
+                return _records_of_columns[given]
+            return '[`encode[given]`]'
     return error['a scoring request holds dataframe_split, dataframe_records, instances or inputs', 'invalid']
 
+--- a map of columns, each the list of its values, as a record a row; a
+--- map that holds anything else is one record
+fn _records_of_columns[given]
+    names = _no_texts[]
+    columns = []
+    for k in keys[given]
+        column = given[k]
+        if not column.ok
+            return '[`encode[given]`]'
+        if type[column] ne 'array'
+            return '[`encode[given]`]'
+        names = push[names, _q[k]]
+        columns = push[columns, _texts_of[column]]
+    if len[names] eq 0
+        return '[`encode[given]`]'
+    n = len[columns[0]]
+    for c in columns
+        if len[c] ne n
+            return error['the columns of inputs are lists of one length', 'invalid']
+    rows = _no_texts[]
+    i = 0
+    while i lt n
+        pairs = for k in range[len[names]]
+            '`names[k]`: `columns[k][i]`'
+        rows = push[rows, '{`join[pairs, \', \']`}']
+        i = i + 1
+    return '[`join[rows, \', \']`]'
+
 fn _records_of_split[s]
+    if type[s] ne 'map'
+        return error['dataframe_split is a map of columns and data', 'invalid']
     cols = s['columns']
     data = s['data']
     if not data.ok
         return error['dataframe_split holds no data', 'invalid']
+    if type[data] ne 'array'
+        return error['the data of dataframe_split is a list of rows', 'invalid']
     names = []
     if cols.ok
+        if type[cols] ne 'array'
+            return error['the columns of dataframe_split are a list of names', 'invalid']
         names = for t in _texts_of[cols]
             t
     rows = []
@@ -136,9 +193,14 @@ fn _records_of_split[s]
     while i lt len[data]
         row = data[i]
         i = i + 1
+        --- (a row left out would shift every prediction after it)
         if not row.ok
-            continue
+            return error['row `i` of dataframe_split is no list of values', 'invalid']
+        if type[row] ne 'array'
+            return error['row `i` of dataframe_split is no list of values', 'invalid']
         cells = _texts_of[row]
+        if cols.ok and len[cells] gt len[names]
+            return error['row `i` of dataframe_split holds `len[cells]` values for `len[names]` columns', 'invalid']
         pairs = []
         for k in range[len[cells]]
             name = '`k`'
@@ -164,6 +226,13 @@ fn _driver[]
         '']
     return join[lines, nl]
 
+--- the words before a program that stop it `limit` seconds on, and with it
+--- every program it began (its process group): a model that starts Python
+--- leaves none running. The server stopped while it waits stops them too
+fn _within[limit]
+    perl = 'my $limit = shift; my $kid = fork // exit 126; if (!$kid) { setpgrp; exec @ARGV; exit 127 } my $end = sub { kill "KILL", -$kid; waitpid $kid, 0; exit 142 }; $SIG{$_} = $end for qw(ALRM INT TERM HUP); alarm $limit; waitpid $kid, 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)'
+    return 'perl -e \'`perl`\' `limit`'
+
 --- a model's predictions for the rows (the JSON text of a list of
 --- records): the JSON text of the list it answers, or why not
 fn predict_in[folder, rows, limit]
@@ -172,12 +241,12 @@ fn predict_in[folder, rows, limit]
     if not exists['`workspace.home[]`/.serving']
         made = mkdir['`workspace.home[]`/.serving']
     place = '`workspace.home[]`/.serving/`tracking.new_id[]`'
-    copied = shell['cp -R \'`folder`\' \'`place`\'']
+    copied = shell['cp -R `projects.sq[folder]` `projects.sq[place]`']
     if copied.status ne 0
         return error['the model was not copied: `trim[copied.stderr]`', 'invalid']
     w1 = write['`place`/input.json', rows]
     w2 = write['`place`/_serve.co', _driver[]]
-    r = shell['cd \'`place`\' && perl -e \'alarm shift; exec @ARGV\' `limit` crow run -i _serve.co 2>&1']
+    r = shell['cd `projects.sq[place]` && `_within[limit]` crow run -i _serve.co 2>&1']
     gone = rm[place]
     if not r.ok
         return error[r.reason, 'invalid']
@@ -188,6 +257,9 @@ fn predict_in[folder, rows, limit]
             if starts[answer, 'error:']
                 return error['predict stopped: `answer`', 'invalid']
             return answer
+    --- (what `_within` answers for a program it stopped)
+    if r.status eq 142
+        return error['predict took more than `limit` seconds and was stopped', 'invalid']
     return error['predict answered nothing: `trim[said]`', 'invalid']
 
 --- the predictions of a registered model's version (a number, `latest`,
@@ -196,16 +268,19 @@ fn score[name, ref, body]
     rows = records_of[body]
     if not rows.ok
         return rows
-    named = ref
-    if starts[named, '@']
-        named = slice[named, 1, len[named]]
-    folder = registry.model_folder[name, named]
+    folder = registry.model_folder[name, _bare_ref[ref]]
     if not folder.ok
         return folder
     p = predict_in[folder, rows, 60]
     if not p.ok
         return p
     return '{"predictions": `p`}'
+
+--- a version's reference, its alias without the @
+fn _bare_ref[ref]
+    if starts[ref, '@']
+        return slice[ref, 1, len[ref]]
+    return ref
 
 --- the route a registered model is served at: the scoring server's
 --- `/invocations`, under the model's name and a version's reference
@@ -324,7 +399,7 @@ fn classifier_scores[truth, predicted]
 --- predictions asked, scored as a regressor or a classifier, each score
 --- logged as a metric of the run given; the scores, or why not
 fn evaluate[name, ref, rows, truth, model_type, run_id]
-    folder = registry.model_folder[name, ref]
+    folder = registry.model_folder[name, _bare_ref[ref]]
     if not folder.ok
         return folder
     p = predict_in[folder, rows, 120]
@@ -339,6 +414,8 @@ fn evaluate[name, ref, rows, truth, model_type, run_id]
     if run_id ne ''
         for s in scores
             m = tracking.log_metric[run_id, s.key, s.value, 0]
+            if not m.ok
+                return m
     return scores
 
 test models_are_saved_served_and_scored[]
@@ -386,4 +463,71 @@ test models_are_saved_served_and_scored[]
     ev = evaluate['doubler', '1', '[{"x": 1}, {"x": 2}]', [2.5, 4.0], 'regressor', one]
     assert[ev[0].value eq 0.125]
     assert[tracking.history[one, 'max_error'][0].value eq 0.5]
+    gone = rm[workspace.code[]]
+
+test what_is_no_scoring_request_is_refused_with_why[]
+    --- (each had stopped the call, or been asked as if it were rows)
+    for body in [
+        '{"dataframe_split": 5}',
+        '{"dataframe_split": {"columns": ["a"], "data": 5}}',
+        '{"dataframe_split": {"columns": "a", "data": [[1]]}}',
+        '{"dataframe_split": {"columns": ["a"], "data": [1, 2]}}',
+        '{"dataframe_split": {"columns": ["a"], "data": [[1], null, [3]]}}',
+        '{"dataframe_split": {"columns": ["a"], "data": [[1, 2]]}}',
+        '{"dataframe_records": {"a": 1}}',
+        '{"inputs": {"a": [1, 2], "b": [3]}}']
+        assert[records_of[body].kind eq 'invalid', body]
+    assert[records_of['{"dataframe_split": {"data": [[1, "x"]]}}'] eq '[{"0": 1, "1": "x"}]']
+
+test inputs_given_by_column_are_a_row_each[]
+    assert[records_of['{"inputs": {"a": [1, 2], "b": ["x", null]}}'] eq '[{"a": 1, "b": "x"}, {"a": 2, "b": null}]']
+    --- one value a name is one row, as it was sent
+    assert[records_of['{"inputs": {"a": 1, "b": [2, 3]}}'] eq '[{"a":1,"b":[2,3]}]']
+
+test a_model_s_file_is_yaml_whatever_its_names_hold[]
+    t = mlmodel_text['r1', 'Ada\'s model', 'weights.txt', ['owner\'s age:double', 'ratio a:b:long', ':double'], []]
+    assert['artifact_path: \'Ada\'\'s model\'\n' in t and '    data: weights.txt\n' in t]
+    assert['"name": "owner\'\'s age"' in t]
+    assert['{"name": "ratio a:b", "type": "long"}' in t]
+
+test a_model_whose_path_holds_an_apostrophe_is_served_and_scored[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    one = tracking.start_run['houses', 'double']
+    code = 'fn predict[rows]\n    out = []\n    i = 0\n    while i lt len[rows]\n        out = push[out, 1.5]\n        i = i + 1\n    return out\n'
+    saved = save_model[one, 'Ada\'s model', code, '', '', [], []]
+    v = registry.register[one, 'Ada\'s model', 'hers']
+    a = registry.set_alias['hers', 'champion', 1]
+    s = score['hers', '@champion', '{"inputs": [1, 2]}']
+    assert[s eq '{"predictions": [1.5,1.5]}']
+    ev = evaluate['hers', '@champion', '[1, 2]', [1.5, 1.5], 'regressor', one]
+    assert[ev[0].value eq 0.0]
+    --- scores that cannot be logged are not answered as if they were
+    d = tracking.delete_run[one]
+    assert[evaluate['hers', '1', '[1, 2]', [1.5, 1.5], 'regressor', one].kind eq 'invalid']
+    gone = rm[workspace.code[]]
+
+test a_model_that_does_not_end_is_stopped_with_all_it_began[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    slow = tracking.start_run['houses', 'slow']
+    --- (the program it begins says which it is, beside `.serving`)
+    code = 'fn predict[rows]\n    s = shell[\'echo $$ > ../../begun; exec sleep 600\']\n    return [1.0]\n'
+    saved = save_model[slow, 'model', code, '', '', [], []]
+    folder = registry.source_place['runs:/`slow`/model', slow]
+    begun = '`workspace.home[]`/begun'
+    limit = 3
+    p = predict_in[folder, '[1]', limit]
+    --- (given longer where the machine is too busy to have begun it)
+    while not exists[begun] and limit lt 100
+        limit = limit * 4
+        p = predict_in[folder, '[1]', limit]
+    assert['more than `limit` seconds' in p.reason, p.reason]
+    kid = trim[read[begun]]
+    left = shell['for i in 1 2 3 4 5; do kill -0 `kid` 2>/dev/null || exit 0; sleep 0.2; done; kill `kid`; exit 1']
+    assert[left.status eq 0, 'the program the model began was left running']
     gone = rm[workspace.code[]]
