@@ -1,5 +1,6 @@
 #!/bin/bash
-# Myna's tests: every part's blocks, interpreted and then compiled.
+# Myna's tests: every part's blocks, interpreted, and those of three parts
+# (the schedules, MLflow's API, the experiments) compiled too.
 #
 #   ./test.sh [crow]
 #
@@ -11,7 +12,7 @@ set -euo pipefail
 crow="${1:-crow}"
 cd "$(dirname "$0")"
 export MYNA_DATA=test_data
-parts="myna/tally.co myna/workspace.co myna/engine.co myna/queries.co myna/tiles.co myna/projects.co myna/access.co myna/tokens.co myna/schedules.co myna/tracking.co myna/search.co myna/registry.co myna/traces.co myna/mlapi.co myna/charts.co myna/experiments.co myna/serving.co myna/drawn.co"
+parts="myna/tally.co myna/workspace.co myna/engine.co myna/queries.co myna/tiles.co myna/projects.co myna/access.co myna/tokens.co myna/schedules.co myna/host.co myna/workbench.co myna/design.co myna/tracking.co myna/search.co myna/registry.co myna/traces.co myna/mlapi.co myna/charts.co myna/experiments.co myna/serving.co myna/drawn.co tests/saves.co docs/book/site.co"
 for part in $parts; do
     echo "== $part"
     "$crow" test "$part"
@@ -41,6 +42,16 @@ if [ -e drawn/crow_modules/lory ] && [ -e drawn/crow_modules/kite ] && [ -e draw
     done
 else
     echo "== drawn/ skipped: Lory, Kite and Lory's window are not all installed in drawn/crow_modules/ (cd drawn && crow install)"
+fi
+# the Code page's editor in a real browser (its widget and the program it
+# mounts, built for the web first), against a stand-in for the page
+chrome="${MYNA_CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+if [ "${SKIP_BROWSER:-}" != 1 ] && [ -f tests/editor/browser.py ] && [ -e drawn/crow_modules/lory ] && [ -x "$chrome" ]; then
+    echo "== tests/editor/browser.py"
+    (cd drawn && "$crow" build --target web edit.co)
+    python3 -I tests/editor/browser.py
+else
+    echo "== tests/editor/browser.py skipped: SKIP_BROWSER=1, or Lory is not installed in drawn/crow_modules/, or there is no Chrome (\$MYNA_CHROME names another)"
 fi
 # a model trained, tracked, registered, evaluated and served, every number
 # held to the same model trained in Python (needs scikit-learn: the venv

@@ -365,7 +365,11 @@ the tables its programs and notebooks write.
 ./test.sh
 ```
 
-runs every part's blocks, interpreted and then compiled. It then holds a
+runs every part's blocks interpreted, and those of the schedules, MLflow's
+API and the experiments compiled too. Where Lory is installed in `drawn/`,
+it types in the Code page's editor in a real browser, against a stand-in
+for the page (`tests/editor/browser.py`; `SKIP_BROWSER=1` leaves it out).
+It then holds a
 model trained, served and evaluated in Myna to the same model trained in
 Python (`tests/mlflow/house_prices.py`, which needs scikit-learn). The
 tests make and remove a workspace of their own, `test_data/`, and refuse

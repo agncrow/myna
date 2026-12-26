@@ -1,9 +1,9 @@
 # How Experiments and Models Are Tested
 
-`./test.sh` runs every part's test blocks, interpreted and then compiled
-for the pages. The parts are tracking, search, registry, traces, mlapi,
-charts, experiments, runs, serving and models. It then runs two checks
-against Python:
+`./test.sh` runs every part's test blocks interpreted: tracking, search,
+registry, traces, mlapi, charts, experiments and serving, and the pages'
+own code. Those of mlapi and experiments it runs compiled too. It then
+runs two checks against Python:
 
 - **`tests/mlflow/house_prices.co`** makes 200 houses (area, rooms and
   age, giving a price with a fixed noise), holding every fifth one out.
@@ -26,7 +26,7 @@ against Python:
   scikit-learn (`~/.venvs/mlflow`, or `MYNA_PYTHON`).
 
 `tests/mlflow/client_check.py` drives MLflow's own Python client
-(`pip install mlflow`) against a running Myna through 25 checks:
+(`pip install mlflow`) against a running Myna:
 
 - experiments, runs, params and metric history, tags and search;
 - artifacts, and a scikit-learn model logged as files;
