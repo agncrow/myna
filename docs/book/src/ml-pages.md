@@ -7,6 +7,10 @@ primary buttons, and a modal for every create or rename.
 
 - **Experiments** (`/experiments`): the experiments on the left, the
   chosen one's runs on the right.
+  - The page opens with the newest experiment picked, or the one its
+    address names, and stays on it while others are made. New and Rename
+    open modals; Rename and Delete act on the experiment shown, and after
+    a Delete the newest left is shown.
   - The **Runs** tab is a table: run, created, duration, status, user,
     then a column for each metric (its latest value) and each param. A
     metric's column sorts as numbers, and one named as another column is
@@ -15,8 +19,7 @@ primary buttons, and a modal for every create or rename.
     rows. You can filter with MLflow's search grammar
     (`metrics.rmse < 6000 and params.lr = '0.3'`), sort by any column,
     show deleted runs and restore them, pick runs, delete them, compare
-    them, or chart them. New and Rename open modals; Rename and Delete act
-    on the experiment picked in the list, and say so where none is.
+    them, or chart them.
   - The **Models** tab lists the logged models.
   - The **Traces** tab lists the traces. Opening one shows its spans as a
     tree, each with a time bar, and the picked span's inputs and outputs.
