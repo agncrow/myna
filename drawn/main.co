@@ -108,14 +108,43 @@ fn _number[v]
         return nan
     n
 
+--- the place of what is picked once its list is read again: where its id
+--- stands now, -1 where it is gone
+fn _still_at[ids, pick, now_ids]
+    if pick lt 0 or pick gte len[ids]
+        return -1
+    _index_of[now_ids, ids[pick]]
+
 --- the experiments, as a table's rows
 fn read_exps[a, j]
+    was = a.exp_ids
     a.exps = _no_rows[]
     a.exp_ids = _no_texts[]
     if 'experiments' in j
         for x in j.experiments
             a.exps = push[a.exps, [_plain[x.name], _plain[x.experiment_id], _plain[x.lifecycle_stage]]]
             a.exp_ids = push[a.exp_ids, _plain[x.experiment_id]]
+    if a.exp_pick lt 0
+        return a
+    a.exp_pick = _still_at[was, a.exp_pick, a.exp_ids]
+    if a.exp_pick lt 0
+        return _runs_let_go[a]
+    a
+
+--- the runs of the experiment picked before let go, and the run picked
+--- among them
+fn _runs_let_go[a]
+    a.runs = _no_rows[]
+    a.run_ids = _no_texts[]
+    a.run_keys = _no_rows[]
+    a.run_points = _no_points[]
+    _forgot[_run_let_go[a], 'runs:']
+
+fn _run_let_go[a]
+    a.run_pick = -1
+    a.metric = ''
+    a.steps = _no_numbers[]
+    a.values = _no_numbers[]
     a
 
 --- a run's value of `key` among its pairs (`metrics` or `params`), else nan
@@ -128,12 +157,13 @@ fn _value_of[pairs, key]
 --- the runs of an experiment: a row each (name, status, its metrics), and
 --- each run's place in three dimensions
 fn read_runs[a, j]
+    was = a.run_ids
     a.runs = _no_rows[]
     a.run_ids = _no_texts[]
     a.run_keys = _no_rows[]
     a.run_points = _no_points[]
     if 'runs' not in j
-        return a
+        return _run_let_go[a]
     --- (the first two parameters and the first metric any run has place
     --- the runs in space)
     params = _no_texts[]
@@ -171,6 +201,11 @@ fn read_runs[a, j]
         if 'metrics' in r.data and len[metrics] gt 0
             y = _value_of[r.data.metrics, metrics[0]]
         a.run_points = push[a.run_points, [x, y, z]]
+    if a.run_pick lt 0
+        return a
+    a.run_pick = _still_at[was, a.run_pick, a.run_ids]
+    if a.run_pick lt 0
+        return _run_let_go[a]
     a
 
 --- a metric's history: its steps and values
@@ -195,6 +230,7 @@ fn read_models[a, j]
     a
 
 fn read_tables[a, j]
+    was = a.table_names
     a.tables = _no_rows[]
     a.table_names = _no_texts[]
     for t in j
@@ -203,6 +239,7 @@ fn read_tables[a, j]
             cols = push[cols, _plain[c]]
         a.tables = push[a.tables, [_plain[t.name], _plain[t.rows], _some[cols, 5], _plain[t.origin]]]
         a.table_names = push[a.table_names, _plain[t.name]]
+    a.table_pick = _still_at[was, a.table_pick, a.table_names]
     a
 
 --- the first `n` of the names, and how many more there are (a table of
@@ -239,6 +276,7 @@ fn names_of[o]
     found
 
 fn read_books[a, j]
+    was = _names[a.books]
     a.books = _no_rows[]
     a.book_sources = _no_rows[]
     for b in j
@@ -250,18 +288,45 @@ fn read_books[a, j]
             srcs = push[srcs, _plain[s]]
         a.books = push[a.books, [_plain[b.name], str[len[srcs]], every, _plain[b.next]]]
         a.book_sources = push[a.book_sources, srcs]
+    a.book_pick = _still_at[was, a.book_pick, _names[a.books]]
     a
 
 fn read_jobs[a, j]
+    was = a.job_runs
     a.jobs = _no_rows[]
     a.job_runs = _no_texts[]
     for r in j
         a.jobs = push[a.jobs, [_plain[r.run], _plain[r.notebook], _plain[r.at], _plain[r.status], '`r.ms` ms']]
         a.job_runs = push[a.job_runs, _plain[r.run]]
+    a.job_pick = _still_at[was, a.job_pick, a.job_runs]
     a
+
+--- whether an answer is of what is picked now: another experiment, table
+--- or run may have been picked while it was on its way
+fn _of_the_pick[a, id]
+    what = split[id, ':'][0]
+    if what eq 'runs' or what eq 'hist'
+        if a.exp_pick lt 0 or a.exp_pick gte len[a.exp_ids]
+            return false
+        if what eq 'runs'
+            return id eq 'runs:`a.exp_ids[a.exp_pick]`'
+        if a.run_pick lt 0 or a.run_pick gte len[a.run_ids]
+            return false
+        return id eq 'hist:`a.run_ids[a.run_pick]`:`a.metric`'
+    if what eq 'rows'
+        if a.table_pick lt 0 or a.table_pick gte len[a.table_names]
+            return false
+        return id eq 'rows:`a.table_names[a.table_pick]`'
+    if what eq 'out'
+        if a.job_pick lt 0 or a.job_pick gte len[a.job_runs]
+            return false
+        return id eq 'out:`a.job_runs[a.job_pick]`'
+    true
 
 --- an answer read into the workbench, by what was asked
 fn answered[a, id, status, body]
+    if not _of_the_pick[a, id]
+        return a
     if status ne 200
         a.status = '`id`: Myna answered `status`'
         return a
@@ -274,6 +339,9 @@ fn answered[a, id, status, body]
         a.job_output = split[body, '\n']
         return a
     j = json[body]
+    if not j.ok
+        a.status = '`id`: what Myna answered could not be read'
+        return a
     if what eq 'exps'
         return read_exps[a, j]
     if what eq 'runs'
@@ -436,10 +504,7 @@ fn applied[a, ev]
             pick = _index_of[_names[a.exps], ev.words]
         if pick ne a.exp_pick
             a.exp_pick = pick
-            a.run_pick = -1
-            a.metric = ''
-            a.runs = _no_rows[]
-            a.run_points = _no_points[]
+            a = _runs_let_go[a]
     --- (a run picked in the table, or its ball in space)
     if ev.id eq 'runs' or (ev.id eq 'space' and ev.act eq 'choose')
         a = run_picked[a, int[ev.num]]
@@ -452,11 +517,13 @@ fn applied[a, ev]
         a.table_pick = int[ev.num]
         a.table_cols = _no_texts[]
         a.table_rows = _no_rows[]
+        a = _forgot[a, 'rows:']
     if ev.id eq 'books'
         a.book_pick = int[ev.num]
     if ev.id eq 'jobs'
         a.job_pick = int[ev.num]
         a.job_output = _no_texts[]
+        a = _forgot[a, 'out:']
     a
 
 --- a run picked, in the table or in space: its first metric is the one
@@ -474,7 +541,8 @@ fn run_picked[a, i]
     _forgot[a, 'hist:']
 
 --- what was asked for under ids beginning `prefix`, asked for again the
---- next time it is wanted
+--- next time it is wanted: what is picked is always asked for anew, since
+--- what was shown of it was let go when another was picked
 fn _forgot[a, prefix]
     kept = _no_texts[]
     for was in a.asked
@@ -774,6 +842,106 @@ test a_run_picked_again_has_its_history_asked_for_again[]
     b.run_pick eq 1
     b.metric eq 'rmse'
     len[b.steps] eq 0
+
+--- the workbench with two experiments read, two tables and two runs of
+--- notebooks
+fn _two_of_each[]
+    a = answered[fresh[], 'exps', 200, '{"experiments": [{"experiment_id": "1", "name": "houses", "lifecycle_stage": "active"}, {"experiment_id": "2", "name": "flats", "lifecycle_stage": "active"}]}']
+    a = answered[a, 'tables', 200, '[{"name": "orders", "rows": 1, "columns": ["item"], "origin": "notebooks"}, {"name": "bars", "rows": 1, "columns": ["day"], "origin": "notebooks"}]']
+    answered[a, 'jobs', 200, '[{"run": 7, "notebook": "daily", "at": "now", "status": "ok", "ms": 5}, {"run": 6, "notebook": "daily", "at": "then", "status": "ok", "ms": 5}]']
+
+--- what is asked for once something is picked
+fn _asks_after[a, id, words, num]
+    a.waiting = _no_asks[]
+    wants[applied[a, gui.Event[id, 'choose', words, num]]]
+
+fn _asked_ids[a]
+    ids = _no_texts[]
+    for q in a.waiting
+        ids = push[ids, q.id]
+    ids
+
+--- an experiment, a table or a run picked a second time is read again:
+--- what was shown of it was let go when another was picked (the page had
+--- said "This experiment has no runs yet" of one that has)
+test what_is_picked_a_second_time_is_read_again[]
+    runs = '{"runs": [{"info": {"run_id": "r1", "status": "FINISHED"}, "data": {}}]}'
+    a = _asks_after[_two_of_each[], 'exps', 'houses', 0.0]
+    a = answered[a, 'runs:1', 200, runs]
+    a.run_ids eq ['r1']
+    a = _asks_after[a, 'exps', 'flats', 1.0]
+    a = _asks_after[a, 'exps', 'houses', 0.0]
+    _asked_ids[a] eq ['runs:1']
+    _none_note[a, 'runs:1', a.runs, 'none'].words eq 'reading…'
+    b = _two_of_each[]
+    b.tab = 'catalog'
+    b = answered[_asks_after[b, 'tables', 'orders', 0.0], 'rows:orders', 200, '[{"item": "pears"}]']
+    b.table_rows eq [['pears']]
+    b = _asks_after[_asks_after[b, 'tables', 'bars', 1.0], 'tables', 'orders', 0.0]
+    'rows:orders' in _asked_ids[b]
+    d = _two_of_each[]
+    d.tab = 'jobs'
+    d = answered[_asks_after[d, 'jobs', '7', 0.0], 'out:7', 200, 'done']
+    d.job_output eq ['done']
+    d = _asks_after[_asks_after[d, 'jobs', '6', 1.0], 'jobs', '7', 0.0]
+    'out:7' in _asked_ids[d]
+
+--- an answer that comes once another is picked is not shown as the
+--- other's
+test a_late_answer_is_not_shown_as_anothers[]
+    a = _asks_after[_asks_after[_two_of_each[], 'exps', 'houses', 0.0], 'exps', 'flats', 1.0]
+    a = answered[a, 'runs:2', 200, '{"runs": [{"info": {"run_id": "r2", "status": "FINISHED"}, "data": {}}]}']
+    a = answered[a, 'runs:1', 200, '{"runs": [{"info": {"run_id": "r1", "status": "FINISHED"}, "data": {}}]}']
+    a.run_ids eq ['r2']
+    b = _two_of_each[]
+    b.tab = 'catalog'
+    b = _asks_after[_asks_after[b, 'tables', 'orders', 0.0], 'tables', 'bars', 1.0]
+    b = answered[answered[b, 'rows:bars', 200, '[{"day": "monday"}]'], 'rows:orders', 200, '[{"item": "pears"}]']
+    b.table_rows eq [['monday']]
+    d = _two_of_each[]
+    d.tab = 'jobs'
+    d = _asks_after[_asks_after[d, 'jobs', '7', 0.0], 'jobs', '6', 1.0]
+    d = answered[answered[d, 'out:6', 200, 'six'], 'out:7', 200, 'seven']
+    d.job_output eq ['six']
+
+--- what is picked stays picked by its name as a list is read again, in
+--- another order or shorter, and is let go where it is gone (the page had
+--- shown what then stood at its place, or stopped where nothing did)
+test a_pick_is_kept_by_its_name_as_a_list_is_read_again[]
+    a = _asks_after[_two_of_each[], 'exps', 'flats', 1.0]
+    a = answered[a, 'runs:2', 200, '{"runs": [{"info": {"run_id": "r2", "status": "FINISHED"}, "data": {"metrics": [{"key": "rmse", "value": 0.5}]}}, {"info": {"run_id": "r3", "status": "FINISHED"}, "data": {"metrics": [{"key": "rmse", "value": 0.5}]}}]}']
+    a = applied[a, gui.Event['runs', 'choose', 'r3', 1.0]]
+    a = applied[a, gui.Event['refresh', 'press', '', 0.0]]
+    a = answered[a, 'exps', 200, '{"experiments": [{"experiment_id": "3", "name": "boats", "lifecycle_stage": "active"}, {"experiment_id": "1", "name": "houses", "lifecycle_stage": "active"}, {"experiment_id": "2", "name": "flats", "lifecycle_stage": "active"}]}']
+    a.exps[a.exp_pick][0] eq 'flats'
+    a = answered[a, 'runs:2', 200, '{"runs": [{"info": {"run_id": "r3", "status": "FINISHED"}, "data": {"metrics": [{"key": "rmse", "value": 0.5}]}}]}']
+    a.run_ids[a.run_pick] eq 'r3'
+    --- (the experiment picked is gone)
+    a = answered[a, 'exps', 200, '{"experiments": [{"experiment_id": "1", "name": "houses", "lifecycle_stage": "active"}]}']
+    a.exp_pick eq -1
+    a.run_pick eq -1
+    len[a.runs] eq 0
+    s = step[lory.begin[_frame['', '']], a]
+    len[s.c.verts] gt 0
+    --- (a table and a run of a notebook)
+    b = _two_of_each[]
+    b.tab = 'catalog'
+    b = _asks_after[b, 'tables', 'bars', 1.0]
+    b = answered[b, 'tables', 200, '[{"name": "orders", "rows": 1, "columns": ["item"], "origin": "notebooks"}]']
+    b.table_pick eq -1
+    s = step[lory.begin[_frame['', '']], b]
+    len[s.c.verts] gt 0
+    d = _two_of_each[]
+    d.tab = 'jobs'
+    d = answered[_asks_after[d, 'jobs', '7', 0.0], 'jobs', 200, '[{"run": 8, "notebook": "daily", "at": "now", "status": "ok", "ms": 5}, {"run": 7, "notebook": "daily", "at": "then", "status": "ok", "ms": 5}]']
+    d.job_runs[d.job_pick] eq '7'
+
+--- an answer that is not what was asked for (a page of a proxy's in place
+--- of it) is said, and what the workbench holds stays
+test an_answer_that_cannot_be_read_is_said[]
+    s = step[lory.begin[_frame['', _answer['exps', '<html>sign in</html>']]], _two_of_each[]]
+    len[s.a.exps] eq 2
+    'could not be read' in s.a.status
 
 --- a table with no rows says whether they are being read or there are
 --- none, and a catalog table of many columns names its first few
