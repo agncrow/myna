@@ -146,9 +146,14 @@ fn _steps_in[col]
         _step_of[c]
     return found
 
+--- the numbers of a log's column, 0 where a cell holds none. The column is
+--- made floats before its cells are read one by one: compiled, a cell of a
+--- frame read from a log comes as a parsed value, which can be neither NaN
+--- nor infinite, and a loss that had run off was read back as 0
 fn floats_in[col]
-    found = for c in col
-        _float_of[c]
+    held = fill[frame.new[v = float[col]], 'v', 0.0]
+    found = for c in held.v
+        c
     return found
 
 fn _truth_of[c]

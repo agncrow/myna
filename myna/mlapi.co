@@ -2015,6 +2015,9 @@ test a_metric_that_is_no_number_is_refused_and_a_step_below_zero_kept[]
         assert[one eq '{}', said]
     h = json[api_metric_history[json['{"run_id": "`r.id`", "metric_key": "loss"}']]]
     assert[len[h.metrics] eq 5 and '`h.metrics[0].step`' eq '-1' and '`h.metrics[4].value`' eq '2']
+    kept = for m in h.metrics
+        '`m.value`'
+    assert[join[kept, ' '] eq 'NaN Infinity -Infinity 0.5 2', 'a value that is no number, or endless, comes back as it was logged']
     gone = rm[workspace.code[]]
 
 test a_batch_keeps_each_metric_s_model_and_gives_a_parameter_one_value[]
