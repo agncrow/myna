@@ -30,7 +30,9 @@ Under each cell are its output, its status and how long it took:
 - A stop or a refusal is shown under the cell it names, by the cell's
   own line, and the cells after it are skipped.
 - A run that takes longer than the project allows (60 seconds unless
-  Settings says otherwise) is stopped.
+  Settings says otherwise) is stopped, with every program it had started.
+- A run's output is kept to its first million bytes and its last lines;
+  how much was left out between is said there.
 - The side panel names the variables the cells left and the tables they
   read and write.
 

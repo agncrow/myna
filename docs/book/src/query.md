@@ -3,10 +3,13 @@
 ## The Catalog
 
 The Catalog (`/catalog`) lists the open project's tables, each a Magpie
-log in its data folder, with their columns and their latest rows. The
-tables other projects of the workspace share with it are listed apart,
-each named `project:table` ([Sharing tables](workspace.md)). **Query
-this table** opens the Query page on it.
+log in its data folder, with their rows and columns; the one picked shows
+its first thousand rows, each the newest of its key. A table with a
+damaged file is listed with no rows, and says what is wrong with it when
+it is picked. The tables other projects of the workspace share with it
+are listed apart, each named `project:table`
+([Sharing tables](workspace.md)). **Query this table** opens the Query
+page on it.
 
 ## Query
 

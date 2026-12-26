@@ -45,4 +45,6 @@ A notebook cell `use myna.tracking` (and `myna.registry`,
 | `serving.evaluate[name, ref, rows, truth, kind, run]` | Scores a version on rows against the truth, logging each score to the run |
 | `serving.score[name, ref, body]` | Asks a version for predictions, as the HTTP endpoint does |
 
-`tests/mlflow/house_prices.co` uses every one of them on sample data.
+`tests/mlflow/house_prices.co` uses most of them on sample data: a run's
+params, metrics and tags, a model saved, registered under an alias,
+evaluated and asked.

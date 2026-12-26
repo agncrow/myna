@@ -18,6 +18,8 @@ open:
 | `_projects` | its projects: each one's name, its folder and its data folder |
 | `_servers` | where each project's own server answers |
 | `_users`, `_grants` | who may sign in, and their grants on projects |
+| `_tokens` | the tokens that call its routes: their hashes |
+| `_prefs` | what each reader prefers: the theme, the sidebar |
 | `_shares` | the tables its projects share |
 | `scratch/` | the scratch project: a `crowfile`, `myna.json`, `notebooks/`, `queries/`, `data/` |
 
@@ -51,11 +53,21 @@ A workspace has one server of its own and one per app:
   package) holds its own project for as long as it runs. Nothing closes
   that project, and the server opens no other.
 
-An app is a workspace of its own until it joins one. **Join**, on the
-app's Projects page, takes the workspace's folder by its whole path —
-the `myna_data` folder of the workspace's own server. From then on the
-app reads the workspace's users, grants, projects and shares, and
-**Leave** undoes it.
+An app is a workspace of its own until it joins one, by a program run in
+the app's folder that names the workspace's folder, the `myna_data` of
+the workspace's own server, by its whole path:
+
+```crow,ignore
+use myna.projects
+
+joined = projects.join_workspace['/Users/ann/myna/myna_data']
+```
+
+From then on the app reads the workspace's users, grants, projects and
+shares, and `projects.leave_workspace[]` undoes it. A project belongs to
+one workspace: joining another leaves the one before. An app started with
+`MYNA_WORKSPACE` naming the folder is in that workspace for as long as it
+runs.
 
 A project is known in its workspace by its name, the `name` of its
 `myna.json`. The workspace holds one folder per name: a second folder

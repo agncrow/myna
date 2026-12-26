@@ -9,15 +9,24 @@ curl -fsSL https://raw.githubusercontent.com/agncrow/crow/main/install.sh | bash
 ```
 
 [the Crow Book](https://agncrow.github.io/crow/) says more. Then get
-Myna, install Magpie (its one dependency, pinned by `crow.lock`) and
-start it:
+Myna and, beside it, Lory's repository, whose `packages/kit` is what the
+pages are drawn with; install the packages and start it:
 
 ```text
 git clone https://github.com/agncrow/myna
+git clone https://github.com/agncrow/lory
 cd myna
 crow install
+ln -s ../../lory/packages/design crow_modules/design
+ln -s ../../finch/packages/market crow_modules/market
 crow run main.co
 ```
+
+`crow install` fetches Magpie, pinned by `crow.lock`, and links the kit.
+The two links after it are packages that Myna reads and its crowfile does
+not name yet: Lory's `packages/design`, which reads a page's design, and
+Finch's `packages/market`, which knows the days the NYSE trades (Finch's
+repository lies beside Myna's too).
 
 `crow run main.co` builds the compiled program and serves it on
 <http://localhost:3800>. The first build takes a few minutes; an edit

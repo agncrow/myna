@@ -89,6 +89,8 @@ records it reads are the workspace's folder's:
 | `_users` | who may sign in, each with a workspace role: admin or member |
 | `_grants` | a user's role on a project: viewer, editor or owner |
 | `_shares` | a table of one project shared with another, or with every project |
+| `_tokens` | who may call a route: a token's hash, its user, what it is for |
+| `_prefs` | what a reader prefers: the theme, whether the sidebar is closed |
 
 **A workspace has one server of its own, and one per app.** The
 workspace's own server is Myna's (`crow run main.co` in Myna's checkout,
@@ -106,14 +108,19 @@ there.
 
 **A project joins a workspace.** An app is a workspace of its own until
 it joins one: its records are then in its own `myna_data/`, which is one
-person's one project on their own machine. Join, on the app's Projects
-page, takes the workspace's folder by its whole path, registers the
-project in that workspace and writes the pointer `myna_data/.workspace`
-beside the app; from then on the app reads the workspace's users,
-grants, registry and shares, and Leave undoes it. `MYNA_WORKSPACE` in the
+person's one project on their own machine. Join
+(`projects.join_workspace`) takes the workspace's folder by its whole
+path, registers the project in that workspace and writes the pointer
+`myna_data/.workspace` beside the app; from then on the app reads the
+workspace's users, grants, registry and shares, and Leave
+(`projects.leave_workspace`) undoes it. `MYNA_WORKSPACE` in the
 app's environment names the workspace too, and wins: that is how a
 server that starts apps will tell each one where it belongs. The pointer
-is about this machine, and is not committed.
+is about this machine, and is not committed. Where the folder it names
+is not at its place (a disk not mounted, a folder moved) the app makes
+none there, and keeps nothing of the workspace's until it is back: an
+empty folder would be a workspace with no users, which takes whoever
+comes for its admin.
 
 **A project is known by its name.** The manifest's `name` (the folder's
 own where it gives none) is the project's name in its workspace, and the
@@ -277,7 +284,8 @@ closed to its icons — and the shell carries it as a class the stylesheet
 sets the page's colours by, so a project writes a colour that differs by
 theme once, `light-dark(light, dark)`. Every section of Myna is registered
 for every app today (`myna.pages[]`): an app choosing among them is not
-built.
+built. (Since Build writes the workbench's pages they are Myna's own
+server's alone: What is built and what is not, below.)
 
 A handler runs on the server, in the project's process, so it can do
 anything the project's modules can: write a log, place a paper order, run
@@ -506,8 +514,8 @@ scheduler), its own `serve[…, files = myna.builds[]]` — a server starts
 only from a program's top level, so the line is the app's — and
 `myna.pages[]`, then its own pages. A dashboard of the manifest with a
 `page` is listed in the sidebar after Myna's sections, and its tab on the
-Dashboards page opens the page. Myna's own `main.co` is the same three
-lines. finchdash is the first app: `app/scanner.co` is finch's VWAP
+Dashboards page opens the page. Myna's own `main.co` begins with the same
+three lines. finchdash is the first app: `app/scanner.co` is finch's VWAP
 Scanner page over the recorded day, with its inputs, its tables and its
 order bar to the paper book.
 
@@ -552,6 +560,21 @@ that imports Myna logs to the open project (the cells' program is told
 routes ask for a token once the workspace has users (`_tokens`,
 `myna/tokens.co`); and an app imports Myna's stylesheet instead of
 copying it (`/myna-css/app.css`).
+
+The workbench's pages written by Build (2026-11-20) are files of Myna's
+checkout, `generated/` and `custom/`, and no part of the package, so
+Myna's own server alone serves them. `myna.pages[]` registers the
+workbench's routes (MLflow's API, a served model, the drawn workbench)
+and no page. An app serves its own pages in Myna's frame by
+`myna/host.co` (`host.ready`, `host.builds`), and `host.elsewhere`
+answers each address of the workbench's pages with a page that says whose
+it is and links to it on the workspace's own server. With the Projects
+page there alone, no page of an app offers Join or Leave: a program run
+in the app's folder calls them, or `MYNA_WORKSPACE` names the workspace.
+
+One scheduler works in a data folder (`myna/schedules.co`): a second one
+started there ends, one whose server opens a project that has its own
+waits, and it runs an app's flows on a schedule beside the notebooks.
 
 Not built, in the order to build it:
 
@@ -643,9 +666,10 @@ CSS). Phase 6 brought finchdash and Myna's own pages to it. What changed:
   The chart widget stays (what it draws, Crow's own `chart` does not; a
   headset draws it with Kite's charts, `widgets/chart.drawn.json`).
 
-Not done: Myna's metric charts (`myna/charts.co`) stay pictures, since
-Crow's `chart` takes moments on its x axis and draws no scatter; the
-Code page's open file and chosen tree file, a chosen button (`primary`)
+Not done then: Myna's metric charts (`myna/charts.co`) stayed pictures,
+since Crow's `chart` takes moments on its x axis and draws no scatter
+(they are the kit's since, drawn on every surface); the Code page's open
+file and chosen tree file, a chosen button (`primary`)
 among several, a table's marked rows and coloured changes, a trace's
 span bars and their indent, a chart legend's colours and the code's
 colours are still the HTML page's alone, each needing the drawn renderer
