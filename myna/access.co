@@ -15,9 +15,13 @@
 --- (everything, everywhere) or `member` (what their grants allow); a
 --- grant on a project is `viewer` (read), `editor` (read and write) or
 --- `owner` (read, write and grant). The sign-in is Crow's: `sign_in`
---- gives the browser a signed cookie carrying the user, their name and
---- their role, and `reader` reads it on every page; the role is read
---- from the log again, so a change lands without a new sign-in.
+--- gives the browser a signed cookie carrying the user, their name,
+--- their role and a mark of their password, and `reader` reads it on every
+--- page; the role is read from the log again, so a change lands without a
+--- new sign-in, and a password given anew ends every sign-in made with the
+--- old one. A users' log that is there and cannot be read is no workspace
+--- without users: every page asks for a sign-in and nobody passes it,
+--- until the log is read again.
 use web, ui, frame, magpie
 use myna.workspace
 use myna.projects
@@ -61,14 +65,27 @@ fn good_name[user]
             return false
     return true
 
---- every user, the newest row of each, active or not, by name
-fn users[]
+--- the users as their log is read: none where there is no log yet, and a
+--- failure where there is one that is not read — a file of it cut short, a
+--- folder this program may not open, the folder of the workspace it joined
+--- gone. Never none then: a workspace with no users takes whoever comes
+--- for its admin
+fn _users_read[]
     found = []
-    if _none[_users_log[]]
+    dir = _users_log[]
+    if not exists[dir]
+        place = workspace.ws_dir[]
+        if place eq workspace._joined[] and not exists[place]
+            return error['the workspace this program joined is not at `place`', 'myna']
         return found
-    f = magpie.latest[_users_log[]]
+    h = magpie.head[dir]
+    if not h.ok
+        return error[h.reason, 'myna']
+    if h lt 0
+        return found
+    f = magpie.latest[dir]
     if not f.ok
-        return found
+        return error[f.reason, 'myna']
     rows = sort[f, 'user']
     n = 0
     for u in rows.user
@@ -76,17 +93,30 @@ fn users[]
         n = n + 1
     return found
 
---- whether the workspace has a user who can sign in: then every page asks
---- for a sign-in
+--- every user, the newest row of each, active or not, by name
+fn users[]
+    held = _users_read[]
+    if not held.ok
+        return []
+    return held
+
+--- whether every page asks for a sign-in: the workspace has a user who can
+--- sign in, or its users could not be read
 fn has_users[]
-    for u in users[]
+    held = _users_read[]
+    if not held.ok
+        return true
+    for u in held
         if u.active
             return true
     return false
 
 --- the user of a name, or why there is none
 fn user_named[user]
-    for u in users[]
+    held = _users_read[]
+    if not held.ok
+        return error['The workspace\'s users could not be read: `held.reason`', 'myna']
+    for u in held
         if u.user eq user
             return u
     return error['There is no user `user`', 'myna']
@@ -119,6 +149,9 @@ fn add_user[user, name, email, password, role]
         return error['A password is at least eight characters', 'myna']
     if role not in ['admin', 'member']
         return error['A role is admin or member', 'myna']
+    held = _users_read[]
+    if not held.ok
+        return error['The user was not added, as the workspace\'s users could not be read: `held.reason`', 'myna']
     if user_named[u].ok
         return error['There is a user `u` already', 'myna']
     r = role
@@ -136,9 +169,9 @@ fn _changed[user, password, role, active]
         return u
     hashed = _hash_of[user]
     if password ne ''
-        if len[password] lt 8
-            return error['A password is at least eight characters', 'myna']
         hashed = hash[password, 'password']
+    if hashed eq ''
+        return error['`user` was not changed: the password they have could not be read', 'myna']
     r = u.role
     if role ne ''
         if role not in ['admin', 'member']
@@ -151,7 +184,10 @@ fn _changed[user, password, role, active]
         live = false
     return _write_user[u.user, u.name, u.email, hashed, r, live]
 
+--- a password given anew: the sign-ins made with the old one end (`mark_of`)
 fn set_password[user, password]
+    if len[password] lt 8
+        return error['A password is at least eight characters', 'myna']
     return _changed[user, password, '', '']
 
 fn set_role[user, role]
@@ -171,6 +207,18 @@ fn check[user, password]
     if stored eq ''
         return false
     return hash[password, stored] eq stored
+
+--- the mark of the password a user has, which the cookie of a sign-in
+--- carries: another password is another mark. It is cut from the SHA-256
+--- of the stored hash, which is salted, so it says nothing of the password
+fn mark_of[user]
+    stored = _hash_of[user]
+    if stored eq ''
+        return ''
+    h = hash[stored, 'sha256']
+    if not h.ok
+        return ''
+    return slice['`h`', 0, 16]
 
 --- ---- grants ----
 
@@ -248,7 +296,10 @@ derive needed
     return has_users[]
 
 --- the signed-in reader, when the cookie names a user who is still active
---- (a user deactivated is signed out as far as the pages are concerned)
+--- (a user deactivated is signed out as far as the pages are concerned) and
+--- was given for the password they have now. (A cookie with no mark — the
+--- first user's, signed in as they are added, and those given before
+--- cookies carried one — is good until it lapses.)
 derive signed_in
     tick = now[]
     if 'id' not in reader
@@ -256,6 +307,9 @@ derive signed_in
     u = user_named[reader.id]
     if not u.ok
         return false
+    if 'mark' in reader
+        if reader.mark ne mark_of[reader.id]
+            return false
     return u.active
 
 --- who is reading: the signed-in user; on a machine with no users, the
@@ -346,6 +400,12 @@ sign_pass = ''
 
 fn do_sign_in[]
     u = trim[sign_user]
+    held = _users_read[]
+    if not held.ok
+        sign_pass = ''
+        log['nobody can sign in: the workspace\'s users could not be read: `held.reason`']
+        notice['Nobody can sign in: the workspace\'s users could not be read (what the server printed says why)']
+        return
     if not check[u, sign_pass]
         sign_pass = ''
         notice['The name or the password is not right']
@@ -353,7 +413,7 @@ fn do_sign_in[]
     found = user_named[u]
     sign_pass = ''
     sign_user = ''
-    sign_in[map[id = found.user, name = found.name, role = found.role]]
+    sign_in[map[id = found.user, name = found.name, role = found.role, mark = mark_of[found.user]]]
 
 fn do_sign_out[]
     sign_out[]
@@ -543,4 +603,90 @@ test users_and_grants_are_the_workspaces[]
     assert[not user_named['bo'].ok]
     assert[role_in['bo', 'One'] eq '']
     assert[role_in['ann', 'One'] eq 'owner']
+    gone = rm[workspace.base[]]
+
+--- (some seconds later by a page's clock: what it reads of the logs is
+--- read again)
+fn _later[seconds]
+    return now[] + seconds
+
+--- a users' log that is there and cannot be read opens nothing: every page
+--- asks for a sign-in, which nobody passes, a reader signed in among them,
+--- and no user is added over it; read again, it is as it was. The folder
+--- of a workspace this program joined gone is the same
+test a_users_log_unread_lets_nobody_in[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    a = app[sign_in_form]
+    change[a, 'sign_user', 'ann']
+    change[a, 'sign_pass', 'longenough']
+    click[a, do_sign_in]
+    assert[a.is_admin]
+    dir = _users_log[]
+    kept = shell['cd \'`dir`\' && cp 000000000000.batch ../kept.batch && head -c 40 ../kept.batch > 000000000000.batch']
+    assert[kept.status eq 0]
+    assert[not magpie.head[dir].ok, 'the log is cut short']
+    assert[has_users[], 'a workspace with users still']
+    b = app[sign_in_form]
+    assert[b.needed]
+    assert[b.reader_id eq '' and not b.is_admin, 'a visitor is nobody, not the admin of a workspace with no users']
+    assert[not b.may_read and not b.may_write]
+    change[a, 'now', _later[1.0]]
+    assert[not a.signed_in and not a.is_admin]
+    change[b, 'sign_user', 'ann']
+    change[b, 'sign_pass', 'longenough']
+    click[b, do_sign_in]
+    assert[not b.signed_in]
+    refused = add_user['bo', 'Bo', '', 'longenough', 'member']
+    assert[not refused.ok]
+    assert['could not be read' in refused.reason, refused.reason]
+    back = shell['cd \'`dir`\' && cp ../kept.batch 000000000000.batch']
+    assert[check['ann', 'longenough']]
+    change[a, 'now', _later[2.0]]
+    assert[a.is_admin, 'read again, the sign-in holds']
+    --- (a workspace joined, and its folder gone)
+    other = '`workspace.base[]`/other'
+    made = mkdir[other]
+    w = write['`workspace.base[]`/.workspace', other]
+    assert[not has_users[], 'a workspace joined, with no users']
+    empty = mkdir['`other`/_users']
+    assert[not has_users[], 'a log with nothing in it yet is no users']
+    moved = rm[other]
+    assert[has_users[], 'its folder gone, nobody is let in']
+    gone = rm[workspace.base[]]
+
+--- a password given anew ends every sign-in made with the old one, and the
+--- new one signs in; a cookie that carries no mark of a password is good
+--- as it was. An empty password is refused, and leaves the one there is
+test a_new_password_ends_the_old_sign_ins[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    assert[add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
+    a = app[sign_in_form]
+    change[a, 'sign_user', 'bo']
+    change[a, 'sign_pass', 'longenough']
+    click[a, do_sign_in]
+    assert[a.signed_in]
+    assert[set_role['bo', 'admin'].ok]
+    change[a, 'now', _later[1.0]]
+    assert[a.signed_in and a.is_admin, 'another role is the same sign-in']
+    assert[not set_password['bo', ''].ok, 'an empty password is no password']
+    change[a, 'now', _later[2.0]]
+    assert[a.signed_in and check['bo', 'longenough']]
+    assert[set_password['bo', 'another-one'].ok]
+    change[a, 'now', _later[3.0]]
+    assert[not a.signed_in, 'the old password\'s sign-in has ended']
+    assert[a.reader_id eq '' and not a.may_read]
+    change[a, 'sign_user', 'bo']
+    change[a, 'sign_pass', 'another-one']
+    click[a, do_sign_in]
+    assert[a.signed_in]
+    assert[len[mark_of['bo']] eq 16 and mark_of['bo'] not in _hash_of['bo'], 'the mark is not a piece of the hash']
+    b = app[sign_in_form]
+    change[b, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
+    assert[b.signed_in]
     gone = rm[workspace.base[]]

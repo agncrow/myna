@@ -132,8 +132,11 @@ user added on the workspace's own server signs in to an app that joined
 it, and a grant given on either holds on both. A page checks the reader's
 grant on its server's project before it reads or writes: a viewer reads
 (and refreshes a dashboard), an editor writes, an owner grants and
-shares, and an admin does all three everywhere. The sign-in is Crow's
-cookie, sealed with `CROW_SECRET` or, where none is set, with a key of
+shares, and an admin does all three everywhere. Users who are there and
+cannot be read are not a workspace without users, which takes whoever
+comes for its admin: every page then asks for a sign-in, and nobody
+passes it. The sign-in is Crow's cookie, which a new password ends; it is
+sealed with `CROW_SECRET` or, where none is set, with a key of
 the server's own folder: servers on one machine started with the same
 `CROW_SECRET` share a reader's sign-in, and otherwise each asks for its
 own.
