@@ -20,8 +20,89 @@
 --- `.tiles/`) and the experiments and models. Every function here is
 --- handed what it reads and answers values, so the pages and the
 --- scheduler call them alike.
-use frame, magpie
+use frame, magpie, memory
+use sys as sx
 use myna.tally
+
+--- ---- files written whole, one change at a time ----
+
+--- text as one word of a shell's line, whatever it holds: a folder or a
+--- file may have an apostrophe in its name
+fn sq[s]
+    q = '\''
+    escaped = replace[s, q, '\'\\\'\'']
+    return '`q``escaped``q`'
+
+--- the path of a file beside another, hidden by its first dot, so no page
+--- lists it
+fn _beside[path, what]
+    pieces = split[path, '/']
+    leaf = pieces[len[pieces] - 1]
+    up = slice[path, 0, len[path] - len[leaf]]
+    return '`up`.`leaf`.`what`'
+
+--- a file written whole: a draft beside it takes the text and then its
+--- name, so whoever reads the file meanwhile (another request, the
+--- scheduler) reads the old text or the new and never a part, and a
+--- program ended half way leaves the old one. A file already there keeps
+--- its mode (a script stays one that runs), and a link its file
+fn _put_whole[path, text]
+    if ls[path].ok
+        return error['cannot write \'`path`\': it is a folder', 'myna']
+    place = path
+    there = exists[path]
+    if there
+        place = canonical[path]
+    draft = _beside[place, sx.hex[sx.random[6]]]
+    if there
+        copied = cp[place, draft]
+        if not copied.ok
+            return error[replace[copied.reason, draft, place], 'myna']
+    w = write[draft, text]
+    if w.ok
+        w = sx.move[draft, place]
+    if not w.ok
+        gone = rm[draft]
+        return error[replace[w.reason, draft, place], 'myna']
+    return ''
+
+--- the turn to change a file that is read, changed and written back (the
+--- manifest, a notebook), taken by one change at a time, whichever program
+--- makes it — two requests of a server, an app's server and the
+--- workspace's — so none writes over what another has just saved. It is a
+--- file beside the one changed that only one of them can make; one left by
+--- a program that ended half way is taken from it after ten seconds.
+--- Answers the word `_let_go` gives the turn back by
+fn _turn[path, patience = 15.0]
+    mine = _beside[path, sx.hex[sx.random[6]]]
+    held = _beside[path, 'held']
+    began = float[now[]]
+    taken = false
+    while not taken and float[now[]] - began lt patience
+        w = write[mine, mine]
+        if not w.ok
+            return error[replace[w.reason, mine, path], 'myna']
+        l = sx.link[mine, held]
+        taken = l.ok
+        if not taken
+            made = sx.modified[held]
+            if made.ok
+                age = float[now[]] - float[made]
+                if age gt 10.0 or age lt -10.0
+                    gone = rm[held]
+            sleep[5]
+    gone = rm[mine]
+    if not taken
+        return error['`path` is being changed by another program: try again', 'myna']
+    return mine
+
+fn _let_go[path, mine]
+    held = _beside[path, 'held']
+    t = read[held]
+    if t.ok
+        if t eq mine
+            gone = rm[held]
+    return true
 
 --- ---- the folders ----
 
@@ -326,7 +407,7 @@ fn put_ws_name[name]
     d = ws_dir[]
     if not exists[d]
         made = mkdir[d]
-    return write['`d`/workspace.json', '{\n  "name": `_jtext[trim[name]]`\n}\n']
+    return _put_whole['`d`/workspace.json', '{\n  "name": `_jtext[trim[name]]`\n}\n']
 
 --- ---- what a reader prefers ----
 
@@ -673,19 +754,38 @@ fn _settings_in[j, boards]
     return m
 
 --- a folder's manifest as JSON, parsed (an empty object where there is
---- none); the parse's failure where it is not JSON
+--- none); why not, where the file is there and is no JSON object
 fn _manifest_json[folder]
-    t = read['`folder`/myna.json']
-    if not t.ok
+    path = '`folder`/myna.json'
+    if not exists[path]
         return json['{}']
-    return json[t]
+    t = read[path]
+    if not t.ok
+        return t
+    j = json[t]
+    if j.ok and not starts[trim[t], '{']
+        return error['it is not a JSON object', 'myna']
+    return j
 
---- a folder's manifest; an empty one where the file is missing or is
---- not JSON
+--- a folder's manifest; an empty one where the file is missing or cannot
+--- be read as one
 fn manifest_of[folder]
     j = _manifest_json[folder]
     if not j.ok
         return Manifest['', '', 'data', [], [], [], map[], '', '']
+    return _manifest_in[j]
+
+--- a folder's manifest as a change to it begins. A change writes the file
+--- whole, so one that is there and cannot be read (a comma too many,
+--- written by hand) is refused and left as it is: read as an empty
+--- manifest, it would be written back without anything it held
+fn _manifest_to_change[folder]
+    j = _manifest_json[folder]
+    if not j.ok
+        return error['`folder`/myna.json cannot be read, so it is left as it is and nothing was saved: `j.reason`', 'myna']
+    return _manifest_in[j]
+
+fn _manifest_in[j]
     boards = _boards_in[j]
     return Manifest[_field[j, 'name'], _field[j, 'about'], _data_of[j], _texts[j, 'programs'], boards, _jobs_in[j], _settings_in[j, boards], _field[j, 'group'], _field[j, 'status']]
 
@@ -789,7 +889,7 @@ fn _block[key, items, after]
 
 --- a manifest written to a folder's myna.json
 fn put_manifest_of[folder, m]
-    return write['`folder`/myna.json', manifest_json[m]]
+    return _put_whole['`folder`/myna.json', manifest_json[m]]
 
 fn put_manifest[m]
     return put_manifest_of[code[], m]
@@ -895,12 +995,17 @@ fn text_at[path]
 fn put_text_at[path, text]
     if not good_path[path]
         return error['`path` is not a file of the project', 'myna']
-    p = trim[path]
-    pieces = split[p, '/']
-    if len[pieces] gt 1
-        up = join[slice[pieces, 0, len[pieces] - 1], '/']
-        made = shell['mkdir -p \'`code[]`/`up`\'']
-    return write['`code[]`/`p`', text]
+    file = '`code[]`/`trim[path]`'
+    made = _folders_of[file]
+    return _put_whole[file, text]
+
+--- the folders a file is in, made where they are not there
+fn _folders_of[file]
+    pieces = split[file, '/']
+    up = join[slice[pieces, 0, len[pieces] - 1], '/']
+    if up eq '' or exists[up]
+        return ''
+    return mkdir[up]
 
 --- a file of the code removed
 fn remove_at[path]
@@ -1275,7 +1380,18 @@ fn _last_scheduled[name]
 --- a notebook's schedule written: every how many seconds it runs (0,
 --- never: the job is taken out) and since when
 fn put_schedule[name, every, since]
-    m = current_manifest[]
+    path = '`code[]`/myna.json'
+    turn = _turn[path]
+    if not turn.ok
+        return turn
+    w = _put_schedule[name, every, since]
+    over = _let_go[path, turn]
+    return w
+
+fn _put_schedule[name, every, since]
+    m = _manifest_to_change[code[]]
+    if not m.ok
+        return m
     kept = []
     for s in m.jobs
         if s.notebook ne name
@@ -1342,7 +1458,18 @@ fn put_setting[key, value]
         folder = '`base[]`/scratch'
     if not exists[folder]
         made = mkdir[folder]
-    m = manifest_of[folder]
+    path = '`folder`/myna.json'
+    turn = _turn[path]
+    if not turn.ok
+        return turn
+    w = _put_setting[folder, key, value]
+    over = _let_go[path, turn]
+    return w
+
+fn _put_setting[folder, key, value]
+    m = _manifest_to_change[folder]
+    if not m.ok
+        return m
     m.settings = set[m.settings, key, value]
     return put_manifest_of[folder, m]
 
@@ -1376,7 +1503,7 @@ fn put_query[name, q, at, live]
         if v ne ''
             parts = push[parts, '  `_jtext[key]`: `_jtext[v]`']
     body = join[parts, ',\n']
-    w = write[query_file[name], '{\n`body`\n}\n']
+    w = _put_whole[query_file[name], '{\n`body`\n}\n']
     if not w.ok
         return error['The query was not written: `w.reason`', 'myna']
     return 1
@@ -1516,7 +1643,18 @@ fn board_every[dash]
 --- is and its parameters kept where there is), with its refresh; `live`
 --- false takes it out of the manifest
 fn put_board[dash, every, live]
-    m = current_manifest[]
+    path = '`code[]`/myna.json'
+    turn = _turn[path]
+    if not turn.ok
+        return turn
+    w = _put_board[dash, every, live]
+    over = _let_go[path, turn]
+    return w
+
+fn _put_board[dash, every, live]
+    m = _manifest_to_change[code[]]
+    if not m.ok
+        return m
     kept = []
     found = false
     for b in m.dashboards
@@ -1534,7 +1672,18 @@ fn put_board[dash, every, live]
 
 --- a dashboard's tiles replaced
 fn put_tiles[dash, tiles]
-    m = current_manifest[]
+    path = '`code[]`/myna.json'
+    turn = _turn[path]
+    if not turn.ok
+        return turn
+    w = _put_tiles[dash, tiles]
+    over = _let_go[path, turn]
+    return w
+
+fn _put_tiles[dash, tiles]
+    m = _manifest_to_change[code[]]
+    if not m.ok
+        return m
     kept = []
     found = false
     for b in m.dashboards
@@ -1901,4 +2050,79 @@ test a_projects_notebooks_can_import_myna[]
     --- starts is told it)
     assert[starts[base_path[], '/']]
     assert[ends[base_path[], '/`base[]`']]
+    gone = rm[base[]]
+
+--- a manifest with a comma too many, or that is no object, is read as an
+--- empty one and never written over: every change to it is refused and
+--- the file stays as the reader left it, to be mended
+test a_manifest_that_cannot_be_read_is_left_as_it_is[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    f = '`code[]`/myna.json'
+    for held in ['{\n  "name": "Mine",\n  "settings": {"limit": "90"},\n}\n', '["Mine"]\n', '']
+        w = write[f, held]
+        assert[current_manifest[].name eq '']
+        a = put_setting['side', 'open']
+        assert[not a.ok]
+        assert['myna.json cannot be read' in a.reason, a.reason]
+        assert[not put_schedule['nightly', 3600, '2026-11-04T10:00:00Z'].ok]
+        assert[not put_board['Sales', 60, true].ok]
+        assert[not put_tiles['Sales', [Tile['Rows', 'table', map[verb = 'latest', table = 'orders']]]].ok]
+        assert[read[f] eq held, 'the file is as it was']
+    --- (mended, it is changed again; and one that is not there is made)
+    w = write[f, '{"name": "Mine", "settings": {"limit": "90"}}\n']
+    assert[put_setting['side', 'open'].ok]
+    m = current_manifest[]
+    assert[m.name eq 'Mine' and m.settings['limit'] eq '90' and m.settings['side'] eq 'open']
+    gone = rm[f]
+    assert[put_setting['side', 'open'].ok]
+    assert[setting['side', ''] eq 'open']
+    gone = rm[base[]]
+
+--- a file is written beside its place and moved there whole, so who reads
+--- it meanwhile reads the old one: another name of the old file still holds
+--- the old text; a script stays one that runs, a link keeps its file, no
+--- draft is left, and a folder is not written over
+test a_file_is_moved_into_its_place_whole[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    c = code[]
+    assert[put_setting['side', 'open'].ok]
+    was = read['`c`/myna.json']
+    assert[sx.link['`c`/myna.json', '`base[]`/old.json'].ok]
+    assert[put_setting['side', 'closed'].ok]
+    assert[read['`base[]`/old.json'] eq was, 'the old file was not written into']
+    assert[setting['side', ''] eq 'closed']
+    assert[put_text_at['tools/run.sh', 'echo 1\n'].ok]
+    made = shell['cd `sq[c]` && chmod 755 tools/run.sh && ln -s run.sh tools/again.sh']
+    assert[put_text_at['tools/again.sh', 'echo 2\n'].ok]
+    r = shell['cd `sq[c]` && test -L tools/again.sh && tools/run.sh']
+    assert[trim[r.stdout] eq '2', 'the script still runs, and the link still names it']
+    left = shell['find `sq[base[]]` -name \'.*.*\' -type f']
+    assert[trim[left.stdout] eq '', left.stdout]
+    assert[not put_text_at['tools', 'x'].ok]
+    assert[text_at['tools/run.sh'] eq 'echo 2\n']
+    gone = rm[base[]]
+
+--- a change to the manifest waits while another is being made, and takes
+--- the turn of a program that ended half way once it is ten seconds old
+test changes_to_a_file_take_turns[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    f = '`code[]`/myna.json'
+    first = _turn[f]
+    assert[first.ok]
+    assert[not _turn[f, patience = 0.05].ok, 'one change at a time']
+    assert[_let_go[f, 'another\'s word']]
+    assert[not _turn[f, patience = 0.05].ok, 'a turn is given back by the one that has it']
+    assert[_let_go[f, first]]
+    second = _turn[f, patience = 0.05]
+    assert[second.ok]
+    held = _beside[f, 'held']
+    aged = shell['touch -t 202601010000 `sq[held]`']
+    assert[put_setting['side', 'open'].ok, 'the turn of a program that ended half way']
+    assert[setting['side', ''] eq 'open']
     gone = rm[base[]]
