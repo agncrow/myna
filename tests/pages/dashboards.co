@@ -11,6 +11,7 @@ use myna.workspace
 use myna.workbench
 use myna.access
 use myna.projects
+use myna.tiles
 use myna.design
 use generated.dashboards as dashboards_page
 
@@ -48,11 +49,11 @@ test a_dashboard_shows_saved_queries_as_tiles[]
     assert[len[a.board_tiles] eq 2]
     assert['`a.tile_bars.label[0]`' eq 'north' and '`a.tile_bars.label[1]`' eq 'south', 'the bars tile\'s labels']
     --- (pick a tile, then act: the second moved earlier, and still picked)
-    click[a, dashboards_page.dashboard_tiles_chose['2']]
+    click[a, dashboards_page.dashboard_tiles_chose['2 · number · total']]
     assert['total · picked' in html[a], 'the tile picked is marked']
     click[a, dashboards_page.dashboard_tile_earlier_pressed]
     assert['`a.board_tiles.title[0]`' eq 'total', 'moved a place earlier']
-    assert[a.dashboard_tiles_picked eq '1', 'the tile moved stays picked, at its new place']
+    assert[a.dashboard_tiles_picked eq '1 · number · total', 'the tile moved stays picked, at its new place']
     change[a, 'dashboards_page.dashboard_every', '15 min']
     assert[workspace.board_every['Sales'] eq 900, 'the scheduler refreshes it every 15 minutes']
     w = magpie.batch[workspace.at['orders'], frame.new[item = ['figs'], qty = [7], shop = ['east']], by = ['item']]
@@ -138,7 +139,8 @@ test a_viewer_changes_nothing[]
     click[m, dashboards_page.dashboard_add_tile_pressed]
     click[m, dashboards_page.dashboard_add_pressed]
     assert[len[workspace.board_tiles['Hello']] eq tiles_before, 'a viewer adds no tile']
-    click[m, dashboards_page.dashboard_tiles_chose['2']]
+    second = '`m.board_tiles.tile[1]`'
+    click[m, dashboards_page.dashboard_tiles_chose[second]]
     click[m, dashboards_page.dashboard_tile_earlier_pressed]
     click[m, dashboards_page.dashboard_tile_later_pressed]
     click[m, dashboards_page.dashboard_tile_remove_pressed]
@@ -162,9 +164,32 @@ test a_viewer_changes_nothing[]
     --- (an editor may)
     assert[access.grant['vi', name, 'editor'].ok]
     click[m, dashboards_page.dashboard_tile_earlier_pressed]
-    assert[m.dashboard_tiles_picked eq '1', 'an editor moves a tile']
+    assert[m.dashboard_tiles_picked eq '`m.board_tiles.tile[0]`' and '`m.board_tiles.title[0]`' eq '`kept.title[1]`', 'an editor moves a tile']
     c = projects.close_project[]
     gone = rm[workspace.base[]]
+
+--- a tile picked on one dashboard is no tile of another: its tab pressed,
+--- none is marked there, and Remove tile removes none
+test a_tile_is_picked_on_its_own_dashboard[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
+    t = workspace.put_query['by shop', map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'sum'], '2026-11-05T10:00:00Z', true]
+    t = workspace.put_query['total', map[verb = 'summary', table = 'orders', by = '', of = 'qty', how = 'sum'], '2026-11-05T10:00:01Z', true]
+    d = tiles.make_board['A', 0]
+    d = tiles.make_board['B', 0]
+    assert[tiles.add_tile['A', 'total', 'number', 'total'].ok]
+    assert[tiles.add_tile['B', 'by shop', 'bars', 'by shop'].ok]
+    a = app[dashboards_page.render, wide = true, init = dashboards_page.opened]
+    first = '`a.board_tiles.tile[0]`'
+    click[a, dashboards_page.dashboard_tiles_chose[first]]
+    assert['total · picked' in html[a]]
+    change[a, 'dashboards_page.dashboard_list', 'B']
+    assert['by shop' in html[a] and '· picked' not in html[a], 'a tile of B is picked']
+    click[a, dashboards_page.dashboard_tile_remove_pressed]
+    assert[len[workspace.board_tiles['B']] eq 1, 'a tile nobody picked is removed']
+    gone = rm[workspace.code[]]
 
 --- where a state of the page is not its design (design/pages/dashboards.yaml)
 --- on any display: the wide render for web and the headsets, the 390-wide

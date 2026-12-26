@@ -11,15 +11,16 @@
 --- draws the kept answers and never asks a query while it draws.
 ---
 --- `current` is the dashboard the tabs name ('' where none is picked yet:
---- the first is shown). Every guard is here, on the server, whatever the
---- page sends: `role` is the reader's role in the workspace
---- (access.reader_role), `who` the reader the frame knows
+--- the first is shown, as it is where the one named is gone; what is done
+--- is done to the one named or to none). Every guard is here, on the
+--- server, whatever the page sends: `role` is the reader's role in the
+--- workspace (access.reader_role), `who` the reader the frame knows
 --- (workbench.shell_who). Making and removing a dashboard, adding,
 --- moving and removing a tile, the refresh's interval, saving the
 --- parameters and a run of the program need an editor's grant on the open
 --- project; reading and Refresh now need none beyond the page's. Build
 --- writes the page (generated/dashboards.co); this is what no query says.
-use frame
+use frame, magpie, math
 use myna.workspace
 use myna.access
 use myna.projects
@@ -66,6 +67,15 @@ fn _shown[current]
     if len[names] gt 0
         return names[0]
     return ''
+
+--- the dashboard an action acts on ('' where there is none): the one
+--- shown, and where the one the tabs name is gone (another reader or a
+--- program removed it) a refusal, since what was meant for it is not to
+--- be done to the first, which is shown in its place
+fn _acted_on[current]
+    if current ne '' and current not in workspace.dashboards[]
+        return error['the dashboard `current` is no longer there: pick one from the tabs']
+    return _shown[current]
 
 --- the dashboards, as the tabs name them
 fn board_names[]
@@ -267,6 +277,12 @@ fn _kept_of[key, asked, answers]
             _number[c]
     return Kept['', at, rows, labels, amounts, value_col, f, query]
 
+--- a tile's name on the page: its place, with how it is drawn and its
+--- title. The place alone is another tile's once one before it is moved or
+--- removed, or another dashboard is shown
+fn _tile_name[place, draw, title]
+    return '`place` · `draw` · `title`'
+
 --- the shown dashboard's tiles, each its kept answer read back, in their
 --- places
 struct Shown [tile, title, draw, kept]
@@ -275,19 +291,17 @@ fn _board_of[current]
     found = []
     name = _shown[current]
     if name eq ''
-        return slice[[Shown[0, '', '', Kept['', '', 0, [''], [0.0], '', frame.new[], '']]], 0, 0]
+        return slice[[Shown['', '', '', Kept['', '', 0, [''], [0.0], '', frame.new[], '']]], 0, 0]
     t = workspace.board_tiles[name]
     answers = workspace.tile_answers[]
-    ids = for c in t.tile
-        workspace.small[c]
     asked = for c in t.query
         workspace.text_of[c]
     draws = for c in t.draw
         workspace.text_of[c]
     titles = for c in t.title
         workspace.text_of[c]
-    for i in range[len[ids]]
-        found = push[found, Shown[ids[i], titles[i], draws[i], _kept_of[workspace.tile_key[name, titles[i]], asked[i], answers]]]
+    for i in range[len[titles]]
+        found = push[found, Shown[_tile_name['`i + 1`', draws[i], titles[i]], titles[i], draws[i], _kept_of[workspace.tile_key[name, titles[i]], asked[i], answers]]]
     return found
 
 --- a number tile's figure and the words under it
@@ -303,7 +317,7 @@ fn _figure_words[k]
         return '`k.value_col` · the first of `k.rows` rows'
     return k.value_col
 
---- the shown dashboard's tiles, a row each in their places: its id, title,
+--- the shown dashboard's tiles, a row each in their places: its name, title,
 --- kind, the caption under it, why it has no answer, and a number
 --- tile's figure and the words under it (`draw`: its kind, `kind` being
 --- every value's own)
@@ -316,7 +330,7 @@ fn board_tiles[current]
     figure = slice[[''], 0, 0]
     said = slice[[''], 0, 0]
     for s in _board_of[current]
-        tile = push[tile, '`s.tile`']
+        tile = push[tile, s.tile]
         title = push[title, s.title]
         draw = push[draw, s.draw]
         caption = push[caption, _caption[s.kept.query, s.kept.at]]
@@ -337,7 +351,7 @@ fn tile_bars[current]
                 said = '`i + 1`'
                 if i lt len[k.labels]
                     said = k.labels[i]
-                tile = push[tile, '`s.tile`']
+                tile = push[tile, s.tile]
                 label = push[label, said]
                 amount = push[amount, k.amounts[i]]
     return frame.new[tile = tile, label = label, amount = amount]
@@ -356,7 +370,7 @@ fn tile_cells[current]
                 if c ne '_pos'
                     i = 0
                     for v in f.`c`
-                        tile = push[tile, '`s.tile`']
+                        tile = push[tile, s.tile]
                         at = push[at, i]
                         name = push[name, c]
                         cell = push[cell, workspace.text_of[v]]
@@ -435,7 +449,9 @@ fn create[typed, role, who]
 fn drop_board[current, role, who]
     if not _may[role, who, 'write']
         return _editor_only[]
-    name = _shown[current]
+    name = _acted_on[current]
+    if not name.ok
+        return name
     if name eq ''
         return error['there is no dashboard to remove']
     w = tiles.remove_board[name]
@@ -455,7 +471,9 @@ fn defaults[current]
 fn save_params[current, typed, role, who]
     if not _may[role, who, 'write']
         return _editor_only[]
-    name = _shown[current]
+    name = _acted_on[current]
+    if not name.ok
+        return name
     if _program_of[name] eq ''
         return error['this dashboard names no program']
     w = workspace.put_setting[_params_key[name], typed]
@@ -485,14 +503,18 @@ fn _run[name, given]
 fn run_saved[current, role, who]
     if not _may[role, who, 'write']
         return _editor_only[]
-    name = _shown[current]
+    name = _acted_on[current]
+    if not name.ok
+        return name
     return _run[name, _params_now[name]]
 
 --- Run with these: the parameters being edited, saved first
 fn run_with[current, typed, role, who]
     if not _may[role, who, 'write']
         return _editor_only[]
-    name = _shown[current]
+    name = _acted_on[current]
+    if not name.ok
+        return name
     if _program_of[name] eq ''
         return error['this dashboard names no program to run: Refresh now asks its queries again']
     w = workspace.put_setting[_params_key[name], typed]
@@ -509,7 +531,9 @@ fn toggled[shown_open]
 
 --- every tile of the shown dashboard asked again
 fn refresh_now[current]
-    name = _shown[current]
+    name = _acted_on[current]
+    if not name.ok
+        return name
     if name eq ''
         return error['there is no dashboard to refresh']
     n = tiles.refresh[name]
@@ -519,7 +543,9 @@ fn refresh_now[current]
 fn set_every[current, said, role, who]
     if not _may[role, who, 'write']
         return _editor_only[]
-    name = _shown[current]
+    name = _acted_on[current]
+    if not name.ok
+        return name
     if name eq ''
         return error['there is no dashboard to refresh']
     words = _every_words[]
@@ -540,11 +566,25 @@ fn adding[]
         first = names[0]
     return frame.new[query = [first]]
 
+--- whether the dashboard has a tile of the title that asks another query
+fn _titled_otherwise[dash, title, q]
+    asked = workspace.query_json[q]
+    for t in workspace.board_named[dash].tiles
+        if t.title eq title and workspace.query_json[t.query] ne asked
+            return true
+    return false
+
 --- a saved query added to the shown dashboard as its last tile: an
---- editor's
+--- editor's. A tile's answer is kept by its dashboard and its title, so
+--- two tiles of one title show one answer: another query's is refused
 fn add_one[current, query, draw, typed, role, who]
     if not _may[role, who, 'write']
         return _editor_only[]
+    dash = _acted_on[current]
+    if not dash.ok
+        return dash
+    if dash eq ''
+        return error['there is no dashboard to add it to: make one first']
     name = trim[query]
     if name eq ''
         return error['pick a saved query']
@@ -553,32 +593,50 @@ fn add_one[current, query, draw, typed, role, who]
     title = trim[typed]
     if title eq ''
         title = name
-    t = tiles.add_tile[_shown[current], name, draw, title]
+    if _titled_otherwise[dash, title, workspace.saved_query[name]]
+        return error['the dashboard has a tile called `title` that asks another query: give this one a title of its own']
+    t = tiles.add_tile[dash, name, draw, title]
     if not t.ok
         return error['the tile was not added: `t.reason`']
     return 1
 
---- the tile picked, by its place
-fn _place[tile]
-    n = int[tile]
-    if not n.ok
-        return 0
-    return n
+--- the place of the tile picked, by its name: its own, or, where tiles
+--- were moved or removed since the page drew them, the place one of its
+--- title, drawn alike, has now; a refusal where there is none, since what
+--- was meant for it is not to be done to the one in its place
+fn _place[dash, tile]
+    was = split[tile, ' · '][0]
+    there = 0
+    i = 0
+    for t in workspace.board_named[dash].tiles
+        i = i + 1
+        if _tile_name[was, t.draw, t.title] eq tile
+            if '`i`' eq was
+                return i
+            there = i
+    if there eq 0
+        return error['the tile picked is no longer on the dashboard: pick another']
+    return there
 
 --- the tile picked moved a place earlier or later (it stays picked, at
 --- its new place), or removed (none is picked then): an editor's
 fn _moved[current, tile, step, role, who]
     if not _may[role, who, 'write']
         return _editor_only[]
+    dash = _acted_on[current]
+    if not dash.ok
+        return dash
     if tile eq ''
         return error['pick a tile first']
-    w = tiles.move_tile[_shown[current], _place[tile], step]
+    there = _place[dash, tile]
+    if not there.ok
+        return there
+    w = tiles.move_tile[dash, there, step]
     if not w.ok
         return error['the tile was not moved: `w.reason`']
-    there = _place[tile]
-    if w eq 1
-        there = there + step
-    return frame.new[tile = ['`there`']]
+    now_at = there + w * step
+    t = workspace.board_named[dash].tiles[now_at - 1]
+    return frame.new[tile = [_tile_name['`now_at`', t.draw, t.title]]]
 
 fn moved_earlier[current, tile, role, who]
     return _moved[current, tile, -1, role, who]
@@ -589,9 +647,104 @@ fn moved_later[current, tile, role, who]
 fn drop_tile[current, tile, role, who]
     if not _may[role, who, 'write']
         return _editor_only[]
+    dash = _acted_on[current]
+    if not dash.ok
+        return dash
     if tile eq ''
         return error['pick a tile first']
-    w = tiles.remove_tile[_shown[current], _place[tile]]
+    there = _place[dash, tile]
+    if not there.ok
+        return there
+    w = tiles.remove_tile[dash, there]
     if not w.ok
         return error['the tile was not removed: `w.reason`']
     return frame.new[tile = ['']]
+
+--- a project of its own open, holding two dashboards, A with a tile that
+--- sums its orders and Z with none, a query saved, and a table with a
+--- missing value and one without end
+fn _two_boards[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['boards']
+    assert[projects.open_folder['`folder`'].ok]
+    gone = tiles.remove_board['Hello']
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears', 'plums'], qty = [3, 5, 2], shop = ['north', 'south', 'north']], by = ['item']]
+    w = magpie.batch[workspace.at['gaps'], frame.new[item = ['a', 'b', 'c'], v = [4.0, nan, inf]], by = ['item']]
+    q = workspace.put_query['sum', map[verb = 'summary', table = 'orders', of = 'qty', how = 'sum'], '2026-11-05T10:00:00Z', true]
+    q = workspace.put_query['gaps', map[verb = 'latest', table = 'gaps', k = '10'], '2026-11-05T10:00:01Z', true]
+    assert[tiles.make_board['A', 0].ok and tiles.make_board['Z', 0].ok]
+    assert[add_one['A', 'sum', 'number', '', 'admin', ''].ok]
+    return workspace.dashboards[]
+
+fn _boards_gone[]
+    c = projects.close_project[]
+    gone = rm[workspace.base[]]
+    return true
+
+--- another reader removes the dashboard shown: the first is shown in its
+--- place, and what the page still names the one gone for is refused, not
+--- done to the first
+test what_is_meant_for_a_dashboard_that_is_gone_is_done_to_no_other[]
+    assert[_two_boards[] eq ['A', 'Z']]
+    assert[drop_board['Z', 'admin', ''].ok]
+    said = drop_board['Z', 'admin', '']
+    assert[workspace.dashboards[] eq ['A'], 'the dashboard left is removed: `join[workspace.dashboards[], \', \']`']
+    assert[not said.ok and 'the dashboard Z is no longer there' in said.reason, said.reason]
+    assert[not set_every['Z', '1 min', 'admin', ''].ok]
+    assert[not add_one['Z', 'gaps', 'table', 'Late', 'admin', ''].ok]
+    assert[not drop_tile['Z', '1', 'admin', ''].ok]
+    assert[not moved_later['Z', '1', 'admin', ''].ok]
+    assert[not refresh_now['Z'].ok]
+    assert[not save_params['Z', 'n=1', 'admin', ''].ok]
+    assert[not run_saved['Z', 'admin', ''].ok]
+    assert[not run_with['Z', 'n=1', 'admin', ''].ok]
+    assert[workspace.board_every['A'] eq 0 and len[workspace.board_tiles['A']] eq 1, 'A is as it was']
+    --- (the last one gone too, its form still open: no dashboard of no name)
+    assert[drop_board['A', 'admin', ''].ok]
+    assert[not add_one['A', 'gaps', 'table', '', 'admin', ''].ok]
+    assert[not add_one['', 'gaps', 'table', '', 'admin', ''].ok]
+    assert[workspace.dashboards[] eq []]
+    done = _boards_gone[]
+
+--- another reader removes a tile before the one picked: the one picked is
+--- moved or removed wherever it stands now, and one that is gone takes no
+--- other with it
+test the_tile_picked_is_the_one_moved_or_removed[]
+    b = _two_boards[]
+    assert[add_one['A', 'gaps', 'number', '', 'admin', ''].ok]
+    assert[add_one['A', 'gaps', 'table', 'Every gap', 'admin', ''].ok]
+    drawn = board_tiles['A']
+    second = '`drawn.tile[1]`'
+    assert[tiles.remove_tile['A', 1].ok]
+    moved = moved_later['A', second, 'admin', '']
+    assert[moved.ok, '`moved`']
+    titles = for t in workspace.board_named['A'].tiles
+        t.title
+    assert[titles eq ['Every gap', 'gaps'], join[titles, ' ']]
+    drawn = board_tiles['A']
+    assert['`moved.tile[0]`' eq '`drawn.tile[1]`', 'it stays picked, at its new place']
+    assert[drop_tile['A', second, 'admin', ''].ok]
+    said = drop_tile['A', second, 'admin', '']
+    assert[not said.ok and 'no longer on the dashboard' in said.reason, '`said`']
+    titles = for t in workspace.board_named['A'].tiles
+        t.title
+    assert[titles eq ['Every gap'], join[titles, ' ']]
+    done = _boards_gone[]
+
+--- a tile's answer is kept by its dashboard and title: a second query
+--- under the title of the first is refused (each had shown the answer of
+--- the one asked last), the same query drawn another way is not
+test two_tiles_of_one_title_ask_one_query[]
+    b = _two_boards[]
+    assert[not add_one['A', 'gaps', 'number', 'sum', 'admin', ''].ok]
+    assert[add_one['A', 'sum', 'bars', '', 'admin', ''].ok]
+    assert[add_one['A', 'gaps', 'number', 'gaps', 'admin', ''].ok]
+    shown = board_tiles['A']
+    figures = for v in shown.figure
+        '`v`'
+    assert[figures eq ['10', '10', '4'], join[figures, ' ']]
+    done = _boards_gone[]
