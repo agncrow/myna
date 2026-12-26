@@ -72,29 +72,49 @@ fn _put_whole[path, text]
 --- workspace's — so none writes over what another has just saved. It is a
 --- file beside the one changed that only one of them can make; one left by
 --- a program that ended half way is taken from it after ten seconds.
---- Answers the word `_let_go` gives the turn back by
+--- Answers the word `_let_go` gives the turn back by.
+---
+--- The time is the disk's: `now[]` stands still inside a page's handler,
+--- which is where most changes are made, so a wait measured by it would
+--- never end. A change writes a file of its own at every round, and what
+--- that file is dated is the time now, by the clock that dated the other
 fn _turn[path, patience = 15.0]
     mine = _beside[path, sx.hex[sx.random[6]]]
     held = _beside[path, 'held']
-    began = float[now[]]
+    began = -1.0
+    waited = 0.0
     taken = false
-    while not taken and float[now[]] - began lt patience
+    while not taken and waited lt patience
         w = write[mine, mine]
         if not w.ok
             return error[replace[w.reason, mine, path], 'myna']
+        at = sx.modified[mine]
+        if not at.ok
+            return error[replace[at.reason, mine, path], 'myna']
+        if began lt 0.0
+            began = float[at]
+        waited = float[at] - began
         l = sx.link[mine, held]
         taken = l.ok
         if not taken
-            made = sx.modified[held]
-            if made.ok
-                age = float[now[]] - float[made]
-                if age gt 10.0 or age lt -10.0
-                    gone = rm[held]
+            if _left_behind[held, mine]
+                gone = rm[held]
             sleep[5]
     gone = rm[mine]
     if not taken
         return error['`path` is being changed by another program: try again', 'myna']
     return mine
+
+--- whether the file that holds a turn was left by a program that ended
+--- half way: it is ten seconds older than `mine`, which has just been
+--- written beside it (or newer by as much: the clock was set back)
+fn _left_behind[held, mine]
+    made = sx.modified[held]
+    at = sx.modified[mine]
+    if not made.ok or not at.ok
+        return false
+    age = float[at] - float[made]
+    return age gt 10.0 or age lt -10.0
 
 fn _let_go[path, mine]
     held = _beside[path, 'held']
@@ -2268,7 +2288,13 @@ test changes_to_a_file_take_turns[]
     second = _turn[f, patience = 0.05]
     assert[second.ok]
     held = _beside[f, 'held']
+    mine = _beside[f, 'mine']
+    w = write[mine, 'x']
+    assert[not _left_behind[held, mine]]
+    ahead = shell['touch -t 203001010000 `sq[held]`']
+    assert[_left_behind[held, mine], 'the clock was set back since']
     aged = shell['touch -t 202601010000 `sq[held]`']
+    assert[_left_behind[held, mine]]
     assert[put_setting['side', 'open'].ok, 'the turn of a program that ended half way']
     assert[setting['side', ''] eq 'open']
     gone = rm[base[]]

@@ -1,0 +1,36 @@
+--- A page's handler that saves while another program has the file's turn.
+--- `now[]` is one moment inside a handler, however long it runs, so the
+--- wait for a turn goes by the disk's clock (myna/workspace.co, `_turn`).
+--- The page is this test's own; the workbench's pages save the same way
+use web, ui
+use myna.workspace
+
+said = 'nothing yet'
+
+fn save[]
+    w = workspace.put_setting['side', 'open']
+    said = 'saved'
+    if not w.ok
+        said = w.reason
+
+view front[]
+    return stack[button['Save', click = save], p[said]]
+
+--- a program that ended half way through a save, nine seconds ago, left its
+--- turn behind: the save waits until it is ten seconds old, then takes its
+--- place. (Something else gives the turn back after twenty seconds here,
+--- so that a wait with no end is a failure and no test that hangs.)
+test a_handler_takes_the_turn_a_program_left_behind[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    e = app[front]
+    held = workspace.sq['`workspace.code[]`/.myna.json.held']
+    late = '`workspace.base[]`/late'
+    left = shell['echo left > `held` && perl -e \'utime(time - 9, time - 9, shift)\' `held` && (nohup sh -c "sleep 20; rm -f `held`; touch `workspace.sq[late]`" > /dev/null 2>&1 &)']
+    assert[left.ok and left.status eq 0]
+    click[e, save]
+    assert['saved' in html[e], html[e]]
+    assert[workspace.setting['side', ''] eq 'open']
+    assert[not exists[late], 'the turn was taken from the program that left it']
+    gone = rm[workspace.base[]]
