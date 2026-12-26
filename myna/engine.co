@@ -69,14 +69,42 @@ fn _assigns[line]
         return []
     return found
 
---- every top-level name the cells before `upto` assign, each once
+--- whether a line leaves a text open: a text in quotes goes on over the
+--- lines after it until its closing quote. `inside` says whether one is
+--- open where the line begins; a quote behind a backslash is the text's
+--- own, and one in a comment opens nothing
+fn _text_open[line, inside]
+    pieces = split[line, '\'']
+    within = inside
+    i = 0
+    while i lt len[pieces] - 1
+        if within
+            before = split[pieces[i], '']
+            slashes = 0
+            while slashes lt len[before] and before[len[before] - 1 - slashes] eq '\\'
+                slashes = slashes + 1
+            if slashes % 2 eq 0
+                within = false
+        else
+            if '---' in pieces[i]
+                return false
+            within = true
+        i = i + 1
+    return within
+
+--- every top-level name the cells before `upto` assign, each once (a line
+--- of a text that goes over several, `x = 1` in a program a cell writes,
+--- assigns nothing)
 fn names[sources, upto]
     found = []
     for i in range[_cells[upto, len[sources]]]
+        inside = false
         for line in split[sources[i], '\n']
-            for n in _assigns[line]
-                if n not in found
-                    found = push[found, n]
+            if not inside
+                for n in _assigns[line]
+                    if n not in found
+                        found = push[found, n]
+            inside = _text_open[line, inside]
     return found
 
 --- the lines a cell's source takes in the program (an empty one, one)
@@ -470,6 +498,9 @@ test a_name_is_a_files[]
 test the_names_a_cell_assigns_are_found[]
     assert[names[['xs = [1, 2]\nlog[xs]', 'a, b = 1, 2\n    c = 3\nxs = push[xs, 3]\nd.e = 1\nlog[\'x = y\']'], 2] eq ['xs', 'a', 'b']]
     assert[names[['xs = 1', 'ys = 2'], 1] eq ['xs']]
+    --- (the lines of a text assign nothing; what follows its last quote does)
+    cell = 'src = \'one\nx = 1\n\\\'y\\\' = 2\n\'\nz = 3 --- it\'s\nw = 4\nv = \'\\\\\'\nu = 5'
+    assert[names[[cell], 1] eq ['src', 'z', 'w', 'v', 'u'], '`names[[cell], 1]`']
 
 test the_program_marks_each_cell_and_names_what_is_left[]
     src = program[['xs = [1, 2]', 'log[len[xs]]'], 2]
