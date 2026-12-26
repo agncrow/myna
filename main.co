@@ -44,7 +44,7 @@ page['/projects', projects_page.render]
 page['/query', query_page.render, url = ['query.qry_table']]
 page['/runs/:run', runs_page.render, url = ['runs.run_tab']]
 page['/dashboards', dashboards_page.render, url = ['dashboards.dashboard_list'], init = dashboards_page.opened]
-page['/experiments', experiments_page.render, url = ['experiments.exp_list_picked', 'experiments.exp_tab']]
+page['/experiments', experiments_page.render, url = ['experiments.exp_list_picked', 'experiments.exp_tab'], init = experiments_page.opened]
 page['/models', models_page.render, url = ['models.mdl_tab']]
 page['/models/:model_name', model_page.render, url = ['model.mdl_versions_picked']]
 --- (the comparison of runs at /compare/<a,b>, and at /compare?runs=a,b as

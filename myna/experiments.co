@@ -1,10 +1,12 @@
 --- What the pages of MLflow's tracking share: a moment and a run's time
 --- in words, a metric's value as text, a param's value by its key, the
---- tone of a status, and each metric's series across runs by the axis
---- chosen. Called by the Experiments page's own code (custom/experiments.co)
+--- tone of a status, the names runs shown together go by, and each
+--- metric's series across runs by the axis chosen. Called by the
+--- Experiments page's own code (custom/experiments.co)
 --- and by Runs' and Compare's (custom/runs.co, custom/compare.co); the
 --- page itself Build writes (generated/experiments.co,
 --- design/flows/keep-the-experiments.yaml).
+use math
 use myna.workspace
 use myna.tracking
 use myna.charts
@@ -32,10 +34,43 @@ fn took_words[start, finish]
         return '`float[round[s / 6.0]] / 10.0` min'
     return '`float[round[s / 360.0]] / 10.0` h'
 
+--- a metric's value in words: to three decimals; under a hundredth, or
+--- past a thousand million million, to three digits (1.23e-5). (An axis's
+--- short form, charts.tick_text, says 1234 and 1235 both as 1.23k, and
+--- has no words for the infinity a run that diverged logs.)
 fn _metric_text[v]
     if v ne v
         return 'NaN'
-    return charts.tick_text[v]
+    a = abs[v]
+    if a eq 1.0 / 0.0
+        if v gt 0.0
+            return 'Infinity'
+        return '-Infinity'
+    if a lt 10.0 ^ -300.0
+        return '0'
+    if a lt 0.01 or a gte 1000000000000000.0
+        power = floor[log10[a]]
+        digits = float[round[v / 10.0 ^ power * 100.0]] / 100.0
+        --- (9.999 rounds to 10: one of the next power)
+        if abs[digits] gte 10.0
+            digits = digits / 10.0
+            power = power + 1
+        return '`digits`e`int[power]`'
+    return str[float[round[v * 1000.0]] / 1000.0]
+
+--- a metric's value closer than `_metric_text` says it: to six digits, and
+--- a whole number's every one; what a table's column holds where three
+--- decimals do not tell its runs apart
+fn _cell_text[v]
+    a = abs[v]
+    if v ne v or a eq 1.0 / 0.0 or a lt 10.0 ^ -300.0
+        return _metric_text[v]
+    places = 5 - floor[log10[a]]
+    if places lt 0
+        places = 0
+    if a gte 1000000000000000.0
+        return '`v`'
+    return '`float[round[v * 10.0 ^ places]] / 10.0 ^ places`'
 
 fn _value_in[pairs, key]
     for p in pairs
@@ -52,20 +87,37 @@ fn status_tone[status]
         return 'down'
     return 'plain'
 
-fn _name_of_run[id]
-    r = tracking.run[id]
-    if not r.ok
-        return id
-    if r.name eq ''
-        return id
-    return r.name
+--- the names runs shown together go by: each its own, or its id where it
+--- has none; a name an earlier one has already is told apart by the id
+--- (`train (4f0c…)`: a script run twice names both its runs alike)
+fn run_names[run_ids]
+    held = map[]
+    for r in tracking.all_runs[]
+        if r.id in run_ids
+            held[r.id] = r.name
+    found = slice[[''], 0, 0]
+    for id in run_ids
+        name = ''
+        if id in held
+            name = held[id]
+        if name eq ''
+            name = id
+        if name in found
+            name = '`name` (`id`)'
+        found = push[found, name]
+    return found
 
 --- each metric's series across the runs charted: x by the axis chosen
 fn series_of[run_ids, key, axis]
+    return series_in[tracking.histories[run_ids], run_ids, run_names[run_ids], key, axis]
+
+--- the same among rows and names read once for every metric charted
+fn series_in[rows, run_ids, names, key, axis]
     out = for i in range[0]
         charts.Series['', [0.0], [0.0]]
-    for id in run_ids
-        h = tracking.history[id, key]
+    n = 0
+    while n lt len[run_ids]
+        h = tracking.history_in[rows, run_ids[n], key]
         if len[h] gt 0
             first = h[0].at
             for m in h
@@ -75,7 +127,8 @@ fn series_of[run_ids, key, axis]
                 charts_x[m, first, axis]
             ys = for m in h
                 m.value
-            out = push[out, charts.Series[_name_of_run[id], xs, ys]]
+            out = push[out, charts.Series[names[n], xs, ys]]
+        n = n + 1
     return out
 
 fn charts_x[m, first, axis]
@@ -91,7 +144,12 @@ test the_library_says_times_values_and_series[]
     assert[when_ms[0] eq '' and took_words[1000, 500] eq '']
     assert[took_words[0, 950] eq '950 ms' and took_words[0, 12400] eq '12.4 s' and took_words[0, 192000] eq '3.2 min' and took_words[0, 5400000] eq '1.5 h']
     assert[status_tone['FINISHED'] eq 'up' and status_tone['FAILED'] eq 'down' and status_tone['RUNNING'] eq 'plain']
-    assert[_metric_text[0.5] ne '']
+    said = for v in [0.5, 0.98765, 1234.5, 1235.4, 1234567.0, 0.0000123, -0.0, 0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0, 10.0 ^ 20.0, 10.0 ^ -310.0, 0.00009999]
+        _metric_text[v]
+    assert[said eq ['0.5', '0.988', '1234.5', '1235.4', '1234567', '1.23e-5', '0', 'NaN', 'Infinity', '-Infinity', '1e20', '0', '1e-4'], '`said`']
+    cells = for v in [0.987123456, 1234.56789, 1234567.891, -0.0000123456789, 0.0, 0.0 / 0.0]
+        _cell_text[v]
+    assert[cells eq ['0.987123', '1234.57', '1234568', '-0.0000123457', '0', 'NaN'], '`cells`']
     assert[_value_in[[tracking.Pair['lr', '0.1']], 'lr'] eq '0.1' and _value_in[[tracking.Pair['lr', '0.1']], 'x'] eq '']
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.code[]]
@@ -105,4 +163,9 @@ test the_library_says_times_values_and_series[]
     e = series_of[[one], 'loss', 'elapsed']
     assert[e[0].xs[0] eq 0.0]
     assert[len[series_of[[one], 'none-such', 'step']] eq 0]
+    --- two runs of one name are two lines
+    two = tracking.start_run['prices', 'small']
+    lg = tracking.log_metric[two, 'loss', 9.0, 0]
+    both = series_of[[one, two, 'no-such'], 'loss', 'step']
+    assert[len[both] eq 2 and both[0].name eq 'small' and both[1].name eq 'small (`two`)' and both[1].ys eq [9.0]]
     gone = rm[workspace.code[]]

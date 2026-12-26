@@ -1,0 +1,22 @@
+# Experiments, as the page opens: the experiment its address names, else the
+# newest, picked in the list (`exp-list`), so that it stays the one shown,
+# and the one Rename and Delete are pressed for, while others are made (a
+# script that logs makes one by the API, and the page is drawn again at once).
+flow:
+  id: open-an-experiment
+  label: The page opens on the experiment its address names, else the newest
+  page: experiments
+  starts: opening
+  takes:
+    - { row: exp-list }
+  does:
+    - id: opened
+      label: Pick the experiment shown in the list
+      custom: experiments.shown
+      as: function
+      with: [exp-list]
+      gives: opening
+      fills:
+        - { input: exp-list, column: id }
+  gives:
+    - { id: opening, shape: row, reach: flow, columns: [id, name] }

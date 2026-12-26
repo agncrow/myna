@@ -1,7 +1,7 @@
 --- GENERATED from the design by Build (lory/packages/design/generate.co).
 --- Never edited: Build writes it again.
 --- Page experiments, "Experiments".
---- Its flows: keep-the-experiments.
+--- Its flows: keep-the-experiments, open-an-experiment.
 use web, ui, frame, magpie
 use myna.workbench
 use myna.workspace
@@ -64,6 +64,12 @@ created = frame.new[]
 
 --- renaming: one row, to its flow (flow keep-the-experiments)
 renaming = frame.new[]
+
+--- left: one row, to its flow (flow keep-the-experiments)
+left = frame.new[]
+
+--- opening: one row, to its flow (flow open-an-experiment)
+opening = frame.new[]
 
 --- ---- flow keep-the-experiments: The experiments and their runs, models, traces and charts are read, and an editor keeps them ----
 
@@ -267,7 +273,7 @@ fn exp_new_cancel_pressed[]
 --- does rename: custom code experiments.renaming, when exp-rename is pressed
 fn exp_rename_pressed[]
     done_words = ''
-    got = custom_experiments.renaming[exp_list_picked]
+    got = custom_experiments.renaming[exp_list_picked, shown]
     if not got.ok
         notice['Rename: `got.reason`']
         return
@@ -278,7 +284,7 @@ fn exp_rename_pressed[]
 --- does rename-save: custom code experiments.rename, when exp-rename-save is pressed
 fn exp_rename_save_pressed[]
     done_words = ''
-    got = custom_experiments.rename[exp_list_picked, exp_rename_name, access.reader_role, workbench.shell_who]
+    got = custom_experiments.rename[renaming, exp_rename_name, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['Rename: `got.reason`']
         return
@@ -300,10 +306,13 @@ fn exp_rename_cancel_pressed[]
 --- does delete: custom code experiments.delete, when exp-delete is pressed
 fn exp_delete_pressed[]
     done_words = ''
-    got = custom_experiments.delete[exp_list_picked, access.reader_role, workbench.shell_who]
+    got = custom_experiments.delete[exp_list_picked, shown, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['Delete: `got.reason`']
         return
+    left = got
+    if len[got] gt 0
+        exp_list_picked = '`got.id[0]`'
     exp_runs_picked = ''
     listed_rounds = listed_rounds + 1
     none_yet_rounds = none_yet_rounds + 1
@@ -424,6 +433,8 @@ view _exp_list[]
 fn exp_list_chose[k]
     exp_list_picked = '`k`'
     exp_runs_picked = ''
+    exp_traces_picked = ''
+    exp_spans_picked = ''
 
 --- the row picked in exp-list, none where none is
 fn exp_list_row_of[f, picked]
@@ -766,6 +777,22 @@ view _exp_assessments[]
     if len[asked] eq 0
         return views.blank['No feedback yet']
     return table[exp_assessments_shown[asked], page = 50]
+
+--- ---- flow open-an-experiment: The page opens on the experiment its address names, else the newest ----
+
+--- does opened: custom code experiments.shown, as the page opens
+fn open_an_experiment_opened_on_opening[]
+    got = custom_experiments.shown[exp_list_picked]
+    if not got.ok
+        notice['Pick the experiment shown in the list: `got.reason`']
+        return
+    opening = got
+    if len[got] gt 0
+        exp_list_picked = '`got.id[0]`'
+
+--- the page opened: each timer that runs from the start counts from now, and each action that runs as the page opens runs
+fn opened[]
+    open_an_experiment_opened_on_opening[]
 
 --- ---- the page's groups ----
 
@@ -1590,15 +1617,15 @@ view render[]
 
 test the_page_is_its_design_on_every_display[]
     spec = 'design/pages/experiments.yaml'
-    a = app[render, wide = true]
-    m = app[render, width = 390, wide = true]
+    a = app[render, wide = true, init = opened]
+    m = app[render, width = 390, wide = true, init = opened]
     desk = html[a]
     phone = html[m]
     found = concat[design.faults[spec, desk, 'web', ''], design.faults[spec, phone, 'mobile', ''], design.faults[spec, desk, 'vr', ''], design.faults[spec, desk, 'ar', '']]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_keep_the_experiments_runs_its_steps[]
-    a = app[render, wide = true]
+    a = app[render, wide = true, init = opened]
     assert['id="exp-tab"' in html[a], 'exp-tab is shown']
     click[a, exp_new_pressed]
     assert['id="exp-new-name"' in html[a], 'exp-new-name is shown']

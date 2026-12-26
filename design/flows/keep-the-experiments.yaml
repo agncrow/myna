@@ -13,7 +13,7 @@ flow:
   label: The experiments and their runs, models, traces and charts are read, and an editor keeps them
   page: experiments
   takes:
-    - { row: exp-list, lets-go: [exp-runs] }
+    - { row: exp-list, lets-go: [exp-runs, exp-traces, exp-spans] }
     - { element: exp-tab, default: Runs }
     - { element: exp-new-name }
     - { element: exp-rename-name }
@@ -105,13 +105,25 @@ flow:
       trigger: { press: exp-rename }
       custom: experiments.renaming
       as: function
-      with: [exp-list]
+      with: [exp-list, shown]
       gives: renaming
       fills:
         - { input: exp-rename-name, column: name }
-    - { id: rename-save, label: Rename the experiment shown, trigger: { press: exp-rename-save }, custom: experiments.rename, as: function, with: [exp-list, exp-rename-name, reader-role, reader], clears: [renaming], again: [listed, shown], done: Renamed }
+    - { id: rename-save, label: Rename the experiment the dialog was opened for, trigger: { press: exp-rename-save }, custom: experiments.rename, as: function, with: [renaming, exp-rename-name, reader-role, reader], clears: [renaming], again: [listed, shown], done: Renamed }
     - { id: rename-cancel, label: Put the dialog away, trigger: { press: exp-rename-cancel }, custom: experiments.closed, as: function, with: [], clears: [renaming] }
-    - { id: delete, label: Delete the experiment shown (its runs kept), trigger: { press: exp-delete }, custom: experiments.delete, as: function, with: [exp-list, reader-role, reader], clears: [exp-runs], ask-first: 'Delete this experiment? Its runs are kept, and it can be restored.', again: [listed, none-yet, shown], done: "The experiment is deleted: its runs and files are kept, and MLflow's client can restore it" }
+    - id: delete
+      label: Delete the experiment shown (its runs kept), and show the newest left
+      trigger: { press: exp-delete }
+      custom: experiments.delete
+      as: function
+      with: [exp-list, shown, reader-role, reader]
+      gives: left
+      fills:
+        - { input: exp-list, column: id }
+      clears: [exp-runs]
+      ask-first: 'Delete this experiment? Its runs are kept, and it can be restored.'
+      again: [listed, none-yet, shown]
+      done: "The experiment is deleted: its runs and files are kept, and MLflow's client can restore it"
     - { id: clear, label: Clear the filter, trigger: { press: exp-clear }, set: exp-filter, value: '' }
     - { id: compare, label: Compare the runs picked, trigger: { press: exp-compare }, go: compare, with: [{ input: runs, is: exp-runs }] }
     - { id: open, label: Open the run picked, trigger: { press: exp-open }, go: runs, with: [{ input: run, reads: one-picked, column: id }] }
@@ -162,7 +174,8 @@ flow:
     - { id: assessments, shape: rows, reach: flow }
     - { id: naming, shape: row, reach: flow, columns: [line] }
     - { id: created, shape: row, reach: flow, columns: [id] }
-    - { id: renaming, shape: row, reach: flow, columns: [name] }
+    - { id: renaming, shape: row, reach: flow, columns: [id, name] }
+    - { id: left, shape: row, reach: flow, columns: [id, name] }
   shows:
     - { element: exp-done, tells: done }
     - { element: exp-none, while: { rows: none-yet } }

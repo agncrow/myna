@@ -3,7 +3,8 @@
 --- (`exp`, the key of the row picked: the newest where none is, or where
 --- the one picked is gone); its runs filtered by MLflow's search grammar
 --- (`filter`), the deleted too where `deleted`, each child under its
---- parent, a column a metric and a param; the runs picked (`runs`, their
+--- parent, at any depth, a column a metric and a param; the runs picked
+--- (`runs`, their
 --- ids joined by commas) compared, charted, deleted and restored; its
 --- logged models; its traces, the one picked (`trace`) opening the drawer
 --- with its spans and the span picked (`span`), and feedback on it. Each
@@ -131,35 +132,61 @@ fn create[name, role, who]
         return error['the experiment was not made: `id.reason`']
     return frame.new[id = ['`id`']]
 
---- the Rename dialog opened, its name the experiment's
-fn renaming[exp]
-    id = shown_id[exp]
-    if id eq ''
-        return error['there is no experiment to rename']
-    return frame.new[name = [tracking.experiment[id].name]]
+fn _there[id]
+    for e in tracking.experiments_in['active']
+        if e.id eq id
+            return id
+    return error['the experiment shown is no longer there: pick one in the list']
 
-fn rename[exp, name, role, who]
+--- the experiment a press acts on: the one the page shows, handed as the row
+--- it shows. Where the one picked is gone (another reader or a program
+--- deleted it) the page shows the newest in its place, and what was meant
+--- for the one is never done to the other
+fn _acted_on[exp, shown]
+    if len[shown] eq 0
+        return error['no experiment is shown']
+    id = '`shown.id[0]`'
+    if exp ne '' and exp ne id
+        return error['the experiment picked is no longer there: pick one in the list']
+    return _there[id]
+
+--- the Rename dialog opened, with the experiment it is for: its name is
+--- typed while others may be made
+fn renaming[exp, shown]
+    id = _acted_on[exp, shown]
+    if not id.ok
+        return id
+    return frame.new[id = [id], name = [tracking.experiment[id].name]]
+
+--- the experiment the dialog was opened for renamed
+fn rename[dialog, name, role, who]
     if not _may_write[role, who]
         return _refused[]
-    id = shown_id[exp]
-    if id eq ''
-        return error['there is no experiment to rename']
+    if len[dialog] eq 0
+        return error['no experiment is being renamed']
+    id = _there['`dialog.id[0]`']
+    if not id.ok
+        return id
     r = tracking.rename_experiment[id, trim[name]]
     if not r.ok
         return error['the experiment was not renamed: `r.reason`']
     return 1
 
---- the experiment shown deleted: its runs and files kept
-fn delete[exp, role, who]
+--- the experiment shown next, once the one shown is deleted: the newest
+fn _left[]
+    return shown['']
+
+--- the experiment shown deleted, its runs and files kept
+fn delete[exp, shown, role, who]
     if not _may_write[role, who]
         return _refused[]
-    id = shown_id[exp]
-    if id eq ''
-        return error['there is no experiment to delete']
+    id = _acted_on[exp, shown]
+    if not id.ok
+        return id
     d = tracking.delete_experiment[id]
     if not d.ok
         return error['the experiment was not deleted: `d.reason`']
-    return 1
+    return _left[]
 
 --- ============================================================ runs ====
 
@@ -189,65 +216,80 @@ fn problem[exp, filter, deleted, tab]
         return _none[]
     return _one[found.reason]
 
---- the run another is a child of, '' for none
-fn _parent_of[id]
-    for t in tracking.tags_of['run', id, '']
-        if t.key eq 'mlflow.parentRunId'
-            return t.value
+--- what a map of texts holds under a key, '' for nothing
+fn _under[held, key]
+    if key in held
+        return held[key]
     return ''
 
---- the runs in the order the table shows them: each, its children right
---- under it (a child whose parent the filter left out stands alone); with
---- each its depth
-struct Placed [r, depth]
-
-fn _placed[exp, filter, deleted, tab]
-    out = slice[[Placed[tracking.run[''], 0]], 0, 0]
-    if not _tab_is[tab, 'Runs'] or shown_id[exp] eq ''
-        return out
-    found = _found[shown_id[exp], filter, deleted]
-    if not found.ok
-        return out
-    ids = _no_texts[]
+--- the run each of the runs is a child of, '' for none
+fn _parents_of[found]
+    f = tracking.tags_frame['run']
+    links = f[f.key eq 'mlflow.parentRunId']
+    ids = tracking.texts_in[links.id]
+    above = tracking.texts_in[links.value]
+    held = map[]
+    for i in range[len[ids]]
+        held[ids[i]] = above[i]
     parents = _no_texts[]
     for r in found
-        ids = push[ids, r.id]
-        parents = push[parents, _parent_of[r.id]]
-    i = 0
-    while i lt len[found]
-        if parents[i] eq '' or parents[i] not in ids
-            out = push[out, Placed[found[i], 0]]
-            j = 0
-            while j lt len[found]
-                if parents[j] eq found[i].id
-                    out = push[out, Placed[found[j], 1]]
-                j = j + 1
-        i = i + 1
+        parents = push[parents, _under[held, r.id]]
+    return parents
+
+--- the runs in the order the table shows them: each, and right under it
+--- its children, each with its own, however deep (a child whose parent
+--- the filter left out stands alone); with each its depth
+struct Placed [r, depth]
+
+fn _in_order[found, parents]
+    out = slice[[Placed[tracking.run[''], 0]], 0, 0]
+    places = map[]
+    for i in range[len[found]]
+        places[found[i].id] = i
+    children = for r in found
+        slice[[0], 0, 0]
+    tops = slice[[0], 0, 0]
+    for i in range[len[found]]
+        above = parents[i]
+        if above in places
+            at = places[above]
+            children[at] = push[children[at], i]
+        else
+            tops = push[tops, i]
+    --- (after the runs under no other, every run: one that names itself
+    --- its parent, or one of a ring of them, is under none of those)
+    for i in range[len[found]]
+        tops = push[tops, i]
+    seen = for r in found
+        false
+    for top in tops
+        waiting = [top]
+        depths = [0]
+        while len[waiting] gt 0
+            last = len[waiting] - 1
+            at = waiting[last]
+            depth = depths[last]
+            waiting = slice[waiting, 0, last]
+            depths = slice[depths, 0, last]
+            if not seen[at]
+                seen[at] = true
+                out = push[out, Placed[found[at], depth]]
+                k = len[children[at]]
+                while k gt 0
+                    k = k - 1
+                    waiting = push[waiting, children[at][k]]
+                    depths = push[depths, depth + 1]
     return out
 
---- the keys of the metrics and params the runs hold, each once, in the
---- order first met
-fn _metric_keys[placed]
-    found = _no_texts[]
-    for p in placed
-        for m in tracking.latest_of[p.r.id]
-            if m.key not in found
-                found = push[found, m.key]
-    return found
-
-fn _param_keys[placed]
-    found = _no_texts[]
-    for p in placed
-        for pr in tracking.params_of[p.r.id]
-            if pr.key not in found
-                found = push[found, pr.key]
-    return found
-
-fn _metric_in[id, key]
-    for m in tracking.latest_of[id]
-        if m.key eq key
-            return library._metric_text[m.value]
-    return ''
+fn _placed[exp, filter, deleted, tab]
+    none = slice[[Placed[tracking.run[''], 0]], 0, 0]
+    id = shown_id[exp]
+    if not _tab_is[tab, 'Runs'] or id eq ''
+        return none
+    found = _found[id, filter, deleted]
+    if not found.ok
+        return none
+    return _in_order[found, _parents_of[found]]
 
 --- the status a run's line says: deleted where it is
 fn _status_of[r]
@@ -255,10 +297,36 @@ fn _status_of[r]
         return 'deleted'
     return r.status
 
+--- the columns every run has, as the table's frame names them and as the
+--- page heads them
+fn _own_columns[]
+    return ['id', 'run', 'created', 'duration', 'status', 'user', 'Run', 'Created', 'Duration', 'Status', 'User', '_picked']
+
+--- the column of a metric or a param: named by its key, and where a
+--- column has that name already, by which of the two it is too
+--- (`duration (metric)`, `loss (param)`)
+fn _column_name[key, which, taken]
+    named = key
+    while named in taken
+        named = '`named` (`which`)'
+    return named
+
+--- the keys of several runs' values, each once, in the order first met
+fn _keys_of[held]
+    found = _no_texts[]
+    for one in held
+        for k in keys[one]
+            if k not in found
+                found = push[found, k]
+    return found
+
 --- the runs as the table shows them: its key `id`, the run's name (a
---- child's marked ↳), when it began, how long it took, its status and
---- user, then a column a metric and a column a param (a param whose key
---- a metric holds too said as `key (param)`)
+--- child's marked ↳, once for each run above it), when it began, how long
+--- it took, its status and user, then a column a metric and a column a
+--- param. A metric's cells are numbers, so its head sorts them as
+--- numbers: to three decimals, and to six digits where two values that
+--- differ would read alike and sort as one (0.98712 and 0.98745); a run
+--- that logged none has none there
 fn runs[exp, filter, deleted, tab]
     placed = _placed[exp, filter, deleted, tab]
     ids = _no_texts[]
@@ -272,7 +340,7 @@ fn runs[exp, filter, deleted, tab]
         label = r.name
         if label eq ''
             label = r.id
-        if p.depth gt 0
+        for above in range[p.depth]
             label = '↳ `label`'
         ids = push[ids, r.id]
         names = push[names, label]
@@ -281,38 +349,85 @@ fn runs[exp, filter, deleted, tab]
         states = push[states, _status_of[r]]
         users = push[users, r.user]
     f = frame.new[id = ids, run = names, created = began_at, duration = tooks, status = states, user = users]
-    metric_keys = _metric_keys[placed]
-    k = 0
-    while k lt len[metric_keys]
-        key = metric_keys[k]
-        said = _no_texts[]
-        for p in placed
-            said = push[said, _metric_in[p.r.id, key]]
-        f.`key` = said
-        k = k + 1
-    param_keys = _param_keys[placed]
-    k = 0
-    while k lt len[param_keys]
-        key = param_keys[k]
-        named_as = key
-        if key in metric_keys or key in ['id', 'run', 'created', 'duration', 'status', 'user']
-            named_as = '`key` (param)'
-        said = _no_texts[]
-        for p in placed
-            said = push[said, library._value_in[tracking.params_of[p.r.id], key]]
-        f.`named_as` = said
-        k = k + 1
+    taken = _own_columns[]
+    latest = tracking.latest_each[ids]
+    logged = for ms in latest
+        _metric_words[ms, false]
+    closer = for ms in latest
+        _metric_words[ms, true]
+    for key in _keys_of[logged]
+        said = _cells_under[logged, key]
+        said_closer = _cells_under[closer, key]
+        if _different[said] lt _different[said_closer]
+            said = said_closer
+        named = _column_name[key, 'metric', taken]
+        taken = push[taken, named]
+        f.`named` = said
+        f.`named` = float[f.`named`]
+    given = for ps in tracking.params_each[ids]
+        _param_words[ps]
+    for key in _keys_of[given]
+        said = _cells_under[given, key]
+        named = _column_name[key, 'param', taken]
+        taken = push[taken, named]
+        f.`named` = said
     return f
 
+--- each run's value of a key, '' where it has none
+fn _cells_under[held, key]
+    said = _no_texts[]
+    for one in held
+        said = push[said, _under[one, key]]
+    return said
+
+--- how many different texts a column holds
+fn _different[said]
+    seen = map[]
+    for words in said
+        seen[words] = true
+    return len[keys[seen]]
+
+--- a run's latest metrics as their cells hold them (to three decimals,
+--- or `closer`, to six digits), and its params, by their keys
+fn _metric_words[ms, closer]
+    held = map[]
+    for m in ms
+        if closer
+            held[m.key] = library._cell_text[m.value]
+        else
+            held[m.key] = library._metric_text[m.value]
+    return held
+
+fn _param_words[ps]
+    held = map[]
+    for p in ps
+        held[p.key] = p.value
+    return held
+
+--- one row while the runs are shown and there is none to list: why
 fn no_runs[exp, filter, deleted, tab]
-    if not _tab_is[tab, 'Runs'] or shown_id[exp] eq ''
+    id = shown_id[exp]
+    if not _tab_is[tab, 'Runs'] or id eq ''
         return _none[]
-    if not _found[shown_id[exp], filter, deleted].ok or len[_placed[exp, filter, deleted, tab]] gt 0
+    found = _found[id, filter, deleted]
+    if not found.ok
         return _none[]
+    if len[found] gt 0
+        return _none[]
+    if len[tracking.runs_in[[id], _view_of[deleted]]] gt 0
+        return _one['The filter finds none of the runs: Clear shows them all.']
+    if len[tracking.runs_in[[id], 'all']] gt 0
+        return _one['Every run here is deleted: Show deleted lists them.']
     return _one['No runs yet: a notebook cell logs one with tracking.start_run, or MLflow\'s client with mlflow.start_run().']
 
 fn pick_hint[exp, filter, deleted, tab, runs]
-    if not _tab_is[tab, 'Runs'] or len[_ids_of[runs]] gt 0 or len[_placed[exp, filter, deleted, tab]] eq 0
+    id = shown_id[exp]
+    if not _tab_is[tab, 'Runs'] or id eq '' or len[_ids_of[runs]] gt 0
+        return _none[]
+    found = _found[id, filter, deleted]
+    if not found.ok
+        return _none[]
+    if len[found] eq 0
         return _none[]
     return _one['Pick runs to compare them or to chart them together']
 
@@ -329,10 +444,11 @@ fn one_picked[tab, runs]
     return frame.new[id = ids]
 
 fn deleted_picked[tab, runs]
-    if not _tab_is[tab, 'Runs']
+    ids = _ids_of[runs]
+    if not _tab_is[tab, 'Runs'] or len[ids] eq 0
         return _none[]
-    for id in _ids_of[runs]
-        if tracking.run[id].stage eq 'deleted'
+    for r in tracking.all_runs[]
+        if r.id in ids and r.stage eq 'deleted'
             return _one['deleted']
     return _none[]
 
@@ -455,8 +571,8 @@ fn charted[exp, tab, runs]
 
 fn _chart_keys[ids]
     found = _no_texts[]
-    for id in ids
-        for m in tracking.latest_of[id]
+    for ms in tracking.latest_each[ids]
+        for m in ms
             if m.key not in found
                 found = push[found, m.key]
     return found
@@ -471,8 +587,10 @@ fn metric_lines[exp, tab, runs, axis]
     if _tab_is[tab, 'Charts'] and shown_id[exp] ne ''
         ids = _charted_ids[exp, runs]
         how = _axis_of[axis]
+        rows = tracking.histories[ids]
+        shared = library.run_names[ids]
         for key in _chart_keys[ids]
-            for s in library.series_of[ids, key, how]
+            for s in library.series_in[rows, ids, shared, key, how]
                 i = 0
                 while i lt len[s.xs]
                     ks = push[ks, key]
@@ -499,14 +617,14 @@ fn _spans_of[trace]
         return traces.spans_in['']
     return traces.spans_of[trace]
 
---- a span's time, in milliseconds to a tenth (its ended_at are nanoseconds)
+--- a span's time, in milliseconds to a tenth (its two ends are nanoseconds)
 fn _span_ms[s]
     if s.ended lte s.began
         return ''
     return '`float[round[float[s.ended - s.began] / 100000.0]] / 10.0` ms'
 
 --- the trace's spans, as the kit's spans read them: each its id, name,
---- type, its two ended_at, its depth under the root, how long it took
+--- type, its two ends, its depth under the root, how long it took
 fn spans[trace]
     ids = _no_texts[]
     names = _no_texts[]
@@ -587,3 +705,96 @@ fn good[trace, span, why, role, who]
 
 fn bad[trace, span, why, role, who]
     return _feedback[trace, span, why, 'false', role, who]
+
+--- ---- tests ----
+
+fn _scratch_space[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+
+test a_run_is_listed_under_its_parent_however_deep[]
+    _scratch_space[]
+    e = tracking.create_experiment['nested', '']
+    top = tracking.create_run[e, 'search', 'ada', 1000]
+    trial = tracking.create_run[e, 'trial', 'ada', 2000]
+    fold = tracking.create_run[e, 'fold', 'ada', 3000]
+    other = tracking.create_run[e, 'other', 'ada', 4000]
+    itself = tracking.create_run[e, 'itself', 'ada', 500]
+    t1 = tracking.tag_run[trial.id, 'mlflow.parentRunId', top.id]
+    t2 = tracking.tag_run[fold.id, 'mlflow.parentRunId', trial.id]
+    t3 = tracking.tag_run[itself.id, 'mlflow.parentRunId', itself.id]
+    assert[runs[e, '', false, ''].run eq ['other', 'search', '↳ trial', '↳ ↳ fold', 'itself']]
+    --- one whose parent the filter leaves out stands alone
+    assert[runs[e, 'attributes.run_name != \'trial\'', false, ''].run eq ['other', 'fold', 'search', 'itself']]
+    gone = rm[workspace.code[]]
+
+test a_metric_s_column_sorts_as_numbers_and_takes_no_other_s_place[]
+    _scratch_space[]
+    e = tracking.create_experiment['columns', '']
+    one = tracking.create_run[e, 'one', 'ada', 1000]
+    two = tracking.create_run[e, 'two', 'ada', 2000]
+    m1 = tracking.log_metrics_of[one.id, [tracking.Metric['loss', 10.25, 0, 1], tracking.Metric['score', 0.98712, 0, 1], tracking.Metric['duration', 7.5, 0, 1], tracking.Metric['id', 3.0, 0, 1], tracking.Metric['Status', 1.0, 0, 1]], '']
+    m2 = tracking.log_metrics_of[two.id, [tracking.Metric['loss', 9.5, 0, 1], tracking.Metric['score', 0.98745, 0, 1], tracking.Metric['grown', 1.0 / 0.0, 0, 1]], '']
+    p = tracking.log_params_of[one.id, ['loss', 'user'], ['mse', 'x']]
+    f = runs[e, '', false, '']
+    assert[f.id eq [two.id, one.id] and f.status eq ['RUNNING', 'RUNNING'] and f.user eq ['ada', 'ada']]
+    assert['duration (metric)' in f.columns and 'id (metric)' in f.columns and 'Status (metric)' in f.columns and 'loss (param)' in f.columns and 'user (param)' in f.columns, '`f.columns`']
+    --- (as text 10.25 came before 9.5)
+    assert[sort[f, 'loss'].run eq ['two', 'one']]
+    --- (to three decimals both scores are 0.987)
+    assert[sort[f, 'score'].run eq ['one', 'two']]
+    --- values three decimals tell apart are said to three
+    third = tracking.log_metrics_of[one.id, [tracking.Metric['part', 1.0 / 3.0, 0, 1]], '']
+    thirds = tracking.log_metrics_of[two.id, [tracking.Metric['part', 2.0 / 3.0, 0, 1]], '']
+    assert[runs[e, '', false, ''].part eq [0.667, 0.333]]
+    --- a run that logged none of a metric has no cell there, and one that
+    --- grew without end is shown
+    assert[f.grown.ok eq [true, false]]
+    gone = rm[workspace.code[]]
+
+test no_runs_says_why_there_are_none[]
+    _scratch_space[]
+    e = tracking.create_experiment['empty', '']
+    assert['No runs yet' in no_runs[e, '', false, ''].line[0]]
+    one = tracking.create_run[e, 'one', 'ada', 1000]
+    assert[len[no_runs[e, '', false, '']] eq 0]
+    assert['filter' in no_runs[e, 'metrics.loss < 1', false, ''].line[0]]
+    d = tracking.delete_run[one.id]
+    assert['deleted' in no_runs[e, '', false, ''].line[0]]
+    gone = rm[workspace.code[]]
+
+test the_experiment_shown_is_the_one_changed[]
+    _scratch_space[]
+    e = tracking.create_experiment['mine', '']
+    seen = shown['']
+    dialog = renaming['', seen]
+    assert[seen.name eq ['mine'] and dialog.name eq ['mine'], 'none picked, the newest is shown']
+    --- made after the page was drawn, it is the newest now: what is
+    --- pressed is done to the one that was shown
+    other = tracking.create_experiment['another s', '']
+    r = rename[dialog, 'my own', 'admin', '*']
+    assert[r.ok and tracking.experiment[e].name eq 'my own']
+    d = delete['', seen, 'admin', '*']
+    assert[tracking.experiment[e].stage eq 'deleted' and d.name eq ['another s'], 'the newest left is shown next']
+    --- the one picked gone, the newest is shown in its place, and what was
+    --- meant for the one gone is not done to it
+    after = shown[e]
+    assert[after.name eq ['another s']]
+    assert[not renaming[e, after].ok and not delete[e, after, 'admin', '*'].ok]
+    assert[not delete['', seen, 'admin', '*'].ok and not rename[dialog, 'x', 'admin', '*'].ok, 'one that is gone is said to be']
+    assert[tracking.experiment[other].stage eq 'active' and tracking.experiment[other].name eq 'another s']
+    gone = rm[workspace.code[]]
+
+test runs_of_one_name_are_charted_apart[]
+    _scratch_space[]
+    one = tracking.start_run['charted', 'train']
+    two = tracking.start_run['charted', 'train']
+    for id in [one, two]
+        for step in range[2]
+            m = tracking.log_metric[id, 'loss', float[step], step]
+    e = tracking.experiment_named['charted'].id
+    f = metric_lines[e, 'Charts', '`one`,`two`', 'Step']
+    assert[f.run eq ['train', 'train', 'train (`two`)', 'train (`two`)'] and f.time eq [0.0, 1.0, 0.0, 1.0], '`f`']
+    gone = rm[workspace.code[]]

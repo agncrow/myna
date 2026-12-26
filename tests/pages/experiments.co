@@ -115,8 +115,31 @@ test an_experiment_is_renamed_and_deleted[]
     assert[tracking.experiment['`made`'].stage eq 'deleted' and a.shown.name[0] eq 'Default', 'the newest left is shown']
     gone = rm[workspace.code[]]
 
---- the runs picked are the experiment's: another experiment picked in the
---- list lets them go (the flow's `{ row: exp-list, lets-go: [exp-runs] }`)
+--- the page opens with the experiment it shows picked: one made after, by a
+--- script, is listed and does not take its place, so what is typed in the
+--- Rename dialog and what Delete is pressed for is the one shown
+test the_experiment_shown_stays_while_others_are_made[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    made = tracking.create_experiment['prices', '']
+    a = app[experiments.render, wide = true, init = experiments.opened]
+    assert[a.exp_list_picked eq '`made`' and a.shown.name[0] eq 'prices', 'it opens with the newest picked']
+    click[a, experiments.exp_rename_pressed]
+    other = tracking.create_experiment['a script s', '']
+    assert['a script s' in html[a] and a.shown.name[0] eq 'prices', 'a newer one is listed, and the one shown stays']
+    change[a, 'experiments.exp_rename_name', 'costs']
+    click[a, experiments.exp_rename_save_pressed]
+    click[a, experiments.exp_delete_pressed]
+    assert[tracking.experiment['`made`'].name eq 'costs' and tracking.experiment['`made`'].stage eq 'deleted', 'the one shown']
+    assert[tracking.experiment['`other`'].name eq 'a script s' and tracking.experiment['`other`'].stage eq 'active', 'and not the newer']
+    assert[a.exp_list_picked eq '`other`' and a.shown.name[0] eq 'a script s', 'which is shown next']
+    gone = rm[workspace.code[]]
+
+--- the runs picked, and the trace open in the drawer, are the
+--- experiment's: another experiment picked in the list lets them go (the
+--- flow's `{ row: exp-list, lets-go: [exp-runs, exp-traces, exp-spans] }`)
 test another_experiment_picked_lets_the_runs_picked_go[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.code[]]
@@ -135,6 +158,14 @@ test another_experiment_picked_lets_the_runs_picked_go[]
     assert[len[a.picked_count] eq 0, 'none picked']
     click[a, experiments.exp_list_chose['`first`']]
     assert[a.exp_runs_picked eq '', 'and it stays let go']
+    tr = traces.begin['prices', 'predict', '{"x": 1}']
+    done = traces.finish[tr, '2', 'OK']
+    change[a, '#exp-tab', 'Traces']
+    click[a, experiments.exp_traces_chose[a.traces.id[0]]]
+    click[a, experiments.exp_spans_chose[a.spans.id[0]]]
+    assert['id="exp-trace-close"' in html[a] and 'id="exp-span-inputs"' in html[a], 'the drawer is open']
+    click[a, experiments.exp_list_chose['`other`']]
+    assert[a.exp_traces_picked eq '' and a.exp_spans_picked eq '' and 'id="exp-trace-close"' not in html[a], 'another experiment shuts the drawer']
     gone = rm[workspace.code[]]
 
 --- a trace with no span kept says so in the drawer
@@ -192,8 +223,10 @@ test a_viewer_changes_no_experiment[]
     --- (each refused on the server, whatever the page sends)
     made_said = custom_experiments.create['prices', 'member', 'bo']
     assert[not made_said.ok and 'editor' in made_said.reason, 'refused on the server']
-    for said in [custom_experiments.rename['`made`', 'x', 'member', 'bo'], custom_experiments.delete['`made`', 'member', 'bo'], custom_experiments.delete_runs[one, 'member', 'bo'], custom_experiments.restore_runs[gone_run, 'member', 'bo'], custom_experiments.good[tr, '', 'why', 'member', 'bo'], custom_experiments.bad[tr, '', 'why', 'member', 'bo']]
+    for said in [custom_experiments.rename[custom_experiments.renaming['`made`', custom_experiments.shown['`made`']], 'x', 'member', 'bo'], custom_experiments.delete_runs[one, 'member', 'bo'], custom_experiments.restore_runs[gone_run, 'member', 'bo'], custom_experiments.good[tr, '', 'why', 'member', 'bo'], custom_experiments.bad[tr, '', 'why', 'member', 'bo']]
         assert[not said.ok and 'editor' in said.reason, 'refused on the server']
+    deleted = custom_experiments.delete['`made`', custom_experiments.shown['`made`'], 'member', 'bo']
+    assert[not deleted.ok and 'editor' in deleted.reason, 'refused on the server']
     assert[tracking.run[gone_run].stage eq 'deleted', 'a viewer restores no run']
     assert[len[traces.assessments_of[tr]] eq 0, 'a viewer gives no feedback']
     assert[tracking.experiment['`made`'].stage ne 'deleted', 'a viewer deletes no experiment']
@@ -208,7 +241,8 @@ test a_viewer_changes_no_experiment[]
     assert[custom_experiments.restore_runs[gone_run, 'member', 'bo'].ok and tracking.run[gone_run].stage ne 'deleted', 'an editor restores a run']
     assert[custom_experiments.good[tr, '', 'fine', 'member', 'bo'].ok and len[traces.assessments_of[tr]] eq 1, 'an editor gives feedback']
     assert[custom_experiments.delete_runs[one, 'admin', 'ann'].ok, 'an admin deletes a run']
-    assert[custom_experiments.rename['`made`', 'renamed', 'admin', 'ann'].ok and custom_experiments.delete['`made`', 'admin', 'ann'].ok, 'an admin renames and deletes']
+    shown = custom_experiments.shown['`made`']
+    assert[custom_experiments.rename[custom_experiments.renaming['`made`', shown], 'renamed', 'admin', 'ann'].ok and custom_experiments.delete['`made`', shown, 'admin', 'ann'].ok, 'an admin renames and deletes']
     done = projects.close_project[]
     gone = rm[workspace.base[]]
 

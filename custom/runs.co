@@ -222,7 +222,7 @@ fn datasets[run]
             cs = push[cs, d.context]
     return frame.new[name = ns, digest = ds, source = ts, context = cs]
 
---- the models the run logged
+--- the models the run logged, those deleted since left out
 fn models[run]
     ns = slice[[''], 0, 0]
     ids = slice[[''], 0, 0]
@@ -230,9 +230,10 @@ fn models[run]
     if _found[run]
         for id in tracking.outputs_of[run]
             m = tracking.logged_model[id]
-            ns = push[ns, m.name]
-            ids = push[ids, m.id]
-            ss = push[ss, m.status]
+            if m.id ne ''
+                ns = push[ns, m.name]
+                ids = push[ids, m.id]
+                ss = push[ss, m.status]
     return frame.new[name = ns, id = ids, status = ss]
 
 --- ---- Metrics ----
@@ -277,17 +278,13 @@ fn points[run, chosen, tab]
         vs = push[vs, 0.0]
     if _found[run] and _tab_is[tab, 'Metrics']
         axis = _axis_of[chosen]
+        rows = tracking.histories[[run]]
         for k in _metric_keys[run]
-            h = tracking.history[run, k]
-            if len[h] gt 0
-                first = h[0].at
-                for m in h
-                    if m.at lt first
-                        first = m.at
-                for m in h
+            for s in experiments.series_in[rows, [run], [run], k, axis]
+                for i in range[len[s.xs]]
                     ks = push[ks, k]
-                    xs = push[xs, experiments._metric_text[experiments.charts_x[m, first, axis]]]
-                    vs = push[vs, m.value]
+                    xs = push[xs, experiments._metric_text[s.xs[i]]]
+                    vs = push[vs, s.ys[i]]
     return frame.new[metric = ks, x = xs, value = vs]
 
 --- ---- Artifacts ----
@@ -423,3 +420,27 @@ test a_tab_is_named_in_any_case[]
 test the_description_is_an_editors[]
     _may_write['admin', 'ann']
     not _may_write['', '']
+
+--- a chart's points say the step or the moment each is at, whole: said as
+--- an axis says them, steps 1000 and 1001 are both 1k, and every moment
+--- of a run is alike
+test a_chart_s_points_say_each_its_own_step[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    one = tracking.start_run['long', 'steps']
+    m = tracking.log_metrics_of[one, [tracking.Metric['loss', 0.5, 1000, 1766780000000], tracking.Metric['loss', 1.0 / 0.0, 1001, 1766780001500]], '']
+    by_step = points[one, 'Step', 'Metrics']
+    assert[by_step.x eq ['1000', '1001'], '`by_step.x`']
+    by_time = points[one, 'Time (s)', 'Metrics']
+    assert[by_time.x eq ['1766780000', '1766780001.5'], '`by_time.x`']
+    --- a loss that grew without end is said, and stops nothing
+    assert[latest[one].latest[0] eq 'Infinity']
+    --- a model deleted since is no row of the run's models
+    kept = tracking.create_logged['0', 'kept', one, '']
+    lost = tracking.create_logged['0', 'lost', one, '']
+    o = tracking.log_outputs_of[one, [kept.id, lost.id], [0, 0]]
+    d = tracking.delete_logged[lost.id]
+    assert[models[one].name eq ['kept']]
+    gone = rm[workspace.code[]]

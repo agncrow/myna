@@ -16,6 +16,7 @@ use frame
 use myna.workspace
 use myna.projects
 use myna.access
+use myna.tracking
 use myna.registry
 use myna.serving
 use myna.experiments
@@ -81,26 +82,19 @@ fn on_prompts[tab]
         return _none[]
     return _one['Prompts']
 
-fn _prompt_names[every]
-    out = slice[[''], 0, 0]
-    for m in every
-        if registry.is_prompt[m]
-            out = push[out, m.name]
-    return out
-
-fn _alias_words_of[name]
-    words = for a in registry.aliases_of[name]
+fn _alias_words_of[named]
+    words = for a in named
         '@`a.alias` → v`a.version`'
     return join[words, '  ']
 
-fn _newest_of[name]
-    vs = registry.versions_of[name]
+fn _newest_of[vs]
     if len[vs] eq 0
         return '—'
     return 'v`vs[0].version`'
 
 --- the models (`prompts` false) or the prompts the list shows, their names
---- holding the filter in any case, on their own tab alone
+--- holding the filter in any case, on their own tab alone; the logs of
+--- tags, versions and aliases are each read once for all of them
 fn _listed[filter, prompts, tab, own_tab]
     ns = slice[[''], 0, 0]
     lats = slice[[''], 0, 0]
@@ -110,14 +104,21 @@ fn _listed[filter, prompts, tab, own_tab]
     if _tab_is[tab, own_tab]
         want = lower[trim[filter]]
         every = registry.models_all[]
-        prompt_names = _prompt_names[every]
+        prompt_ids = registry.prompt_ids[]
+        shown = slice[every, 0, 0]
         for m in every
-            if (m.name in prompt_names) eq prompts and (want eq '' or want in lower[m.name])
-                ns = push[ns, m.name]
-                lats = push[lats, _newest_of[m.name]]
-                als = push[als, _alias_words_of[m.name]]
-                us = push[us, _when[m.updated]]
-                ds = push[ds, m.description]
+            if (m.id in prompt_ids) eq prompts and (want eq '' or want in lower[m.name])
+                shown = push[shown, m]
+        ids = for m in shown
+            m.id
+        held = registry.versions_each[shown]
+        named = registry.aliases_each[ids]
+        for i in range[len[shown]]
+            ns = push[ns, shown[i].name]
+            lats = push[lats, _newest_of[held[i]]]
+            als = push[als, _alias_words_of[named[i]]]
+            us = push[us, _when[shown[i].updated]]
+            ds = push[ds, shown[i].description]
     return frame.new[name = ns, latest = lats, aliases = als, updated = us, description = ds]
 
 fn models_listed[filter, tab]
@@ -126,15 +127,20 @@ fn models_listed[filter, tab]
 fn prompts_listed[filter, tab]
     return _listed[filter, true, tab, 'Prompts']
 
---- one row while the tab is shown and lists nothing
+--- one row while the tab is shown and lists nothing: that the filter finds
+--- none, or that there are none yet
 fn no_models[filter, tab]
     if not _tab_is[tab, 'Models'] or len[models_listed[filter, tab]] gt 0
         return _none[]
+    if trim[filter] ne '' and len[models_listed['', tab]] gt 0
+        return _one['No model\'s name holds \'`trim[filter]`\'.']
     return _one['No registered models yet. A run\'s model is registered from a notebook with registry.register, or by MLflow\'s client with mlflow.register_model.']
 
 fn no_prompts[filter, tab]
     if not _tab_is[tab, 'Prompts'] or len[prompts_listed[filter, tab]] gt 0
         return _none[]
+    if trim[filter] ne '' and len[prompts_listed['', tab]] gt 0
+        return _one['No prompt\'s name holds \'`trim[filter]`\'.']
     return _one['No prompts yet. A prompt is registered with registry.register_prompt, or by MLflow\'s client with mlflow.genai.register_prompt.']
 
 --- the Register a model form opened, and put away
@@ -403,21 +409,41 @@ fn _servable[model, picked]
         return false
     return serving.is_crow_model[dir]
 
---- the input columns the signature names
+--- the input columns the signature names: a JSON list in a text YAML
+--- quotes, where an apostrophe is written twice
 fn signature_names[given]
-    names = slice[[''], 0, 0]
     for line in split[given, '\n']
-        if starts[trim[line], 'inputs:']
-            for piece in split[line, '"name": "']
-                if piece ne '' and not ('inputs:' in piece)
-                    names = push[names, split[piece, '"'][0]]
+        said = trim[line]
+        if starts[said, 'inputs: \''] and ends[said, '\'']
+            return _columns_in[replace[slice[said, 9, len[said] - 1], '\'\'', '\'']]
+    return slice[[''], 0, 0]
+
+--- the names in a signature's JSON list of columns; a column that has none
+--- is left out
+fn _columns_in[t]
+    names = slice[[''], 0, 0]
+    listed = json[t]
+    if not listed.ok
+        return names
+    if type[listed] ne 'array'
+        return names
+    for column in listed
+        name = _name_of[column]
+        if name ne ''
+            names = push[names, name]
     return names
+
+fn _name_of[column]
+    name = column['name']
+    if not name.ok
+        return ''
+    return '`name`'
 
 --- the request the try starts from: one record of the signature's input
 --- columns, each 0
 fn _example[model, picked]
     pairs = for n in signature_names[_mlmodel_text[model, picked]]
-        '"`n`": 0'
+        '`tracking.quoted[n]`: 0'
     return '{"dataframe_records": [{`join[pairs, \', \']`}]}'
 
 --- one row while the version picked is a Crow model that can be asked:
@@ -483,6 +509,8 @@ fn fill_prompt[model, picked, given]
     j = json[given]
     if not j.ok
         return frame.new[version = ['`v.version`'], answer = ['the values are no JSON object: `j.reason`'], answered = ['false']]
+    if not starts[trim[given], '{']
+        return frame.new[version = ['`v.version`'], answer = ['the values are no JSON object, as in {"name": "Ada"}'], answered = ['false']]
     t = _template[model, picked]
     filled = map[]
     for name in registry.prompt_variables[t]
@@ -514,7 +542,38 @@ test a_tab_is_named_in_any_case[]
 
 test the_signature_names_its_input_columns[]
     signature_names['signature:\n  inputs: \'[{"name": "x", "type": "double"}, {"name": "y", "type": "double"}]\'\n'] eq ['x', 'y']
+    signature_names['  inputs: \'[{"name": "owner\'\'s \\"age\\"", "type": "long"}, {"type": "long"}, 5, null]\''] eq ['owner\'s "age"']
+    len[signature_names['  inputs: \'5\'\n  outputs: \'[{"name": "x"}]\'']] eq 0
     _plain_text['"Ada"'] eq 'Ada' and _plain_text['3'] eq '3'
+
+--- the list says of each model its newest version and its own aliases, of a
+--- prompt on its own tab, and why it is empty: that the filter finds none is
+--- not that there are none
+test the_list_says_why_it_is_empty[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    assert[no_models['', 'Models'].line[0] eq no_models['price', 'Models'].line[0], 'none yet, whatever the filter']
+    assert['No registered models yet' in no_models['', 'Models'].line[0]]
+    a = registry.create_model['house price', 'what a house sells for']
+    b = registry.create_model['rainfall', '']
+    p = registry.register_prompt['greeting', 'Hello {{name}}', '']
+    assert[a.ok and b.ok and p.ok]
+    made = tracking.create_logged['0', 'rain', '', '']
+    v = registry.create_version['rainfall', 'models:/`made.id`', '', '', '', '']
+    w = registry.create_version['rainfall', 'models:/`made.id`', '', '', '', '']
+    assert[v.ok and w.ok]
+    assert[registry.set_alias['rainfall', 'champion', 1].ok]
+    f = models_listed['', '']
+    assert[f.name eq ['house price', 'rainfall'] and f.latest eq ['—', 'v2'] and f.aliases eq ['', '@champion → v1']]
+    assert[prompts_listed['', 'Prompts'].name eq ['greeting'] and len[models_listed['', 'Prompts']] eq 0]
+    assert[len[no_models['RAIN', 'Models']] eq 0 and len[no_models['zzz', 'Prompts']] eq 0]
+    assert[no_models['zzz', 'Models'].line[0] eq 'No model\'s name holds \'zzz\'.']
+    assert[no_prompts['zzz', 'Prompts'].line[0] eq 'No prompt\'s name holds \'zzz\'.']
+    --- a prompt is filled from an object of values: a list names none
+    assert[fill_prompt['greeting', '1', '{"name": "Ada"}'].answer eq ['Hello Ada']]
+    assert[fill_prompt['greeting', '1', '["Ada"]'].answered eq ['false'] and fill_prompt['greeting', '1', 'Ada'].answered eq ['false']]
+    gone = rm[workspace.code[]]
 
 --- who may change the registry: an admin; never one who must sign in first
 test a_change_is_an_editors[]

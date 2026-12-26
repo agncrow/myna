@@ -22,60 +22,72 @@ fn _no_numbers[]
     out = [0.0]
     return slice[out, 0, 0]
 
---- the runs compared: the ids the address names, each once, of runs there are
-fn _ids[runs]
-    out = slice[[''], 0, 0]
+--- the runs compared: those the address names, each once, of runs there are
+fn _runs_of[runs]
+    wanted = slice[[''], 0, 0]
     for id in split[runs, ',']
         k = trim[id]
-        if k ne '' and k not in out and tracking.run[k].id ne ''
-            out = push[out, k]
+        if k ne '' and k not in wanted
+            wanted = push[wanted, k]
+    out = slice[[tracking.run['']], 0, 0]
+    every = tracking.all_runs[]
+    for k in wanted
+        for r in every
+            if r.id eq k
+                out = push[out, r]
     return out
 
-fn _label_of[r]
-    if r.name eq ''
-        return r.id
-    return r.name
+fn _ids[runs]
+    out = slice[[''], 0, 0]
+    for r in _runs_of[runs]
+        out = push[out, r.id]
+    return out
+
+--- what the runs compared logged, each log read once for all of them: a
+--- list of parameters and one of latest metrics a run, in the runs' order
+struct Logged [params, metrics]
+
+fn _logged[ids]
+    return Logged[tracking.params_each[ids], tracking.latest_each[ids]]
 
 --- each run's name as a column of the table: a name two runs share is told
 --- apart by the run's id
 fn _heads[ids]
     out = slice[[''], 0, 0]
-    for id in ids
-        name = _label_of[tracking.run[id]]
-        if name in out or name eq 'Run'
-            name = '`name` (`id`)'
+    names = experiments.run_names[ids]
+    for i in range[len[ids]]
+        name = names[i]
+        if name eq 'Run'
+            name = '`name` (`ids[i]`)'
         out = push[out, name]
     return out
 
-fn _param_names[ids]
+fn _param_names[held]
     out = slice[[''], 0, 0]
-    for id in ids
-        for pr in tracking.params_of[id]
+    for ps in held.params
+        for pr in ps
             if pr.key not in out
                 out = push[out, pr.key]
     return out
 
-fn _metric_names[ids]
+fn _metric_names[held]
     out = slice[[''], 0, 0]
-    for id in ids
-        for m in tracking.latest_of[id]
+    for ms in held.metrics
+        for m in ms
             if m.key not in out
                 out = push[out, m.key]
     return out
 
-fn _param_of[id, key]
-    return experiments._value_in[tracking.params_of[id], key]
-
-fn _metric_of[id, key]
-    for m in tracking.latest_of[id]
+fn _metric_in[ms, key]
+    for m in ms
         if m.key eq key
             return experiments._metric_text[m.value]
     return ''
 
-fn _differs[key, ids]
-    first = _param_of[ids[0], key]
-    for id in ids
-        if _param_of[id, key] ne first
+fn _differs[key, held]
+    first = experiments._value_in[held.params[0], key]
+    for ps in held.params
+        if experiments._value_in[ps, key] ne first
             return true
     return false
 
@@ -98,23 +110,22 @@ fn listed[runs]
     ids = _ids[runs]
     if len[ids] lt 2
         ids = slice[ids, 0, 0]
-    names = slice[[''], 0, 0]
-    for id in ids
-        names = push[names, '`_label_of[tracking.run[id]]`']
-    return frame.new[run = names, id = ids]
+    return frame.new[run = experiments.run_names[ids], id = ids]
 
 --- the runs side by side: what each row is (`Run`), then a column a run;
 --- its status, start and duration, each parameter (● where it differs)
 --- and each metric's latest value
 fn side_by_side[runs]
-    ids = _ids[runs]
-    if len[ids] lt 2
+    compared = _runs_of[runs]
+    if len[compared] lt 2
         return frame.new[Run = slice[[''], 0, 0]]
-    params = _param_names[ids]
-    metrics = _metric_names[ids]
+    ids = _ids[runs]
+    held = _logged[ids]
+    params = _param_names[held]
+    metrics = _metric_names[held]
     what = ['status', 'started', 'duration', 'Parameters']
     for k in params
-        if _differs[k, ids]
+        if _differs[k, held]
             what = push[what, '● `k`']
         else
             what = push[what, k]
@@ -124,51 +135,63 @@ fn side_by_side[runs]
     f = frame.new[Run = what]
     heads = _heads[ids]
     for i in range[len[ids]]
-        id = ids[i]
-        r = tracking.run[id]
+        r = compared[i]
         cells = [r.status, experiments.when_ms[r.start], experiments.took_words[r.start, r.finish], '']
         for k in params
-            cells = push[cells, _param_of[id, k]]
+            cells = push[cells, experiments._value_in[held.params[i], k]]
         cells = push[cells, '']
         for k in metrics
-            cells = push[cells, _metric_of[id, k]]
+            cells = push[cells, _metric_in[held.metrics[i], k]]
         f.`heads[i]` = cells
     return f
 
 --- ---- one value against another ----
 
 --- what an axis can be: each metric, then each parameter
-fn _axis_names[ids]
+fn _axis_names[held]
     out = slice[[''], 0, 0]
-    for k in _metric_names[ids]
+    for k in _metric_names[held]
         out = push[out, 'metrics.`k`']
-    for k in _param_names[ids]
+    for k in _param_names[held]
         out = push[out, 'params.`k`']
     return out
 
---- the x axis: the one chosen, else the first parameter whose value
---- differs between the runs (one every run shares puts every point on one
---- line), else the first parameter, else the first of any
-fn _x_of[ids, chosen]
-    names = _axis_names[ids]
+--- whether a parameter is a number in one of the runs: words have no
+--- place on an axis
+fn _is_number[key, held]
+    for ps in held.params
+        v = float[experiments._value_in[ps, key]]
+        if v.ok
+            if v eq v
+                return true
+    return false
+
+--- the x axis: the one chosen, else the first parameter that is a number
+--- and differs between the runs (one every run shares puts every point on
+--- one line), else the first that is a number, else the first of any
+fn _x_of[held, chosen]
+    names = _axis_names[held]
     if chosen in names
         return chosen
-    for k in _param_names[ids]
-        if _differs[k, ids]
+    numbers = slice[[''], 0, 0]
+    for k in _param_names[held]
+        if _is_number[k, held]
+            numbers = push[numbers, k]
+    for k in numbers
+        if _differs[k, held]
             return 'params.`k`'
-    for k in names
-        if starts[k, 'params.']
-            return k
+    if len[numbers] gt 0
+        return 'params.`numbers[0]`'
     if len[names] gt 0
         return names[0]
     return ''
 
 --- the y axis: the one chosen, else the first metric
-fn _y_of[ids, chosen]
-    names = _axis_names[ids]
+fn _y_of[held, chosen]
+    names = _axis_names[held]
     if chosen in names
         return chosen
-    ms = _metric_names[ids]
+    ms = _metric_names[held]
     if len[ms] gt 0
         return 'metrics.`ms[0]`'
     return ''
@@ -188,27 +211,33 @@ fn x_axes[runs, chosen]
     ids = _ids[runs]
     if len[ids] lt 2
         return frame.new[option = slice[[''], 0, 0]]
-    return _choices[_axis_names[ids], _x_of[ids, chosen]]
+    held = _logged[ids]
+    return _choices[_axis_names[held], _x_of[held, chosen]]
 
 fn y_axes[runs, chosen]
     ids = _ids[runs]
     if len[ids] lt 2
         return frame.new[option = slice[[''], 0, 0]]
-    return _choices[_axis_names[ids], _y_of[ids, chosen]]
+    held = _logged[ids]
+    return _choices[_axis_names[held], _y_of[held, chosen]]
 
 --- a run's value an axis names (`metrics.rmse`, `params.lr`) as a number:
 --- NaN where the run has none or it is no number
 fn value_named[name, id]
+    return _number_named[name, tracking.params_of[id], tracking.latest_of[id]]
+
+--- the same among a run's parameters and metrics as they were read
+fn _number_named[name, params, metrics]
     nan = 0.0 / 0.0
     if starts[name, 'metrics.']
         key = slice[name, 8, len[name]]
-        for m in tracking.latest_of[id]
+        for m in metrics
             if m.key eq key
                 return m.value
         return nan
     if not starts[name, 'params.']
         return nan
-    v = float[_param_of[id, slice[name, 7, len[name]]]]
+    v = float[experiments._value_in[params, slice[name, 7, len[name]]]]
     if not v.ok
         return nan
     return v
@@ -222,16 +251,18 @@ fn scatter[runs, x, y]
     names = slice[[''], 0, 0]
     said = slice[[''], 0, 0]
     if len[ids] gt 1
-        xn = _x_of[ids, x]
-        yn = _y_of[ids, y]
+        held = _logged[ids]
+        shared = experiments.run_names[ids]
+        xn = _x_of[held, x]
+        yn = _y_of[held, y]
         if xn ne '' and yn ne ''
-            for id in ids
-                a = value_named[xn, id]
-                b = value_named[yn, id]
+            for i in range[len[ids]]
+                a = _number_named[xn, held.params[i], held.metrics[i]]
+                b = _number_named[yn, held.params[i], held.metrics[i]]
                 if a eq a and b eq b
                     xs = push[xs, a]
                     ys = push[ys, b]
-                    names = push[names, _label_of[tracking.run[id]]]
+                    names = push[names, shared[i]]
                     said = push[said, 'x `xn` · y `yn`']
     return frame.new[x = xs, y = ys, run = names, axes = said]
 
@@ -252,12 +283,13 @@ fn metric_lines[runs]
     steps = _no_numbers[]
     vs = _no_numbers[]
     if len[ids] gt 1
-        for k in _metric_names[ids]
-            for id in ids
-                name = _label_of[tracking.run[id]]
-                for m in tracking.history[id, k]
+        rows = tracking.histories[ids]
+        shared = experiments.run_names[ids]
+        for k in _metric_names[_logged[ids]]
+            for i in range[len[ids]]
+                for m in tracking.history_in[rows, ids[i], k]
                     ks = push[ks, k]
-                    names = push[names, name]
+                    names = push[names, shared[i]]
                     steps = push[steps, float[m.step]]
                     vs = push[vs, m.value]
     return frame.new[metric = ks, run = names, step = steps, value = vs]
@@ -301,4 +333,32 @@ test runs_are_compared_side_by_side[]
     e4 = tracking.end_run[bare2, 'FINISHED']
     assert[unplotted['`bare`,`bare2`', '', ''].line[0] eq 'No values to plot.']
     assert[side_by_side['`bare`,`bare2`'].columns[2] eq 'bare (`bare2`)']
+    --- two runs of one name, as a script run twice leaves them, are two
+    --- lines and two points, each its own
+    for id in [bare, bare2]
+        m3 = tracking.log_metric[id, 'loss', 1.0, 0]
+        m4 = tracking.log_metric[id, 'loss', 0.5, 1]
+    assert[metric_lines['`bare`,`bare2`'].run eq ['bare', 'bare', 'bare (`bare2`)', 'bare (`bare2`)']]
+    assert[scatter['`bare`,`bare2`', 'metrics.loss', 'metrics.loss'].run eq ['bare', 'bare (`bare2`)']]
+    assert[listed['`bare`,`bare2`'].run eq ['bare', 'bare (`bare2`)']]
+    gone = rm[workspace.code[]]
+
+--- the axis nobody has chosen is one with numbers on it, though words
+--- that differ (which model was tried) were logged before them
+test the_first_axis_is_a_number_s[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    tracking.ready[]
+    one = tracking.start_run['made-up', 'one']
+    two = tracking.start_run['made-up', 'two']
+    p1 = tracking.log_params_of[one, ['algo', 'depth', 'rate'], ['tree', '4', '0.1']]
+    p2 = tracking.log_params_of[two, ['algo', 'depth', 'rate'], ['linear', '4', '0.2']]
+    m1 = tracking.log_metric[one, 'loss', 0.5, 0]
+    m2 = tracking.log_metric[two, 'loss', 0.25, 0]
+    runs = '`one`,`two`'
+    assert[x_axes[runs, ''].option[0] eq 'params.rate']
+    assert[scatter[runs, '', ''].x eq [0.1, 0.2] and len[unplotted[runs, '', '']] eq 0]
+    --- one picked is kept, whatever it holds
+    assert[len[scatter[runs, 'params.algo', '']] eq 0 and len[unplotted[runs, 'params.algo', '']] eq 1]
     gone = rm[workspace.code[]]
