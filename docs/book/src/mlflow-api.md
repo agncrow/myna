@@ -11,7 +11,7 @@ The client is the test, not an integration Myna depends on.
 | Logged models (`/api/2.0/mlflow/logged-models…`) | create, get, finalize, delete, search, set and delete tags |
 | Registered models (`/api/2.0/mlflow/registered-models/…`) | create, get, rename, update, delete, search, alias (set, delete, get by alias), set-tag, delete-tag, get-latest-versions |
 | Model versions (`/api/2.0/mlflow/model-versions/…`) | create, get, update, delete, search, get-download-uri, set-tag, delete-tag, transition-stage |
-| Traces (`/api/3.0/mlflow/traces…`) | start, get, batchGet, search, tags, delete, assessments (create, get, delete) |
+| Traces (`/api/3.0/mlflow/traces…`) | start, get, batchGet, search, tags, delete, assessments (create, get, delete); tags and delete at `/api/2.0/mlflow/traces…` too, where MLflow's client sends them |
 
 Errors take MLflow's form: `{"error_code": "RESOURCE_DOES_NOT_EXIST",
 "message": …}` with status 404, `RESOURCE_ALREADY_EXISTS` and
