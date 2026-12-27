@@ -67,7 +67,8 @@ fn good_name[user]
 
 --- the users as their log is read: none where there is no log yet, and a
 --- failure where there is one that is not read — a file of it cut short, a
---- folder this program may not open, the folder of the workspace it joined
+--- folder this program may not open (the log's, or the workspace's, in
+--- which it then sees no log at all), the folder of the workspace it joined
 --- gone. Never none then: a workspace with no users takes whoever comes
 --- for its admin
 fn _users_read[]
@@ -75,8 +76,13 @@ fn _users_read[]
     dir = _users_log[]
     if not exists[dir]
         place = workspace.ws_dir[]
-        if place eq workspace._joined[] and not exists[place]
-            return error['the workspace this program joined is not at `place`', 'myna']
+        if not exists[place]
+            if place eq workspace._joined[]
+                return error['the workspace this program joined is not at `place`', 'myna']
+            return found
+        looked = ls[place]
+        if not looked.ok
+            return error['the workspace\'s folder could not be opened: `looked.reason`', 'myna']
         return found
     h = magpie.head[dir]
     if not h.ok
@@ -689,4 +695,44 @@ test a_new_password_ends_the_old_sign_ins[]
     b = app[sign_in_form]
     change[b, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
     assert[b.signed_in]
+    gone = rm[workspace.base[]]
+
+--- a folder this program may not open, and opened again (an account that
+--- opens every folder, a container's root, is kept out of none)
+fn _shut[place]
+    s = shell['chmod 000 \'`place`\'']
+    return not ls[place].ok
+
+fn _opened[place]
+    s = shell['chmod 755 \'`place`\'']
+    return ls[place].ok
+
+--- the folder of a workspace this program may not open holds, for all it
+--- can see, no users' log: nobody is let in there either, whether the
+--- workspace is its own or one it joined, until the folder opens again
+test a_workspace_that_does_not_open_lets_nobody_in[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    assert[add_user['ann', 'Ann', '', 'longenough', 'admin'].ok]
+    shut = _shut[workspace.base[]]
+    asked = has_users[]
+    a = app[sign_in_form]
+    admin = a.is_admin
+    assert[_opened[workspace.base[]]]
+    if shut
+        assert[asked and not admin, 'its own folder shut, whoever comes is the admin']
+    assert[check['ann', 'longenough']]
+    team = '`workspace.base[]`/team'
+    made = mkdir[team]
+    w = write['`workspace.base[]`/.workspace', team]
+    assert[add_user['bo', 'Bo', '', 'longenough', 'admin'].ok]
+    shut = _shut[team]
+    asked = has_users[]
+    b = app[sign_in_form]
+    admin = b.is_admin
+    assert[_opened[team]]
+    if shut
+        assert[asked and not admin, 'the workspace it joined shut, whoever comes is the admin']
+    assert[check['bo', 'longenough']]
     gone = rm[workspace.base[]]
