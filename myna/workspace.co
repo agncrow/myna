@@ -95,8 +95,7 @@ fn _turn[path, patience = 15.0]
         if began lt 0.0
             began = float[at]
         waited = float[at] - began
-        l = sx.link[mine, held]
-        taken = l.ok
+        taken = _held_by[mine, held]
         if not taken
             if _left_behind[held, mine]
                 gone = rm[held]
@@ -105,6 +104,25 @@ fn _turn[path, patience = 15.0]
     if not taken
         return error['`path` is being changed by another program: try again', 'myna']
     return mine
+
+--- the file that holds a turn made of `mine`, where there is none: a hard
+--- link, which is refused where there is one. A disk that knows no hard
+--- links (a memory stick's, a network's) refuses every one, for a reason
+--- of its own, and `mine` is copied there, by a shell that writes over no
+--- file
+fn _held_by[mine, held]
+    l = sx.link[mine, held]
+    if l.ok
+        return true
+    if '(os error 17)' in l.reason
+        return false
+    return _copied_to_none[mine, held]
+
+fn _copied_to_none[mine, held]
+    c = shell['set -C; cat `sq[mine]` > `sq[held]`']
+    if not c.ok
+        return false
+    return c.status eq 0
 
 --- whether the file that holds a turn was left by a program that ended
 --- half way: it is ten seconds older than `mine`, which has just been
@@ -2298,6 +2316,25 @@ test changes_to_a_file_take_turns[]
     assert[_left_behind[held, mine]]
     assert[put_setting['side', 'open'].ok, 'the turn of a program that ended half way']
     assert[setting['side', ''] eq 'open']
+    gone = rm[base[]]
+
+--- a turn is held by one on a disk with no hard links too: its file is
+--- copied there, never over another's
+test a_turn_is_held_where_no_link_can_be_made[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[base[]]
+    ready[]
+    f = '`code[]`/it\'s mine.json'
+    held = _beside[f, 'held']
+    one = _beside[f, 'one']
+    two = _beside[f, 'two']
+    w1 = write[one, 'one']
+    w2 = write[two, 'two']
+    assert[_copied_to_none[one, held]]
+    assert[not _copied_to_none[two, held] and not _held_by[two, held], 'one at a time']
+    assert[read[held] eq 'one']
+    assert[_let_go[f, 'one'] and not exists[held]]
+    assert[_held_by[two, held] and read[held] eq 'two']
     gone = rm[base[]]
 
 --- a table is a folder of the data folder itself: a path, a step upward or
