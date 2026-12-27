@@ -232,67 +232,97 @@ fn run_up_pressed[]
     run_file_list_picked = ''
 
 --- shows run-missing: the line of missing
-view _run_missing[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _run_missing[]
+    asked = missing
+    if not asked.ok
+        return div[views.refused['missing could not be asked', '`asked.reason`'], id = 'run-missing']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['run-missing', 'No such run']
-    return views.words['run-missing', '`r.line[0]`']
+    return views.words['run-missing', '`asked.line[0]`']
 
 --- shows run-name: the name of run-info
-view _run_name[r]
-    if len[r] eq 0 or not r.name[0].ok
+view _run_name[]
+    asked = run_info
+    if not asked.ok
+        return div[views.refused['run-info could not be asked', '`asked.reason`'], id = 'run-name']
+    if len[asked] eq 0 or not asked.name[0].ok
         return views.words['run-name', 'Run']
-    return views.words['run-name', '`r.name[0]`']
+    return views.words['run-name', '`asked.name[0]`']
 
 --- shows run-where: the where of run-info
-view _run_where[r]
-    if len[r] eq 0 or not r.where[0].ok
+view _run_where[]
+    asked = run_info
+    if not asked.ok
+        return div[views.refused['run-info could not be asked', '`asked.reason`'], id = 'run-where']
+    if len[asked] eq 0 or not asked.where[0].ok
         return views.words['run-where', 'Experiment and run id']
-    return views.words['run-where', '`r.where[0]`']
+    return views.words['run-where', '`asked.where[0]`']
 
 --- shows run-status: the status of run-info
-view _run_status[r]
-    if len[r] eq 0 or not r.status[0].ok
+view _run_status[]
+    asked = run_info
+    if not asked.ok
+        return views.stat_with['run-status', 'Status', views.refused['run-info could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.status[0].ok
         return views.stat['run-status', 'Status', '—']
     tone = 'plain'
-    if r.status_tone[0].ok
-        tone = cells.tone_named['`r.status_tone[0]`']
-    return views.toned_stat['run-status', 'Status', '`r.status[0]`', tone]
+    if asked.status_tone[0].ok
+        tone = cells.tone_named['`asked.status_tone[0]`']
+    return views.toned_stat['run-status', 'Status', '`asked.status[0]`', tone]
 
 --- shows run-started: the started of run-info
-view _run_started[r]
-    if len[r] eq 0 or not r.started[0].ok
+view _run_started[]
+    asked = run_info
+    if not asked.ok
+        return views.stat_with['run-started', 'Started', views.refused['run-info could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.started[0].ok
         return views.stat['run-started', 'Started', '—']
-    return views.stat['run-started', 'Started', '`r.started[0]`']
+    return views.stat['run-started', 'Started', '`asked.started[0]`']
 
 --- shows run-duration: the duration of run-info
-view _run_duration[r]
-    if len[r] eq 0 or not r.duration[0].ok
+view _run_duration[]
+    asked = run_info
+    if not asked.ok
+        return views.stat_with['run-duration', 'Duration', views.refused['run-info could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.duration[0].ok
         return views.stat['run-duration', 'Duration', '—']
-    return views.stat['run-duration', 'Duration', '`r.duration[0]`']
+    return views.stat['run-duration', 'Duration', '`asked.duration[0]`']
 
 --- shows run-user: the user of run-info
-view _run_user[r]
-    if len[r] eq 0 or not r.user[0].ok
+view _run_user[]
+    asked = run_info
+    if not asked.ok
+        return views.stat_with['run-user', 'User', views.refused['run-info could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.user[0].ok
         return views.stat['run-user', 'User', '—']
-    return views.stat['run-user', 'User', '`r.user[0]`']
+    return views.stat['run-user', 'User', '`asked.user[0]`']
 
 --- shows run-source: the source of run-info
-view _run_source[r]
-    if len[r] eq 0 or not r.source[0].ok
+view _run_source[]
+    asked = run_info
+    if not asked.ok
+        return views.stat_with['run-source', 'Source', views.refused['run-info could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.source[0].ok
         return views.stat['run-source', 'Source', '—']
-    return views.stat['run-source', 'Source', '`r.source[0]`']
+    return views.stat['run-source', 'Source', '`asked.source[0]`']
 
 --- shows run-lifecycle: the lifecycle of run-info
-view _run_lifecycle[r]
-    if len[r] eq 0 or not r.lifecycle[0].ok
+view _run_lifecycle[]
+    asked = run_info
+    if not asked.ok
+        return views.stat_with['run-lifecycle', 'Lifecycle', views.refused['run-info could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.lifecycle[0].ok
         return views.stat['run-lifecycle', 'Lifecycle', '—']
-    return views.stat['run-lifecycle', 'Lifecycle', '`r.lifecycle[0]`']
+    return views.stat['run-lifecycle', 'Lifecycle', '`asked.lifecycle[0]`']
 
 --- shows run-files: the files of run-info
-view _run_files[r]
-    if len[r] eq 0 or not r.files[0].ok
+view _run_files[]
+    asked = run_info
+    if not asked.ok
+        return views.stat_with['run-files', 'Files', views.refused['run-info could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.files[0].ok
         return views.stat['run-files', 'Files', '—']
-    return views.stat['run-files', 'Files', '`r.files[0]`']
+    return views.stat['run-files', 'Files', '`asked.files[0]`']
 
 --- the choices of run-tab: the option of tab-names
 fn run_tab_choices[f]
@@ -305,10 +335,13 @@ fn run_tab_choices[f]
     return found
 
 --- shows run-note: the note of described
-view _run_note[r]
-    if len[r] eq 0 or not r.note[0].ok
+view _run_note[]
+    asked = described
+    if not asked.ok
+        return div[views.refused['described could not be asked', '`asked.reason`'], id = 'run-note']
+    if len[asked] eq 0 or not asked.note[0].ok
         return views.words['run-note', 'Description']
-    return views.words['run-note', '`r.note[0]`']
+    return views.words['run-note', '`asked.note[0]`']
 
 --- shows run-params: params as the design names and formats its columns
 fn run_params_shown[f]
@@ -427,10 +460,13 @@ view _run_charts[]
     return charts.chart_box['run-charts', 'Metric charts', charts.chart_group[250, 0, 250, made]]
 
 --- shows run-folder: the folder of folder
-view _run_folder[r]
-    if len[r] eq 0 or not r.folder[0].ok
+view _run_folder[]
+    asked = folder
+    if not asked.ok
+        return stack[p['Folder', color = 'muted', size = 'xs'], views.refused['folder could not be asked', '`asked.reason`'], id = 'run-folder', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.folder[0].ok
         return views.labelled['run-folder', 'Folder', '—']
-    return views.labelled['run-folder', 'Folder', '`r.folder[0]`']
+    return views.labelled['run-folder', 'Folder', '`asked.folder[0]`']
 
 --- shows run-file-list: entries as the design names and formats its columns
 --- (and marks the row picked: its path is run_file_list_picked)
@@ -460,41 +496,46 @@ fn run_file_list_chose[k]
     run_file_list_picked = '`k`'
 
 --- shows run-file-name: the file of opened
-view _run_file_name[r]
-    if len[r] eq 0 or not r.file[0].ok
+view _run_file_name[]
+    asked = opened
+    if not asked.ok
+        return stack[p['File', color = 'muted', size = 'xs'], views.refused['opened could not be asked', '`asked.reason`'], id = 'run-file-name', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.file[0].ok
         return views.labelled['run-file-name', 'File', '—']
-    return views.labelled['run-file-name', 'File', '`r.file[0]`']
+    return views.labelled['run-file-name', 'File', '`asked.file[0]`']
 
 --- shows run-file-text: the text of opened-text
-view _run_file_text[r]
-    if len[r] eq 0 or not r.text[0].ok
+view _run_file_text[]
+    asked = opened_text
+    if not asked.ok
+        return stack[p['File text', color = 'muted', size = 'xs'], views.refused['opened-text could not be asked', '`asked.reason`'], id = 'run-file-text', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.text[0].ok
         return views.block['run-file-text', 'File text', '']
-    return views.block['run-file-text', 'File text', '`r.text[0]`']
+    return views.block['run-file-text', 'File text', '`asked.text[0]`']
 
 --- ---- the page's groups ----
 
 view _run_no_such_run[]
     if not (run_missing_showing or run_missing_experiments_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_missing = missing
     return views.card['run-no-such-run', 'No such run', stack[
-        _run_missing_while[r_missing],
+        _run_missing_while[],
         row[
             _run_missing_experiments_while[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- run-missing: shown while missing has rows
+--- run-missing: shown while missing has rows (where that could not be asked, it says so)
 derive run_missing_showing
     asked = missing
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_missing_while[r_missing]
+view _run_missing_while[]
     if not run_missing_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_missing[r_missing]
+    return _run_missing[]
 
 --- run-missing-experiments: shown while missing has rows
 derive run_missing_experiments_showing
@@ -511,36 +552,34 @@ view _run_missing_experiments_while[]
 view _run_run[]
     if not (run_name_showing or run_where_showing or run_compare_with_showing or run_status_showing or run_started_showing or run_duration_showing or run_user_showing or run_source_showing or run_parent_showing or run_lifecycle_showing or run_files_showing or run_tab_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_run_info = run_info
-    r_tab_names = tab_names
     return views.card['run-run', 'Run', stack[
-        _run_name_while[r_run_info],
-        _run_where_while[r_run_info],
+        _run_name_while[],
+        _run_where_while[],
         row[
             _run_compare_with_while[],
-            _run_status_while[r_run_info],
-            _run_started_while[r_run_info],
-            _run_duration_while[r_run_info],
-            _run_user_while[r_run_info],
-            _run_source_while[r_run_info],
+            _run_status_while[],
+            _run_started_while[],
+            _run_duration_while[],
+            _run_user_while[],
+            _run_source_while[],
             _run_parent_while[],
-            _run_lifecycle_while[r_run_info],
-            _run_files_while[r_run_info],
-            _run_tab_while[r_tab_names],
+            _run_lifecycle_while[],
+            _run_files_while[],
+            _run_tab_while[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- run-name: shown while run-info has rows
+--- run-name: shown while run-info has rows (where that could not be asked, it says so)
 derive run_name_showing
     asked = run_info
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_name_while[r_run_info]
+view _run_name_while[]
     if not run_name_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_name[r_run_info]
+    return _run_name[]
 
 --- run-where: shown while run-info has rows
 derive run_where_showing
@@ -549,10 +588,10 @@ derive run_where_showing
         return false
     return len[asked] gt 0
 
-view _run_where_while[r_run_info]
+view _run_where_while[]
     if not run_where_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_where[r_run_info]
+    return _run_where[]
 
 --- what run-compare-with hands as exp-list: the experiment of run-info
 derive run_compare_with_hands_exp_list
@@ -582,10 +621,10 @@ derive run_status_showing
         return false
     return len[asked] gt 0
 
-view _run_status_while[r_run_info]
+view _run_status_while[]
     if not run_status_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_status[r_run_info]
+    return _run_status[]
 
 --- run-started: shown while run-info has rows
 derive run_started_showing
@@ -594,10 +633,10 @@ derive run_started_showing
         return false
     return len[asked] gt 0
 
-view _run_started_while[r_run_info]
+view _run_started_while[]
     if not run_started_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_started[r_run_info]
+    return _run_started[]
 
 --- run-duration: shown while run-info has rows
 derive run_duration_showing
@@ -606,10 +645,10 @@ derive run_duration_showing
         return false
     return len[asked] gt 0
 
-view _run_duration_while[r_run_info]
+view _run_duration_while[]
     if not run_duration_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_duration[r_run_info]
+    return _run_duration[]
 
 --- run-user: shown while run-info has rows
 derive run_user_showing
@@ -618,10 +657,10 @@ derive run_user_showing
         return false
     return len[asked] gt 0
 
-view _run_user_while[r_run_info]
+view _run_user_while[]
     if not run_user_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_user[r_run_info]
+    return _run_user[]
 
 --- run-source: shown while run-info has rows
 derive run_source_showing
@@ -630,10 +669,10 @@ derive run_source_showing
         return false
     return len[asked] gt 0
 
-view _run_source_while[r_run_info]
+view _run_source_while[]
     if not run_source_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_source[r_run_info]
+    return _run_source[]
 
 --- what run-parent hands as run: the parent of run-info
 derive run_parent_hands_run
@@ -644,16 +683,19 @@ derive run_parent_hands_run
         return ''
     return encode['`asked.parent[0]`', 'url']
 
---- run-parent: shown while parent has rows
+--- run-parent: shown while parent has rows (where that could not be asked, it says so)
 derive run_parent_showing
     asked = parent
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_parent_while[]
     if not run_parent_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = parent
+    if not asked.ok
+        return div[views.refused['parent could not be asked', '`asked.reason`'], id = 'run-parent']
     return a['Parent run', href = '/runs/`run_parent_hands_run`', id = 'run-parent', class = 'button kit-go']
 
 --- run-lifecycle: shown while run-info has rows
@@ -663,10 +705,10 @@ derive run_lifecycle_showing
         return false
     return len[asked] gt 0
 
-view _run_lifecycle_while[r_run_info]
+view _run_lifecycle_while[]
     if not run_lifecycle_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_lifecycle[r_run_info]
+    return _run_lifecycle[]
 
 --- run-files: shown while run-info has rows
 derive run_files_showing
@@ -675,10 +717,17 @@ derive run_files_showing
         return false
     return len[asked] gt 0
 
-view _run_files_while[r_run_info]
+view _run_files_while[]
     if not run_files_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_files[r_run_info]
+    return _run_files[]
+
+--- run-tab, its choices what tab-names gives
+view _run_tab[]
+    asked = tab_names
+    if not asked.ok
+        return stack[p['Run', color = 'muted', size = 'xs'], views.refused['tab-names could not be asked', '`asked.reason`'], id = 'run-tab', gap = 'xs', class = 'kit-labelled']
+    return tabs[run_tab_choices[asked], run_tab, id = 'run-tab', class = 'ctl', tip = 'Run']
 
 --- run-tab: shown while run-info has rows
 derive run_tab_showing
@@ -687,21 +736,20 @@ derive run_tab_showing
         return false
     return len[asked] gt 0
 
-view _run_tab_while[r_tab_names]
+view _run_tab_while[]
     if not run_tab_showing
         return stack[hidden = true, class = 'kit-gone']
-    return tabs[run_tab_choices[r_tab_names], run_tab, id = 'run-tab', class = 'ctl', tip = 'Run']
+    return _run_tab[]
 
 view _run_description[]
     if not (run_note_empty_showing or run_note_add_showing or run_note_showing or run_note_edit_showing or run_note_field_showing or run_note_save_showing or run_note_cancel_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_described = described
     return views.card['run-description', 'Description', stack[
         _run_note_empty_while[],
         row[
             _run_note_add_while[],
             gap = 's', align = 'end', wrap = true],
-        _run_note_while[r_described],
+        _run_note_while[],
         row[
             _run_note_edit_while[],
             _run_note_field_while[],
@@ -710,16 +758,19 @@ view _run_description[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- run-note-empty: shown while undescribed has rows
+--- run-note-empty: shown while undescribed has rows (where that could not be asked, it says so)
 derive run_note_empty_showing
     asked = undescribed
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_note_empty_while[]
     if not run_note_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = undescribed
+    if not asked.ok
+        return div[views.refused['undescribed could not be asked', '`asked.reason`'], id = 'run-note-empty']
     return views.words['run-note-empty', 'No description']
 
 --- run-note-add: shown while undescribed has rows
@@ -734,17 +785,17 @@ view _run_note_add_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Add', click = run_note_add_pressed, id = 'run-note-add']
 
---- run-note: shown while described has rows
+--- run-note: shown while described has rows (where that could not be asked, it says so)
 derive run_note_showing
     asked = described
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_note_while[r_described]
+view _run_note_while[]
     if not run_note_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_note[r_described]
+    return _run_note[]
 
 --- run-note-edit: shown while described has rows
 derive run_note_edit_showing
@@ -758,16 +809,19 @@ view _run_note_edit_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Edit', click = run_note_edit_pressed, id = 'run-note-edit']
 
---- run-note-field: shown while writing has rows
+--- run-note-field: shown while writing has rows (where that could not be asked, it says so)
 derive run_note_field_showing
     asked = writing
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_note_field_while[]
     if not run_note_field_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = writing
+    if not asked.ok
+        return div[views.refused['writing could not be asked', '`asked.reason`'], id = 'run-note-field']
     return field['Description', run_note_field, type = 'text', id = 'run-note-field', class = 'ctl']
 
 --- run-note-save: shown while writing has rows
@@ -799,66 +853,84 @@ view _run_parameters[]
         return stack[hidden = true, class = 'kit-gone']
     return views.card['run-parameters', 'Parameters', _run_params_while[]]
 
---- run-params: shown while overview has rows
+--- run-params: shown while overview has rows (where that could not be asked, it says so)
 derive run_params_showing
     asked = overview
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_params_while[]
     if not run_params_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = overview
+    if not asked.ok
+        return div[views.refused['overview could not be asked', '`asked.reason`'], id = 'run-params']
     return div[_run_params[], id = 'run-params']
 
 view _run_metrics_group[]
     if not (run_metrics_showing or run_metrics_empty_showing or run_axis_showing or run_charts_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_axes = axes
     return views.card['run-metrics-group', 'Metrics', stack[
         _run_metrics_while[],
         _run_metrics_empty_while[],
         row[
-            _run_axis_while[r_axes],
+            _run_axis_while[],
             gap = 's', align = 'end', wrap = true],
         _run_charts_while[],
         gap = 's']]
 
---- run-metrics: shown while overview has rows
+--- run-metrics: shown while overview has rows (where that could not be asked, it says so)
 derive run_metrics_showing
     asked = overview
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_metrics_while[]
     if not run_metrics_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = overview
+    if not asked.ok
+        return div[views.refused['overview could not be asked', '`asked.reason`'], id = 'run-metrics']
     return div[_run_metrics[], id = 'run-metrics']
 
---- run-metrics-empty: shown while no-metrics has rows
+--- run-metrics-empty: shown while no-metrics has rows (where that could not be asked, it says so)
 derive run_metrics_empty_showing
     asked = no_metrics
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_metrics_empty_while[]
     if not run_metrics_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_metrics
+    if not asked.ok
+        return div[views.refused['no-metrics could not be asked', '`asked.reason`'], id = 'run-metrics-empty']
     return views.words['run-metrics-empty', 'This run logged no metrics.']
 
---- run-axis: shown while charted has rows
+--- run-axis, its choices what axes gives
+view _run_axis[]
+    asked = axes
+    if not asked.ok
+        return stack[p['x axis', color = 'muted', size = 'xs'], views.refused['axes could not be asked', '`asked.reason`'], id = 'run-axis', gap = 'xs', class = 'kit-labelled']
+    return label['x axis', select[run_axis_choices[asked], run_axis, id = 'run-axis', class = 'ctl']]
+
+--- run-axis: shown while charted has rows (where that could not be asked, it says so)
 derive run_axis_showing
     asked = charted
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_axis_while[r_axes]
+view _run_axis_while[]
     if not run_axis_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['x axis', select[run_axis_choices[r_axes], run_axis, id = 'run-axis', class = 'ctl']]
+    asked = charted
+    if not asked.ok
+        return div[views.refused['charted could not be asked', '`asked.reason`'], id = 'run-axis']
+    return _run_axis[]
 
 --- run-charts: shown while charted has rows
 derive run_charts_showing
@@ -884,40 +956,49 @@ view _run_tags_group[]
         _run_system_tags_while[],
         gap = 's']]
 
---- run-tags: shown while overview has rows
+--- run-tags: shown while overview has rows (where that could not be asked, it says so)
 derive run_tags_showing
     asked = overview
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_tags_while[]
     if not run_tags_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = overview
+    if not asked.ok
+        return div[views.refused['overview could not be asked', '`asked.reason`'], id = 'run-tags']
     return div[_run_tags[], id = 'run-tags']
 
---- run-system-show: shown while system-off has rows
+--- run-system-show: shown while system-off has rows (where that could not be asked, it says so)
 derive run_system_show_showing
     asked = system_off
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_system_show_while[]
     if not run_system_show_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = system_off
+    if not asked.ok
+        return div[views.refused['system-off could not be asked', '`asked.reason`'], id = 'run-system-show']
     return button['Show MLflow\'s tags', click = run_system_show_pressed, id = 'run-system-show']
 
---- run-system-hide: shown while system-on has rows
+--- run-system-hide: shown while system-on has rows (where that could not be asked, it says so)
 derive run_system_hide_showing
     asked = system_on
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_system_hide_while[]
     if not run_system_hide_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = system_on
+    if not asked.ok
+        return div[views.refused['system-on could not be asked', '`asked.reason`'], id = 'run-system-hide']
     return button['Hide MLflow\'s tags', click = run_system_hide_pressed, id = 'run-system-hide']
 
 --- run-system-tags: shown while system-on has rows
@@ -937,16 +1018,19 @@ view _run_datasets_group[]
         return stack[hidden = true, class = 'kit-gone']
     return views.card['run-datasets-group', 'Datasets', _run_datasets_while[]]
 
---- run-datasets: shown while overview has rows
+--- run-datasets: shown while overview has rows (where that could not be asked, it says so)
 derive run_datasets_showing
     asked = overview
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_datasets_while[]
     if not run_datasets_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = overview
+    if not asked.ok
+        return div[views.refused['overview could not be asked', '`asked.reason`'], id = 'run-datasets']
     return div[_run_datasets[], id = 'run-datasets']
 
 view _run_logged_models[]
@@ -954,24 +1038,26 @@ view _run_logged_models[]
         return stack[hidden = true, class = 'kit-gone']
     return views.card['run-logged-models', 'Logged models', _run_models_while[]]
 
---- run-models: shown while overview has rows
+--- run-models: shown while overview has rows (where that could not be asked, it says so)
 derive run_models_showing
     asked = overview
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_models_while[]
     if not run_models_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = overview
+    if not asked.ok
+        return div[views.refused['overview could not be asked', '`asked.reason`'], id = 'run-models']
     return div[_run_models[], id = 'run-models']
 
 view _run_files_group[]
     if not (run_folder_showing or run_up_showing or run_file_list_showing or run_files_empty_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_folder = folder
     return views.card['run-files-group', 'Files', stack[
-        _run_folder_while[r_folder],
+        _run_folder_while[],
         row[
             _run_up_while[],
             gap = 's', align = 'end', wrap = true],
@@ -979,35 +1065,38 @@ view _run_files_group[]
         _run_files_empty_while[],
         gap = 's']]
 
---- run-folder: shown while folder has rows
+--- run-folder: shown while folder has rows (where that could not be asked, it says so)
 derive run_folder_showing
     asked = folder
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_folder_while[r_folder]
+view _run_folder_while[]
     if not run_folder_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_folder[r_folder]
+    return _run_folder[]
 
---- run-up: shown while deeper has rows
+--- run-up: shown while deeper has rows (where that could not be asked, it says so)
 derive run_up_showing
     asked = deeper
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_up_while[]
     if not run_up_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = deeper
+    if not asked.ok
+        return div[views.refused['deeper could not be asked', '`asked.reason`'], id = 'run-up']
     return button['up', click = run_up_pressed, disabled = run_file_list_picked eq '', id = 'run-up']
 
---- run-file-list: shown while entries has rows
+--- run-file-list: shown while entries has rows (where that could not be asked, it says so)
 derive run_file_list_showing
     asked = entries
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_file_list_while[]
@@ -1015,77 +1104,84 @@ view _run_file_list_while[]
         return stack[hidden = true, class = 'kit-gone']
     return div[_run_file_list[], id = 'run-file-list']
 
---- run-files-empty: shown while no-entries has rows
+--- run-files-empty: shown while no-entries has rows (where that could not be asked, it says so)
 derive run_files_empty_showing
     asked = no_entries
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_files_empty_while[]
     if not run_files_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_entries
+    if not asked.ok
+        return div[views.refused['no-entries could not be asked', '`asked.reason`'], id = 'run-files-empty']
     return views.words['run-files-empty', 'No files here.']
 
 view _run_preview[]
     if not (run_preview_hint_showing or run_file_name_showing or run_file_not_shown_showing or run_file_text_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_opened = opened
-    r_opened_text = opened_text
     return views.card['run-preview', 'Preview', stack[
         _run_preview_hint_while[],
-        _run_file_name_while[r_opened],
+        _run_file_name_while[],
         _run_file_not_shown_while[],
-        _run_file_text_while[r_opened_text],
+        _run_file_text_while[],
         gap = 's']]
 
---- run-preview-hint: shown while unopened has rows
+--- run-preview-hint: shown while unopened has rows (where that could not be asked, it says so)
 derive run_preview_hint_showing
     asked = unopened
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_preview_hint_while[]
     if not run_preview_hint_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = unopened
+    if not asked.ok
+        return div[views.refused['unopened could not be asked', '`asked.reason`'], id = 'run-preview-hint']
     return views.words['run-preview-hint', 'Pick a file to read it.']
 
---- run-file-name: shown while opened has rows
+--- run-file-name: shown while opened has rows (where that could not be asked, it says so)
 derive run_file_name_showing
     asked = opened
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_file_name_while[r_opened]
+view _run_file_name_while[]
     if not run_file_name_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_file_name[r_opened]
+    return _run_file_name[]
 
---- run-file-not-shown: shown while not-shown has rows
+--- run-file-not-shown: shown while not-shown has rows (where that could not be asked, it says so)
 derive run_file_not_shown_showing
     asked = not_shown
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_file_not_shown_while[]
     if not run_file_not_shown_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = not_shown
+    if not asked.ok
+        return div[views.refused['not-shown could not be asked', '`asked.reason`'], id = 'run-file-not-shown']
     return views.words['run-file-not-shown', 'Not shown']
 
---- run-file-text: shown while opened-text has rows
+--- run-file-text: shown while opened-text has rows (where that could not be asked, it says so)
 derive run_file_text_showing
     asked = opened_text
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_file_text_while[r_opened_text]
+view _run_file_text_while[]
     if not run_file_text_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_file_text[r_opened_text]
+    return _run_file_text[]
 
 --- ---- the page ----
 

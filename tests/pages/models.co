@@ -135,7 +135,7 @@ test another_version_picked_lets_the_alias_picked_go[]
 --- model 220, a stage 229, an alias set 238 and removed 249, delete a
 --- version 258 of the hand page); an editor makes each, and an admin
 test a_viewer_changes_no_model[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -168,6 +168,7 @@ test a_viewer_changes_no_model[]
     assert[registry.model_named['tripler'].description eq '', 'a viewer writes no description']
     change[m, '#mdl-stage', 'Production']
     assert[registry.version_of['tripler', 1].stage ne 'Production', 'a viewer moves no stage']
+    assert[m.mdl_stage eq '', 'and the page shows none as chosen: `m.mdl_stage`']
     change[m, 'model.mdl_alias_new', 'champion']
     click[m, model.mdl_alias_set_pressed]
     assert[len[registry.aliases_for['tripler', 1]] eq 1, 'a viewer sets no alias']

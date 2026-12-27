@@ -298,40 +298,58 @@ fn proj_leave_pressed[]
     done_for = done_reader
 
 --- shows proj-ws-folder: the folder of ws
-view _proj_ws_folder[r]
-    if len[r] eq 0 or not r.folder[0].ok
+view _proj_ws_folder[]
+    asked = ws
+    if not asked.ok
+        return stack[p['Folder', color = 'muted', size = 'xs'], views.refused['ws could not be asked', '`asked.reason`'], id = 'proj-ws-folder', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.folder[0].ok
         return views.labelled['proj-ws-folder', 'Folder', '—']
-    return views.labelled['proj-ws-folder', 'Folder', '`r.folder[0]`']
+    return views.labelled['proj-ws-folder', 'Folder', '`asked.folder[0]`']
 
 --- shows proj-ws-projects: the projects of ws
-view _proj_ws_projects[r]
-    if len[r] eq 0 or not r.projects[0].ok
+view _proj_ws_projects[]
+    asked = ws
+    if not asked.ok
+        return views.stat_with['proj-ws-projects', 'Projects', views.refused['ws could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.projects[0].ok
         return views.stat['proj-ws-projects', 'Projects', '—']
-    return views.stat['proj-ws-projects', 'Projects', '`r.projects[0]`']
+    return views.stat['proj-ws-projects', 'Projects', '`asked.projects[0]`']
 
 --- shows proj-ws-server: the server of ws
-view _proj_ws_server[r]
-    if len[r] eq 0 or not r.server[0].ok
+view _proj_ws_server[]
+    asked = ws
+    if not asked.ok
+        return stack[p['This server', color = 'muted', size = 'xs'], views.refused['ws could not be asked', '`asked.reason`'], id = 'proj-ws-server', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.server[0].ok
         return views.labelled['proj-ws-server', 'This server', '—']
-    return views.labelled['proj-ws-server', 'This server', '`r.server[0]`']
+    return views.labelled['proj-ws-server', 'This server', '`asked.server[0]`']
 
 --- shows proj-folder: the folder of open-one
-view _proj_folder[r]
-    if len[r] eq 0 or not r.folder[0].ok
+view _proj_folder[]
+    asked = open_one
+    if not asked.ok
+        return stack[p['Folder', color = 'muted', size = 'xs'], views.refused['open-one could not be asked', '`asked.reason`'], id = 'proj-folder', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.folder[0].ok
         return views.labelled['proj-folder', 'Folder', '—']
-    return views.labelled['proj-folder', 'Folder', '`r.folder[0]`']
+    return views.labelled['proj-folder', 'Folder', '`asked.folder[0]`']
 
 --- shows proj-data: the data of open-one
-view _proj_data[r]
-    if len[r] eq 0 or not r.data[0].ok
+view _proj_data[]
+    asked = open_one
+    if not asked.ok
+        return stack[p['Data', color = 'muted', size = 'xs'], views.refused['open-one could not be asked', '`asked.reason`'], id = 'proj-data', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.data[0].ok
         return views.labelled['proj-data', 'Data', '—']
-    return views.labelled['proj-data', 'Data', '`r.data[0]`']
+    return views.labelled['proj-data', 'Data', '`asked.data[0]`']
 
 --- shows proj-tables: the tables of open-one
-view _proj_tables[r]
-    if len[r] eq 0 or not r.tables[0].ok
+view _proj_tables[]
+    asked = open_one
+    if not asked.ok
+        return views.stat_with['proj-tables', 'Tables', views.refused['open-one could not be asked', '`asked.reason`']]
+    if len[asked] eq 0 or not asked.tables[0].ok
         return views.stat['proj-tables', 'Tables', '—']
-    return views.stat['proj-tables', 'Tables', '`r.tables[0]`']
+    return views.stat['proj-tables', 'Tables', '`asked.tables[0]`']
 
 --- shows proj-programs: programs as the design names and formats its columns
 fn proj_programs_shown[f]
@@ -347,16 +365,22 @@ view _proj_programs[]
     return table[proj_programs_shown[asked], page = 50]
 
 --- shows proj-compile-state: the line of compiling
-view _proj_compile_state[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _proj_compile_state[]
+    asked = compiling
+    if not asked.ok
+        return stack[p['Last compile', color = 'muted', size = 'xs'], views.refused['compiling could not be asked', '`asked.reason`'], id = 'proj-compile-state', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.labelled['proj-compile-state', 'Last compile', '—']
-    return views.labelled['proj-compile-state', 'Last compile', '`r.line[0]`']
+    return views.labelled['proj-compile-state', 'Last compile', '`asked.line[0]`']
 
 --- shows proj-compile-log: the line of compile-log
-view _proj_compile_log[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _proj_compile_log[]
+    asked = compile_log
+    if not asked.ok
+        return stack[p['The compile\'s log', color = 'muted', size = 'xs'], views.refused['compile-log could not be asked', '`asked.reason`'], id = 'proj-compile-log', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.block['proj-compile-log', 'The compile\'s log', '']
-    return views.block['proj-compile-log', 'The compile\'s log', '`r.line[0]`']
+    return views.block['proj-compile-log', 'The compile\'s log', '`asked.line[0]`']
 
 --- shows proj-boards: boards as the design names and formats its columns
 fn proj_boards_shown[f]
@@ -399,17 +423,16 @@ fn proj_known_chose[k]
 --- ---- the page's groups ----
 
 view _proj_workspace[]
-    r_ws = ws
     return views.card['proj-workspace', 'Workspace', stack[
         row[
             _proj_users_while[],
             _proj_access_while[],
             gap = 's', align = 'end', wrap = true],
-        _proj_ws_folder[r_ws],
+        _proj_ws_folder[],
         row[
-            _proj_ws_projects[r_ws],
+            _proj_ws_projects[],
             gap = 's', align = 'end', wrap = true],
-        _proj_ws_server[r_ws],
+        _proj_ws_server[],
         row[
             _proj_ws_own_server_while[],
             _proj_leave_while[],
@@ -418,16 +441,19 @@ view _proj_workspace[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- proj-users: shown while admin has rows
+--- proj-users: shown while admin has rows (where that could not be asked, it says so)
 derive proj_users_showing
     asked = admin
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_users_while[]
     if not proj_users_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = admin
+    if not asked.ok
+        return div[views.refused['admin could not be asked', '`asked.reason`'], id = 'proj-users']
     return a['Users', href = '/users', id = 'proj-users', class = 'button kit-go']
 
 --- proj-access: shown while admin has rows
@@ -451,40 +477,49 @@ derive proj_ws_own_server_at
         return ''
     return '`asked.address[0]`'
 
---- proj-ws-own-server: shown while front has rows
+--- proj-ws-own-server: shown while front has rows (where that could not be asked, it says so)
 derive proj_ws_own_server_showing
     asked = front
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_ws_own_server_while[]
     if not proj_ws_own_server_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = front
+    if not asked.ok
+        return div[views.refused['front could not be asked', '`asked.reason`'], id = 'proj-ws-own-server']
     return a['The workspace\'s own server ↗', href = '`proj_ws_own_server_at`/projects', id = 'proj-ws-own-server', class = 'button kit-go']
 
---- proj-leave: shown while leavable has rows
+--- proj-leave: shown while leavable has rows (where that could not be asked, it says so)
 derive proj_leave_showing
     asked = leavable
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_leave_while[]
     if not proj_leave_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = leavable
+    if not asked.ok
+        return div[views.refused['leavable could not be asked', '`asked.reason`'], id = 'proj-leave']
     return button['Leave', click = proj_leave_pressed, confirm = 'Leave this workspace? The project becomes a workspace of its own again; its grants and shares stay in the workspace it leaves.', id = 'proj-leave']
 
---- proj-join-folder: shown while joinable has rows
+--- proj-join-folder: shown while joinable has rows (where that could not be asked, it says so)
 derive proj_join_folder_showing
     asked = joinable
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_join_folder_while[]
     if not proj_join_folder_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = joinable
+    if not asked.ok
+        return div[views.refused['joinable could not be asked', '`asked.reason`'], id = 'proj-join-folder']
     return field['Workspace folder', proj_join_folder, type = 'text', id = 'proj-join-folder', class = 'ctl']
 
 --- proj-join: shown while joinable has rows
@@ -502,9 +537,6 @@ view _proj_join_while[]
 view _proj_open_project[]
     if not (proj_compile_showing or proj_dashboards_showing or proj_close_showing or proj_none_showing or proj_no_grant_showing or proj_folder_showing or proj_data_showing or proj_tables_showing or proj_programs_showing or proj_compile_state_showing or proj_compile_log_showing or proj_boards_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_open_one = open_one
-    r_compiling = compiling
-    r_compile_log = compile_log
     return views.card['proj-open-project', 'Open project', stack[
         row[
             _proj_compile_while[],
@@ -513,27 +545,30 @@ view _proj_open_project[]
             gap = 's', align = 'end', wrap = true],
         _proj_none_while[],
         _proj_no_grant_while[],
-        _proj_folder_while[r_open_one],
-        _proj_data_while[r_open_one],
+        _proj_folder_while[],
+        _proj_data_while[],
         row[
-            _proj_tables_while[r_open_one],
+            _proj_tables_while[],
             gap = 's', align = 'end', wrap = true],
         _proj_programs_while[],
-        _proj_compile_state_while[r_compiling],
-        _proj_compile_log_while[r_compile_log],
+        _proj_compile_state_while[],
+        _proj_compile_log_while[],
         _proj_boards_while[],
         gap = 's']]
 
---- proj-compile: shown while open-one has rows
+--- proj-compile: shown while open-one has rows (where that could not be asked, it says so)
 derive proj_compile_showing
     asked = open_one
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_compile_while[]
     if not proj_compile_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = open_one
+    if not asked.ok
+        return div[views.refused['open-one could not be asked', '`asked.reason`'], id = 'proj-compile']
     return button['Compile', click = proj_compile_pressed, id = 'proj-compile', class = 'primary']
 
 --- proj-dashboards: shown while open-one has rows
@@ -548,40 +583,49 @@ view _proj_dashboards_while[]
         return stack[hidden = true, class = 'kit-gone']
     return a['Dashboards', href = '/dashboards', id = 'proj-dashboards', class = 'button kit-go']
 
---- proj-close: shown while closable has rows
+--- proj-close: shown while closable has rows (where that could not be asked, it says so)
 derive proj_close_showing
     asked = closable
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_close_while[]
     if not proj_close_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = closable
+    if not asked.ok
+        return div[views.refused['closable could not be asked', '`asked.reason`'], id = 'proj-close']
     return button['Close', click = proj_close_pressed, id = 'proj-close']
 
---- proj-none: shown while none-open has rows
+--- proj-none: shown while none-open has rows (where that could not be asked, it says so)
 derive proj_none_showing
     asked = none_open
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_none_while[]
     if not proj_none_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = none_open
+    if not asked.ok
+        return div[views.refused['none-open could not be asked', '`asked.reason`'], id = 'proj-none']
     return views.words['proj-none', 'No project is open: this server works in its scratch project. Open a project\'s folder, or make a new project.']
 
---- proj-no-grant: shown while no-grant has rows
+--- proj-no-grant: shown while no-grant has rows (where that could not be asked, it says so)
 derive proj_no_grant_showing
     asked = no_grant
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_no_grant_while[]
     if not proj_no_grant_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_grant
+    if not asked.ok
+        return div[views.refused['no-grant could not be asked', '`asked.reason`'], id = 'proj-no-grant']
     return views.words['proj-no-grant', 'A project is open, and you have no grant on it: an admin, or its owner, gives one on the Access page.']
 
 --- proj-folder: shown while open-one has rows
@@ -591,10 +635,10 @@ derive proj_folder_showing
         return false
     return len[asked] gt 0
 
-view _proj_folder_while[r_open_one]
+view _proj_folder_while[]
     if not proj_folder_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _proj_folder[r_open_one]
+    return _proj_folder[]
 
 --- proj-data: shown while open-one has rows
 derive proj_data_showing
@@ -603,10 +647,10 @@ derive proj_data_showing
         return false
     return len[asked] gt 0
 
-view _proj_data_while[r_open_one]
+view _proj_data_while[]
     if not proj_data_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _proj_data[r_open_one]
+    return _proj_data[]
 
 --- proj-tables: shown while open-one has rows
 derive proj_tables_showing
@@ -615,10 +659,10 @@ derive proj_tables_showing
         return false
     return len[asked] gt 0
 
-view _proj_tables_while[r_open_one]
+view _proj_tables_while[]
     if not proj_tables_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _proj_tables[r_open_one]
+    return _proj_tables[]
 
 --- proj-programs: shown while open-one has rows
 derive proj_programs_showing
@@ -639,22 +683,22 @@ derive proj_compile_state_showing
         return false
     return len[asked] gt 0
 
-view _proj_compile_state_while[r_compiling]
+view _proj_compile_state_while[]
     if not proj_compile_state_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _proj_compile_state[r_compiling]
+    return _proj_compile_state[]
 
---- proj-compile-log: shown while compile-log has rows
+--- proj-compile-log: shown while compile-log has rows (where that could not be asked, it says so)
 derive proj_compile_log_showing
     asked = compile_log
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _proj_compile_log_while[r_compile_log]
+view _proj_compile_log_while[]
     if not proj_compile_log_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _proj_compile_log[r_compile_log]
+    return _proj_compile_log[]
 
 --- proj-boards: shown while open-one has rows
 derive proj_boards_showing
@@ -678,16 +722,19 @@ view _proj_open_a_folder[]
             gap = 's', align = 'end', wrap = true],
         submit = proj_open_pressed]]
 
---- proj-open-path: shown while own-server has rows
+--- proj-open-path: shown while own-server has rows (where that could not be asked, it says so)
 derive proj_open_path_showing
     asked = own_server
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_open_path_while[]
     if not proj_open_path_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = own_server
+    if not asked.ok
+        return div[views.refused['own-server could not be asked', '`asked.reason`'], id = 'proj-open-path']
     return field['Folder', proj_open_path, type = 'text', id = 'proj-open-path', class = 'ctl']
 
 --- proj-open: shown while own-server has rows
@@ -714,11 +761,11 @@ view _proj_projects_of_this_workspace[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- proj-known: shown while known has rows
+--- proj-known: shown while known has rows (where that could not be asked, it says so)
 derive proj_known_showing
     asked = known
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_known_while[]
@@ -726,16 +773,19 @@ view _proj_known_while[]
         return stack[hidden = true, class = 'kit-gone']
     return div[_proj_known[], id = 'proj-known']
 
---- proj-open-known: shown while own-server has rows
+--- proj-open-known: shown while own-server has rows (where that could not be asked, it says so)
 derive proj_open_known_showing
     asked = own_server
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_open_known_while[]
     if not proj_open_known_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = own_server
+    if not asked.ok
+        return div[views.refused['own-server could not be asked', '`asked.reason`'], id = 'proj-open-known']
     return button['Open', click = proj_open_known_pressed, disabled = proj_known_picked eq '', id = 'proj-open-known']
 
 --- proj-forget: shown while own-server has rows
@@ -836,16 +886,19 @@ view _top[]
         _proj_new_while[],
         gap = 's', align = 'center']
 
---- proj-new: shown while own-server has rows
+--- proj-new: shown while own-server has rows (where that could not be asked, it says so)
 derive proj_new_showing
     asked = own_server
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _proj_new_while[]
     if not proj_new_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = own_server
+    if not asked.ok
+        return div[views.refused['own-server could not be asked', '`asked.reason`'], id = 'proj-new']
     return button['New project', click = proj_new_pressed, id = 'proj-new']
 
 view render[]

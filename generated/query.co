@@ -258,10 +258,13 @@ fn qry_verb_choices[f]
     return found
 
 --- shows qry-columns-hint: the line of hint
-view _qry_columns_hint[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _qry_columns_hint[]
+    asked = hint
+    if not asked.ok
+        return div[views.refused['hint could not be asked', '`asked.reason`'], id = 'qry-columns-hint']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['qry-columns-hint', 'columns']
-    return views.words['qry-columns-hint', '`r.line[0]`']
+    return views.words['qry-columns-hint', '`asked.line[0]`']
 
 --- the choices of qry-how: the option of hows
 fn qry_how_choices[f]
@@ -304,16 +307,22 @@ fn qry_column_choices[f]
     return found
 
 --- shows qry-made: the name of notebook-made
-view _qry_made[r]
-    if len[r] eq 0 or not r.name[0].ok
+view _qry_made[]
+    asked = notebook_made
+    if not asked.ok
+        return stack[p['The query is the first cell of', color = 'muted', size = 'xs'], views.refused['notebook-made could not be asked', '`asked.reason`'], id = 'qry-made', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.name[0].ok
         return views.labelled['qry-made', 'The query is the first cell of', '—']
-    return views.labelled['qry-made', 'The query is the first cell of', '`r.name[0]`']
+    return views.labelled['qry-made', 'The query is the first cell of', '`asked.name[0]`']
 
 --- shows qry-said: the line of said
-view _qry_said[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _qry_said[]
+    asked = said
+    if not asked.ok
+        return div[views.refused['said could not be asked', '`asked.reason`'], id = 'qry-said']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['qry-said', 'Query · rows']
-    return views.words['qry-said', '`r.line[0]`']
+    return views.words['qry-said', '`asked.line[0]`']
 
 --- shows qry-bars: bars as a chart of bars, label across
 view _qry_bars[]
@@ -378,39 +387,45 @@ fn qry_pin_to_choices[f]
 --- ---- the page's groups ----
 
 view _qry_query[]
-    r_tables = tables
-    r_verbs = verbs
-    r_hint = hint
-    r_hows = hows
-    r_where_columns = where_columns
-    r_ops = ops
-    r_text_columns = text_columns
-    r_notebook_made = notebook_made
     return views.card['qry-query', 'Query', stack[
         row[
-            label['Table', select[qry_table_choices[r_tables], qry_table, id = 'qry-table', class = 'ctl']],
-            tabs[qry_verb_choices[r_verbs], qry_verb, id = 'qry-verb', class = 'ctl', tip = 'Verb'],
+            _qry_table[],
+            _qry_verb[],
             gap = 's', align = 'end', wrap = true],
-        _qry_columns_hint[r_hint],
+        _qry_columns_hint[],
         row[
             _qry_by_while[],
             _qry_of_while[],
-            _qry_how_while[r_hows],
-            _qry_where_while[r_where_columns],
-            _qry_op_while[r_ops],
+            _qry_how_while[],
+            _qry_where_while[],
+            _qry_op_while[],
             _qry_value_while[],
-            _qry_column_while[r_text_columns],
+            _qry_column_while[],
             _qry_words_while[],
             _qry_columns_while[],
             _qry_rows_while[],
             button['Run', click = qry_run_pressed, id = 'qry-run', class = 'primary'],
             button['Open as notebook', click = qry_to_notebook_pressed, id = 'qry-to-notebook'],
             gap = 's', align = 'end', wrap = true],
-        _qry_made_while[r_notebook_made],
+        _qry_made_while[],
         row[
             _qry_open_made_while[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
+
+--- qry-table, its choices what tables gives
+view _qry_table[]
+    asked = tables
+    if not asked.ok
+        return stack[p['Table', color = 'muted', size = 'xs'], views.refused['tables could not be asked', '`asked.reason`'], id = 'qry-table', gap = 'xs', class = 'kit-labelled']
+    return label['Table', select[qry_table_choices[asked], qry_table, id = 'qry-table', class = 'ctl']]
+
+--- qry-verb, its choices what verbs gives
+view _qry_verb[]
+    asked = verbs
+    if not asked.ok
+        return stack[p['Verb', color = 'muted', size = 'xs'], views.refused['verbs could not be asked', '`asked.reason`'], id = 'qry-verb', gap = 'xs', class = 'kit-labelled']
+    return tabs[qry_verb_choices[asked], qry_verb, id = 'qry-verb', class = 'ctl', tip = 'Verb']
 
 --- qry-by: shown while qry-verb holds Summary
 derive qry_by_showing
@@ -430,32 +445,53 @@ view _qry_of_while[]
         return stack[hidden = true, class = 'kit-gone']
     return field['Of', qry_of, type = 'text', id = 'qry-of', class = 'ctl kit-wide-phone']
 
+--- qry-how, its choices what hows gives
+view _qry_how[]
+    asked = hows
+    if not asked.ok
+        return stack[p['How', color = 'muted', size = 'xs'], views.refused['hows could not be asked', '`asked.reason`'], id = 'qry-how', gap = 'xs', class = 'kit-labelled']
+    return label['How', select[qry_how_choices[asked], qry_how, id = 'qry-how', class = 'ctl']]
+
 --- qry-how: shown while qry-verb holds Summary
 derive qry_how_showing
     return qry_verb eq 'Summary'
 
-view _qry_how_while[r_hows]
+view _qry_how_while[]
     if not qry_how_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['How', select[qry_how_choices[r_hows], qry_how, id = 'qry-how', class = 'ctl']]
+    return _qry_how[]
+
+--- qry-where, its choices what where-columns gives
+view _qry_where[]
+    asked = where_columns
+    if not asked.ok
+        return stack[p['Where', color = 'muted', size = 'xs'], views.refused['where-columns could not be asked', '`asked.reason`'], id = 'qry-where', gap = 'xs', class = 'kit-labelled']
+    return label['Where', select[qry_where_choices[asked], qry_where, id = 'qry-where', class = 'ctl']]
 
 --- qry-where: shown while qry-verb holds Summary
 derive qry_where_showing
     return qry_verb eq 'Summary'
 
-view _qry_where_while[r_where_columns]
+view _qry_where_while[]
     if not qry_where_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Where', select[qry_where_choices[r_where_columns], qry_where, id = 'qry-where', class = 'ctl']]
+    return _qry_where[]
+
+--- qry-op, its choices what ops gives
+view _qry_op[]
+    asked = ops
+    if not asked.ok
+        return stack[p['is', color = 'muted', size = 'xs'], views.refused['ops could not be asked', '`asked.reason`'], id = 'qry-op', gap = 'xs', class = 'kit-labelled']
+    return label['is', select[qry_op_choices[asked], qry_op, id = 'qry-op', class = 'ctl']]
 
 --- qry-op: shown while qry-verb holds Summary
 derive qry_op_showing
     return qry_verb eq 'Summary'
 
-view _qry_op_while[r_ops]
+view _qry_op_while[]
     if not qry_op_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['is', select[qry_op_choices[r_ops], qry_op, id = 'qry-op', class = 'ctl']]
+    return _qry_op[]
 
 --- qry-value: shown while qry-verb holds Summary
 derive qry_value_showing
@@ -466,14 +502,21 @@ view _qry_value_while[]
         return stack[hidden = true, class = 'kit-gone']
     return field['Value', qry_value, type = 'text', id = 'qry-value', class = 'ctl kit-wide-phone']
 
+--- qry-column, its choices what text-columns gives
+view _qry_column[]
+    asked = text_columns
+    if not asked.ok
+        return stack[p['Text column', color = 'muted', size = 'xs'], views.refused['text-columns could not be asked', '`asked.reason`'], id = 'qry-column', gap = 'xs', class = 'kit-labelled']
+    return label['Text column', select[qry_column_choices[asked], qry_column, id = 'qry-column', class = 'ctl']]
+
 --- qry-column: shown while qry-verb holds Search
 derive qry_column_showing
     return qry_verb eq 'Search'
 
-view _qry_column_while[r_text_columns]
+view _qry_column_while[]
     if not qry_column_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Text column', select[qry_column_choices[r_text_columns], qry_column, id = 'qry-column', class = 'ctl']]
+    return _qry_column[]
 
 --- qry-words: shown while qry-verb holds Search
 derive qry_words_showing
@@ -484,28 +527,34 @@ view _qry_words_while[]
         return stack[hidden = true, class = 'kit-gone']
     return field['Words', qry_words, type = 'text', id = 'qry-words', class = 'ctl kit-wide-phone']
 
---- qry-columns: shown while listing has rows
+--- qry-columns: shown while listing has rows (where that could not be asked, it says so)
 derive qry_columns_showing
     asked = listing
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _qry_columns_while[]
     if not qry_columns_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = listing
+    if not asked.ok
+        return div[views.refused['listing could not be asked', '`asked.reason`'], id = 'qry-columns']
     return field['Columns', qry_columns, type = 'text', id = 'qry-columns', class = 'ctl kit-wide-phone']
 
---- qry-rows: shown while counted has rows
+--- qry-rows: shown while counted has rows (where that could not be asked, it says so)
 derive qry_rows_showing
     asked = counted
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _qry_rows_while[]
     if not qry_rows_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = counted
+    if not asked.ok
+        return div[views.refused['counted could not be asked', '`asked.reason`'], id = 'qry-rows']
     return field['Rows', qry_rows, type = 'text', id = 'qry-rows', class = 'ctl kit-wide-phone']
 
 --- qry-made: shown while notebook-made has rows
@@ -515,10 +564,10 @@ derive qry_made_showing
         return false
     return len[asked] gt 0
 
-view _qry_made_while[r_notebook_made]
+view _qry_made_while[]
     if not qry_made_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _qry_made[r_notebook_made]
+    return _qry_made[]
 
 --- what qry-open-made hands as current: the path of notebook-made
 derive qry_open_made_hands_current
@@ -544,15 +593,14 @@ view _qry_open_made_while[]
 view _qry_answer_group[]
     if not (qry_answer_hint_showing or qry_said_showing or qry_bars_showing or qry_answer_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_said = said
     return views.card['qry-answer-group', 'Answer', stack[
         _qry_answer_hint_while[],
-        _qry_said_while[r_said],
+        _qry_said_while[],
         _qry_bars_while[],
         _qry_answer_while[],
         gap = 's']]
 
---- qry-answer-hint: shown while said has none
+--- qry-answer-hint: shown while said has none (where that could not be asked, it says so)
 derive qry_answer_hint_showing
     asked = said
     if not asked.ok
@@ -562,6 +610,9 @@ derive qry_answer_hint_showing
 view _qry_answer_hint_while[]
     if not qry_answer_hint_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = said
+    if not asked.ok
+        return div[views.refused['said could not be asked', '`asked.reason`'], id = 'qry-answer-hint']
     return views.words['qry-answer-hint', 'Pick a table and a verb, then Run']
 
 --- qry-said: shown while said has rows
@@ -571,16 +622,16 @@ derive qry_said_showing
         return false
     return len[asked] gt 0
 
-view _qry_said_while[r_said]
+view _qry_said_while[]
     if not qry_said_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _qry_said[r_said]
+    return _qry_said[]
 
---- qry-bars: shown while bars has rows
+--- qry-bars: shown while bars has rows (where that could not be asked, it says so)
 derive qry_bars_showing
     asked = bars
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _qry_bars_while[]
@@ -601,7 +652,6 @@ view _qry_answer_while[]
     return div[_qry_answer[], id = 'qry-answer']
 
 view _qry_saved_queries[]
-    r_boards = boards
     return views.card['qry-saved-queries', 'Saved queries', stack[
         row[
             field['Name', qry_save_name, type = 'text', id = 'qry-save-name', class = 'ctl kit-wide-phone'],
@@ -612,7 +662,7 @@ view _qry_saved_queries[]
             _qry_open_while[],
             _qry_pin_while[],
             _qry_remove_while[],
-            _qry_pin_to_while[r_boards],
+            _qry_pin_to_while[],
             gap = 's', align = 'end', wrap = true],
         _qry_pin_hint_while[],
         row[
@@ -620,16 +670,19 @@ view _qry_saved_queries[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- qry-open: shown while saved has rows
+--- qry-open: shown while saved has rows (where that could not be asked, it says so)
 derive qry_open_showing
     asked = saved
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _qry_open_while[]
     if not qry_open_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = saved
+    if not asked.ok
+        return div[views.refused['saved could not be asked', '`asked.reason`'], id = 'qry-open']
     return button['Open', click = qry_open_pressed, disabled = qry_saved_picked eq '', id = 'qry-open']
 
 --- qry-pin: shown while saved has rows
@@ -656,17 +709,27 @@ view _qry_remove_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Remove', click = qry_remove_pressed, disabled = qry_saved_picked eq '', confirm = 'Remove this saved query?', id = 'qry-remove']
 
---- qry-pin-to: shown while no-boards has none
+--- qry-pin-to, its choices what boards gives
+view _qry_pin_to[]
+    asked = boards
+    if not asked.ok
+        return stack[p['Pin to', color = 'muted', size = 'xs'], views.refused['boards could not be asked', '`asked.reason`'], id = 'qry-pin-to', gap = 'xs', class = 'kit-labelled']
+    return label['Pin to', select[qry_pin_to_choices[asked], qry_pin_to, id = 'qry-pin-to', class = 'ctl']]
+
+--- qry-pin-to: shown while no-boards has none (where that could not be asked, it says so)
 derive qry_pin_to_showing
     asked = no_boards
     if not asked.ok
         return true
     return len[asked] eq 0
 
-view _qry_pin_to_while[r_boards]
+view _qry_pin_to_while[]
     if not qry_pin_to_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Pin to', select[qry_pin_to_choices[r_boards], qry_pin_to, id = 'qry-pin-to', class = 'ctl']]
+    asked = no_boards
+    if not asked.ok
+        return div[views.refused['no-boards could not be asked', '`asked.reason`'], id = 'qry-pin-to']
+    return _qry_pin_to[]
 
 --- qry-pin-hint: shown while no-boards has rows
 derive qry_pin_hint_showing

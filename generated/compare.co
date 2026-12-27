@@ -71,16 +71,22 @@ derive metric_lines
     return custom_compare.metric_lines[runs]
 
 --- shows run-cmp-none: the line of too-few
-view _run_cmp_none[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _run_cmp_none[]
+    asked = too_few
+    if not asked.ok
+        return div[views.refused['too-few could not be asked', '`asked.reason`'], id = 'run-cmp-none']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['run-cmp-none', 'Pick two runs or more']
-    return views.words['run-cmp-none', '`r.line[0]`']
+    return views.words['run-cmp-none', '`asked.line[0]`']
 
 --- shows run-cmp-count: the line of counted
-view _run_cmp_count[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _run_cmp_count[]
+    asked = counted
+    if not asked.ok
+        return div[views.refused['counted could not be asked', '`asked.reason`'], id = 'run-cmp-count']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['run-cmp-count', 'runs compared']
-    return views.words['run-cmp-count', '`r.line[0]`']
+    return views.words['run-cmp-count', '`asked.line[0]`']
 
 --- shows run-cmp-table: side-by-side as the design names and formats its columns
 fn run_cmp_table_shown[f]
@@ -143,10 +149,13 @@ fn run_cmp_y_choices[f]
     return found
 
 --- shows run-cmp-scatter-empty: the line of unplotted
-view _run_cmp_scatter_empty[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _run_cmp_scatter_empty[]
+    asked = unplotted
+    if not asked.ok
+        return div[views.refused['unplotted could not be asked', '`asked.reason`'], id = 'run-cmp-scatter-empty']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['run-cmp-scatter-empty', 'No values to plot.']
-    return views.words['run-cmp-scatter-empty', '`r.line[0]`']
+    return views.words['run-cmp-scatter-empty', '`asked.line[0]`']
 
 --- shows run-cmp-scatter: scatter as a chart of points, x across
 view _run_cmp_scatter[]
@@ -177,25 +186,24 @@ view _run_cmp_charts[]
 view _run_compare_pick_two_runs_or_more[]
     if not (run_cmp_none_showing or run_cmp_none_experiments_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_too_few = too_few
     return views.card['run-compare-pick-two-runs-or-more', 'Compare · Pick two runs or more', stack[
-        _run_cmp_none_while[r_too_few],
+        _run_cmp_none_while[],
         row[
             _run_cmp_none_experiments_while[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- run-cmp-none: shown while too-few has rows
+--- run-cmp-none: shown while too-few has rows (where that could not be asked, it says so)
 derive run_cmp_none_showing
     asked = too_few
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_cmp_none_while[r_too_few]
+view _run_cmp_none_while[]
     if not run_cmp_none_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_cmp_none[r_too_few]
+    return _run_cmp_none[]
 
 --- run-cmp-none-experiments: shown while too-few has rows
 derive run_cmp_none_experiments_showing
@@ -212,9 +220,8 @@ view _run_cmp_none_experiments_while[]
 view _run_compare_runs_compared[]
     if not (run_cmp_count_showing or run_cmp_differs_showing or run_cmp_table_showing or run_cmp_runs_showing or run_cmp_open_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_counted = counted
     return views.card['run-compare-runs-compared', 'Compare · runs compared', stack[
-        _run_cmp_count_while[r_counted],
+        _run_cmp_count_while[],
         _run_cmp_differs_while[],
         _run_cmp_table_while[],
         _run_cmp_runs_while[],
@@ -223,17 +230,17 @@ view _run_compare_runs_compared[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- run-cmp-count: shown while counted has rows
+--- run-cmp-count: shown while counted has rows (where that could not be asked, it says so)
 derive run_cmp_count_showing
     asked = counted
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_cmp_count_while[r_counted]
+view _run_cmp_count_while[]
     if not run_cmp_count_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_cmp_count[r_counted]
+    return _run_cmp_count[]
 
 --- run-cmp-differs: shown while counted has rows
 derive run_cmp_differs_showing
@@ -287,29 +294,43 @@ view _run_cmp_open_while[]
 view _run_compare_one_value_against_another[]
     if not (run_cmp_x_showing or run_cmp_y_showing or run_cmp_scatter_empty_showing or run_cmp_scatter_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_x_axes = x_axes
-    r_y_axes = y_axes
-    r_unplotted = unplotted
     return views.card['run-compare-one-value-against-another', 'Compare · One value against another', stack[
         row[
-            _run_cmp_x_while[r_x_axes],
-            _run_cmp_y_while[r_y_axes],
+            _run_cmp_x_while[],
+            _run_cmp_y_while[],
             gap = 's', align = 'end', wrap = true],
-        _run_cmp_scatter_empty_while[r_unplotted],
+        _run_cmp_scatter_empty_while[],
         _run_cmp_scatter_while[],
         gap = 's']]
 
---- run-cmp-x: shown while counted has rows
+--- run-cmp-x, its choices what x-axes gives
+view _run_cmp_x[]
+    asked = x_axes
+    if not asked.ok
+        return stack[p['x', color = 'muted', size = 'xs'], views.refused['x-axes could not be asked', '`asked.reason`'], id = 'run-cmp-x', gap = 'xs', class = 'kit-labelled']
+    return label['x', select[run_cmp_x_choices[asked], run_cmp_x, id = 'run-cmp-x', class = 'ctl']]
+
+--- run-cmp-x: shown while counted has rows (where that could not be asked, it says so)
 derive run_cmp_x_showing
     asked = counted
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_cmp_x_while[r_x_axes]
+view _run_cmp_x_while[]
     if not run_cmp_x_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['x', select[run_cmp_x_choices[r_x_axes], run_cmp_x, id = 'run-cmp-x', class = 'ctl']]
+    asked = counted
+    if not asked.ok
+        return div[views.refused['counted could not be asked', '`asked.reason`'], id = 'run-cmp-x']
+    return _run_cmp_x[]
+
+--- run-cmp-y, its choices what y-axes gives
+view _run_cmp_y[]
+    asked = y_axes
+    if not asked.ok
+        return stack[p['y', color = 'muted', size = 'xs'], views.refused['y-axes could not be asked', '`asked.reason`'], id = 'run-cmp-y', gap = 'xs', class = 'kit-labelled']
+    return label['y', select[run_cmp_y_choices[asked], run_cmp_y, id = 'run-cmp-y', class = 'ctl']]
 
 --- run-cmp-y: shown while counted has rows
 derive run_cmp_y_showing
@@ -318,28 +339,28 @@ derive run_cmp_y_showing
         return false
     return len[asked] gt 0
 
-view _run_cmp_y_while[r_y_axes]
+view _run_cmp_y_while[]
     if not run_cmp_y_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['y', select[run_cmp_y_choices[r_y_axes], run_cmp_y, id = 'run-cmp-y', class = 'ctl']]
+    return _run_cmp_y[]
 
---- run-cmp-scatter-empty: shown while unplotted has rows
+--- run-cmp-scatter-empty: shown while unplotted has rows (where that could not be asked, it says so)
 derive run_cmp_scatter_empty_showing
     asked = unplotted
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _run_cmp_scatter_empty_while[r_unplotted]
+view _run_cmp_scatter_empty_while[]
     if not run_cmp_scatter_empty_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _run_cmp_scatter_empty[r_unplotted]
+    return _run_cmp_scatter_empty[]
 
---- run-cmp-scatter: shown while scatter has rows
+--- run-cmp-scatter: shown while scatter has rows (where that could not be asked, it says so)
 derive run_cmp_scatter_showing
     asked = scatter
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_cmp_scatter_while[]
@@ -352,11 +373,11 @@ view _run_compare_metric_charts[]
         return stack[hidden = true, class = 'kit-gone']
     return views.card['run-compare-metric-charts', 'Compare · Metric charts', _run_cmp_charts_while[]]
 
---- run-cmp-charts: shown while metric-lines has rows
+--- run-cmp-charts: shown while metric-lines has rows (where that could not be asked, it says so)
 derive run_cmp_charts_showing
     asked = metric_lines
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _run_cmp_charts_while[]

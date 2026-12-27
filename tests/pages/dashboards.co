@@ -71,7 +71,7 @@ test a_dashboard_shows_saved_queries_as_tiles[]
 --- a dashboard of the open project's manifest runs its program with its
 --- parameters and shows the tables the run wrote
 test a_program_dashboard_runs_and_shows_what_it_wrote[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -113,9 +113,10 @@ test a_program_dashboard_runs_and_shows_what_it_wrote[]
 
 --- every guard holds on the server, whatever the page sends: a viewer of
 --- the open project makes, removes, adds, moves and runs nothing, sets no
---- interval and saves no parameters; Refresh now is anyone's
+--- interval (the select goes back to the one that is set) and saves no
+--- parameters; Refresh now is anyone's
 test a_viewer_changes_nothing[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -153,6 +154,7 @@ test a_viewer_changes_nothing[]
     click[m, dashboards_page.dashboard_tiles_chose[second]]
     change[m, 'dashboards_page.dashboard_every', '1 h']
     assert[workspace.board_every['Hello'] ne 3600, 'a viewer sets no interval']
+    assert[m.dashboard_every eq 'off', 'and the select shows the one that is set: `m.dashboard_every`']
     click[m, dashboards_page.dashboard_params_pressed]
     change[m, 'dashboards_page.dashboard_params_text', 'who=vi\ntimes=1']
     click[m, dashboards_page.dashboard_params_save_pressed]
@@ -229,7 +231,7 @@ fn _tagged[state, found]
 --- with saved queries, a run and its output, then a workspace with no
 --- dashboards and its New dashboard form
 test the_page_is_its_design_on_every_display_in_each_state[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

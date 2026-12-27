@@ -74,28 +74,40 @@ fn set_save_pressed[]
     done_for = done_reader
 
 --- shows set-workspace: the workspace of kept
-view _set_workspace[r]
-    if len[r] eq 0 or not r.workspace[0].ok
+view _set_workspace[]
+    asked = kept
+    if not asked.ok
+        return stack[p['Workspace', color = 'muted', size = 'xs'], views.refused['kept could not be asked', '`asked.reason`'], id = 'set-workspace', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.workspace[0].ok
         return views.labelled['set-workspace', 'Workspace', '—']
-    return views.labelled['set-workspace', 'Workspace', '`r.workspace[0]`']
+    return views.labelled['set-workspace', 'Workspace', '`asked.workspace[0]`']
 
 --- shows set-folder: the folder of kept
-view _set_folder[r]
-    if len[r] eq 0 or not r.folder[0].ok
+view _set_folder[]
+    asked = kept
+    if not asked.ok
+        return stack[p['The workspace\'s folder', color = 'muted', size = 'xs'], views.refused['kept could not be asked', '`asked.reason`'], id = 'set-folder', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.folder[0].ok
         return views.labelled['set-folder', 'The workspace\'s folder', '—']
-    return views.labelled['set-folder', 'The workspace\'s folder', '`r.folder[0]`']
+    return views.labelled['set-folder', 'The workspace\'s folder', '`asked.folder[0]`']
 
 --- shows set-limit: the limit of kept
-view _set_limit[r]
-    if len[r] eq 0 or not r.limit[0].ok
+view _set_limit[]
+    asked = kept
+    if not asked.ok
+        return stack[p['A run may take', color = 'muted', size = 'xs'], views.refused['kept could not be asked', '`asked.reason`'], id = 'set-limit', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.limit[0].ok
         return views.labelled['set-limit', 'A run may take', '—']
-    return views.labelled['set-limit', 'A run may take', '`r.limit[0]`']
+    return views.labelled['set-limit', 'A run may take', '`asked.limit[0]`']
 
 --- shows set-runner: the runner of kept
-view _set_runner[r]
-    if len[r] eq 0 or not r.runner[0].ok
+view _set_runner[]
+    asked = kept
+    if not asked.ok
+        return stack[p['Runs cells with', color = 'muted', size = 'xs'], views.refused['kept could not be asked', '`asked.reason`'], id = 'set-runner', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.runner[0].ok
         return views.labelled['set-runner', 'Runs cells with', '—']
-    return views.labelled['set-runner', 'Runs cells with', '`r.runner[0]`']
+    return views.labelled['set-runner', 'Runs cells with', '`asked.runner[0]`']
 
 --- ---- flow pick-the-theme: The reader's theme is picked and kept by the frame ----
 
@@ -126,12 +138,11 @@ fn set_theme_choices[f]
 view _set_workspace_group[]
     if not (set_workspace_showing or set_folder_showing or set_limit_showing or set_runner_showing or set_edit_showing or set_name_showing or set_time_limit_showing or set_save_showing or set_saved_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_kept = kept
     return views.card['set-workspace-group', 'Workspace', stack[
-        _set_workspace_while[r_kept],
-        _set_folder_while[r_kept],
-        _set_limit_while[r_kept],
-        _set_runner_while[r_kept],
+        _set_workspace_while[],
+        _set_folder_while[],
+        _set_limit_while[],
+        _set_runner_while[],
         row[
             _set_edit_while[],
             _set_name_while[],
@@ -148,10 +159,10 @@ derive set_workspace_showing
         return true
     return len[asked] eq 0
 
-view _set_workspace_while[r_kept]
+view _set_workspace_while[]
     if not set_workspace_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _set_workspace[r_kept]
+    return _set_workspace[]
 
 --- set-folder: shown while editing has none
 derive set_folder_showing
@@ -160,10 +171,10 @@ derive set_folder_showing
         return true
     return len[asked] eq 0
 
-view _set_folder_while[r_kept]
+view _set_folder_while[]
     if not set_folder_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _set_folder[r_kept]
+    return _set_folder[]
 
 --- set-limit: shown while editing has none
 derive set_limit_showing
@@ -172,10 +183,10 @@ derive set_limit_showing
         return true
     return len[asked] eq 0
 
-view _set_limit_while[r_kept]
+view _set_limit_while[]
     if not set_limit_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _set_limit[r_kept]
+    return _set_limit[]
 
 --- set-runner: shown while editing has none
 derive set_runner_showing
@@ -184,10 +195,10 @@ derive set_runner_showing
         return true
     return len[asked] eq 0
 
-view _set_runner_while[r_kept]
+view _set_runner_while[]
     if not set_runner_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _set_runner[r_kept]
+    return _set_runner[]
 
 --- set-edit: shown while editing has none
 derive set_edit_showing
@@ -247,10 +258,16 @@ view _set_saved_while[]
     return views.callout['set-saved', done_words, 'success']
 
 view _set_theme_group[]
-    r_themes = themes
     return views.card['set-theme-group', 'Theme', row[
-        label['Theme', select[set_theme_choices[r_themes], set_theme, id = 'set-theme', class = 'ctl', change = set_theme_changed]],
+        _set_theme[],
         gap = 's', align = 'end', wrap = true]]
+
+--- set-theme, its choices what themes gives
+view _set_theme[]
+    asked = themes
+    if not asked.ok
+        return stack[p['Theme', color = 'muted', size = 'xs'], views.refused['themes could not be asked', '`asked.reason`'], id = 'set-theme', gap = 'xs', class = 'kit-labelled']
+    return label['Theme', select[set_theme_choices[asked], set_theme, id = 'set-theme', class = 'ctl', change = set_theme_changed]]
 
 --- ---- the page ----
 

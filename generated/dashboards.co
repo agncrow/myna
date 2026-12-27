@@ -13,8 +13,12 @@ use custom.dashboards as custom_dashboards
 --- ---- what the flows take: each input, bound to its control ----
 
 dashboard_list = ''
+--- (what it stands on, once a change of it is taken)
+dashboard_list_stands_on = ''
 dashboard_params_text = ''
 dashboard_every = ''
+--- (what it stands on, once a change of it is taken)
+dashboard_every_stands_on = ''
 dashboard_add_query = ''
 dashboard_add_draw = 'bars'
 dashboard_add_title = ''
@@ -175,16 +179,19 @@ fn dashboard_list_changed[]
     got = custom_dashboards.picked[dashboard_list]
     if not got.ok
         notice['Dashboards: `got.reason`']
+        dashboard_list = dashboard_list_stands_on
         return
     tab_moved = got
     if len[got] gt 0
         dashboard_every = ''
         if got.every[0].ok
             dashboard_every = '`got.every[0]`'
+        dashboard_every_stands_on = dashboard_every
     naming = frame.new[]
     editing = frame.new[]
     adding = frame.new[]
     output_open = frame.new[]
+    dashboard_list_stands_on = dashboard_list
 
 --- does new: custom code dashboards.naming, when dashboard-new is pressed
 fn dashboard_new_pressed[]
@@ -216,9 +223,11 @@ fn dashboard_create_pressed[]
         dashboard_list = ''
         if got.name[0].ok
             dashboard_list = '`got.name[0]`'
+        dashboard_list_stands_on = dashboard_list
         dashboard_every = ''
         if got.every[0].ok
             dashboard_every = '`got.every[0]`'
+        dashboard_every_stands_on = dashboard_every
     naming = frame.new[]
     dashboard_name = ''
     board_names_rounds = board_names_rounds + 1
@@ -345,7 +354,9 @@ fn dashboard_every_changed[]
     got = custom_dashboards.set_every[dashboard_list, dashboard_every, access.reader_role, workbench.shell_who]
     if not got.ok
         notice['Refreshed by the scheduler: `got.reason`']
+        dashboard_every = dashboard_every_stands_on
         return
+    dashboard_every_stands_on = dashboard_every
 
 --- does add-tile: custom code dashboards.adding, when dashboard-add-tile is pressed
 fn dashboard_add_tile_pressed[]
@@ -394,9 +405,11 @@ fn dashboard_remove_pressed[]
         dashboard_list = ''
         if got.name[0].ok
             dashboard_list = '`got.name[0]`'
+        dashboard_list_stands_on = dashboard_list
         dashboard_every = ''
         if got.every[0].ok
             dashboard_every = '`got.every[0]`'
+        dashboard_every_stands_on = dashboard_every
     board_names_rounds = board_names_rounds + 1
     no_boards_rounds = no_boards_rounds + 1
     board_shown_rounds = board_shown_rounds + 1
@@ -472,34 +485,49 @@ fn dashboard_list_choices[f]
     return found
 
 --- shows dashboard-about: the about of board-about
-view _dashboard_about[r]
-    if len[r] eq 0 or not r.about[0].ok
+view _dashboard_about[]
+    asked = board_about
+    if not asked.ok
+        return stack[p['About', color = 'muted', size = 'xs'], views.refused['board-about could not be asked', '`asked.reason`'], id = 'dashboard-about', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.about[0].ok
         return views.labelled['dashboard-about', 'About', '—']
-    return views.labelled['dashboard-about', 'About', '`r.about[0]`']
+    return views.labelled['dashboard-about', 'About', '`asked.about[0]`']
 
 --- shows dashboard-run-mode: the mode of board-program
-view _dashboard_run_mode[r]
-    if len[r] eq 0 or not r.mode[0].ok
+view _dashboard_run_mode[]
+    asked = board_program
+    if not asked.ok
+        return stack[p['Compiled or interpreted', color = 'muted', size = 'xs'], views.refused['board-program could not be asked', '`asked.reason`'], id = 'dashboard-run-mode', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.mode[0].ok
         return views.labelled['dashboard-run-mode', 'Compiled or interpreted', '—']
-    return views.labelled['dashboard-run-mode', 'Compiled or interpreted', '`r.mode[0]`']
+    return views.labelled['dashboard-run-mode', 'Compiled or interpreted', '`asked.mode[0]`']
 
 --- shows dashboard-params-line: the params of board-program
-view _dashboard_params_line[r]
-    if len[r] eq 0 or not r.params[0].ok
+view _dashboard_params_line[]
+    asked = board_program
+    if not asked.ok
+        return stack[p['Parameters given', color = 'muted', size = 'xs'], views.refused['board-program could not be asked', '`asked.reason`'], id = 'dashboard-params-line', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.params[0].ok
         return views.labelled['dashboard-params-line', 'Parameters given', '—']
-    return views.labelled['dashboard-params-line', 'Parameters given', '`r.params[0]`']
+    return views.labelled['dashboard-params-line', 'Parameters given', '`asked.params[0]`']
 
 --- shows dashboard-last-run: the line of last-run
-view _dashboard_last_run[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _dashboard_last_run[]
+    asked = last_run
+    if not asked.ok
+        return stack[p['last run', color = 'muted', size = 'xs'], views.refused['last-run could not be asked', '`asked.reason`'], id = 'dashboard-last-run', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.labelled['dashboard-last-run', 'last run', '—']
-    return views.labelled['dashboard-last-run', 'last run', '`r.line[0]`']
+    return views.labelled['dashboard-last-run', 'last run', '`asked.line[0]`']
 
 --- shows dashboard-output: the said of run-output
-view _dashboard_output[r]
-    if len[r] eq 0 or not r.said[0].ok
+view _dashboard_output[]
+    asked = run_output
+    if not asked.ok
+        return stack[p['Run output', color = 'muted', size = 'xs'], views.refused['run-output could not be asked', '`asked.reason`'], id = 'dashboard-output', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.said[0].ok
         return views.block['dashboard-output', 'Run output', '']
-    return views.block['dashboard-output', 'Run output', '`r.said[0]`']
+    return views.block['dashboard-output', 'Run output', '`asked.said[0]`']
 
 --- the choices of dashboard-every: the option of every-choices
 fn dashboard_every_choices[f]
@@ -531,6 +559,34 @@ fn dashboard_add_draw_choices[f]
         i = i + 1
     return found
 
+--- the bars of the tiles of dashboard-tiles: tile-bars, none where it could not be asked
+derive dashboard_tiles_bars_or_none
+    asked = tile_bars
+    if not asked.ok
+        return frame.new[tile = slice[[''], 0, 0], label = slice[[''], 0, 0], amount = slice[[0.0], 0, 0]]
+    return asked
+
+--- what a tile drawn from tile-bars says where that could not be asked
+derive dashboard_tiles_bars_unasked
+    asked = tile_bars
+    if asked.ok
+        return ''
+    return 'tile-bars could not be asked: `asked.reason`'
+
+--- the cells of the tiles of dashboard-tiles: tile-cells, none where it could not be asked
+derive dashboard_tiles_cells_or_none
+    asked = tile_cells
+    if not asked.ok
+        return frame.new[tile = slice[[''], 0, 0], at = slice[[0], 0, 0], name = slice[[''], 0, 0], cell = slice[[''], 0, 0]]
+    return asked
+
+--- what a tile drawn from tile-cells says where that could not be asked
+derive dashboard_tiles_cells_unasked
+    asked = tile_cells
+    if asked.ok
+        return ''
+    return 'tile-cells could not be asked: `asked.reason`'
+
 --- a cell of a tile of dashboard-tiles as words, none where it holds none
 fn dashboard_tiles_said[f, column, i]
     xs = f.`column`
@@ -556,16 +612,16 @@ view _dashboard_tiles_card[f, i, held_bars, held_cells, first]
         inside = views.tile_figure[dashboard_tiles_said[f, 'figure', i], dashboard_tiles_said[f, 'said', i]]
     mine = k eq dashboard_tiles_picked
     heading = row[p[views.tile_title_words[dashboard_tiles_said[f, 'title', i], mine], weight = 'bold'], click = dashboard_tiles_chose[k], gap = 's', align = 'center', class = 'kit-tile-head']
-    return views.tile[heading, views.tile_drawn[did, drawn, dashboard_tiles_said[f, 'problem', i], inside], dashboard_tiles_said[f, 'caption', i], drawn, mine]
+    return views.tile[heading, views.tile_drawn[did, drawn, views.tile_problem[dashboard_tiles_said[f, 'problem', i], drawn, dashboard_tiles_bars_unasked, dashboard_tiles_cells_unasked], inside], dashboard_tiles_said[f, 'caption', i], drawn, mine]
 
 view _dashboard_tiles[]
     asked = board_tiles
     if not asked.ok
-        return views.refused['board-tiles could not be asked', '`asked.reason`']
+        return div[views.refused['board-tiles could not be asked', '`asked.reason`'], id = 'dashboard-tiles']
     if len[asked] eq 0
         return p['No tiles yet: Add tile shows a saved query here, or Pin one from the Query page.', color = 'muted', size = 's', id = 'dashboard-tiles']
-    held_bars = tile_bars
-    held_cells = tile_cells
+    held_bars = dashboard_tiles_bars_or_none
+    held_cells = dashboard_tiles_cells_or_none
     firsts = views.tile_firsts[views.tile_texts[asked, 'draw']]
     cards = for i in range[len[asked]]
         _dashboard_tiles_card[asked, i, held_bars, held_cells, firsts[i]]
@@ -588,12 +644,17 @@ fn open_a_dashboard_opened_on_opening[]
         dashboard_list = ''
         if got.name[0].ok
             dashboard_list = '`got.name[0]`'
+        dashboard_list_stands_on = dashboard_list
         dashboard_every = ''
         if got.every[0].ok
             dashboard_every = '`got.every[0]`'
+        dashboard_every_stands_on = dashboard_every
 
 --- the page opened: each timer that runs from the start counts from now, and each action that runs as the page opens runs
 fn opened[]
+    --- (what the address put in a choice is what it stands on)
+    dashboard_list_stands_on = dashboard_list
+    dashboard_every_stands_on = dashboard_every
     open_a_dashboard_opened_on_opening[]
 
 --- ---- the page's groups ----
@@ -601,38 +662,46 @@ fn opened[]
 view _dashboard_shown[]
     if not (dashboard_list_showing or dashboard_about_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_board_names = board_names
-    r_board_about = board_about
     return views.card['dashboard-shown', 'Dashboard', stack[
         row[
-            _dashboard_list_while[r_board_names],
+            _dashboard_list_while[],
             gap = 's', align = 'end', wrap = true],
-        _dashboard_about_while[r_board_about],
+        _dashboard_about_while[],
         gap = 's']]
 
---- dashboard-list: shown while board-shown has rows
+--- dashboard-list, its choices what board-names gives
+view _dashboard_list[]
+    asked = board_names
+    if not asked.ok
+        return stack[p['Dashboards', color = 'muted', size = 'xs'], views.refused['board-names could not be asked', '`asked.reason`'], id = 'dashboard-list', gap = 'xs', class = 'kit-labelled']
+    return tabs[dashboard_list_choices[asked], dashboard_list, id = 'dashboard-list', class = 'ctl', change = dashboard_list_changed, tip = 'Dashboards']
+
+--- dashboard-list: shown while board-shown has rows (where that could not be asked, it says so)
 derive dashboard_list_showing
     asked = board_shown
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _dashboard_list_while[r_board_names]
+view _dashboard_list_while[]
     if not dashboard_list_showing
         return stack[hidden = true, class = 'kit-gone']
-    return tabs[dashboard_list_choices[r_board_names], dashboard_list, id = 'dashboard-list', class = 'ctl', change = dashboard_list_changed, tip = 'Dashboards']
+    asked = board_shown
+    if not asked.ok
+        return div[views.refused['board-shown could not be asked', '`asked.reason`'], id = 'dashboard-list']
+    return _dashboard_list[]
 
---- dashboard-about: shown while board-about has rows
+--- dashboard-about: shown while board-about has rows (where that could not be asked, it says so)
 derive dashboard_about_showing
     asked = board_about
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _dashboard_about_while[r_board_about]
+view _dashboard_about_while[]
     if not dashboard_about_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _dashboard_about[r_board_about]
+    return _dashboard_about[]
 
 view _dashboard_no_dashboards_yet[]
     if not (dashboard_first_new_showing)
@@ -641,34 +710,34 @@ view _dashboard_no_dashboards_yet[]
         _dashboard_first_new_while[],
         gap = 's', align = 'end', wrap = true]]
 
---- dashboard-first-new: shown while no-boards has rows
+--- dashboard-first-new: shown while no-boards has rows (where that could not be asked, it says so)
 derive dashboard_first_new_showing
     asked = no_boards
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _dashboard_first_new_while[]
     if not dashboard_first_new_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_boards
+    if not asked.ok
+        return div[views.refused['no-boards could not be asked', '`asked.reason`'], id = 'dashboard-first-new']
     return button['New dashboard', click = dashboard_first_new_pressed, id = 'dashboard-first-new']
 
 view _dashboard_program_group[]
     if not (dashboard_program_showing or dashboard_run_mode_showing or dashboard_run_showing or dashboard_params_showing or dashboard_params_line_showing or dashboard_params_text_showing or dashboard_params_run_showing or dashboard_params_save_showing or dashboard_params_defaults_showing or dashboard_params_cancel_showing or dashboard_last_run_showing or dashboard_output_toggle_showing or dashboard_output_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_board_program = board_program
-    r_last_run = last_run
-    r_run_output = run_output
     return views.card['dashboard-program-group', 'Program', stack[
         row[
             _dashboard_program_while[],
             gap = 's', align = 'end', wrap = true],
-        _dashboard_run_mode_while[r_board_program],
+        _dashboard_run_mode_while[],
         row[
             _dashboard_run_while[],
             _dashboard_params_while[],
             gap = 's', align = 'end', wrap = true],
-        _dashboard_params_line_while[r_board_program],
+        _dashboard_params_line_while[],
         row[
             _dashboard_params_text_while[],
             _dashboard_params_run_while[],
@@ -676,11 +745,11 @@ view _dashboard_program_group[]
             _dashboard_params_defaults_while[],
             _dashboard_params_cancel_while[],
             gap = 's', align = 'end', wrap = true],
-        _dashboard_last_run_while[r_last_run],
+        _dashboard_last_run_while[],
         row[
             _dashboard_output_toggle_while[],
             gap = 's', align = 'end', wrap = true],
-        _dashboard_output_while[r_run_output],
+        _dashboard_output_while[],
         gap = 's']]
 
 --- what dashboard-program hands as current: the program of board-program
@@ -692,16 +761,19 @@ derive dashboard_program_hands_current
         return ''
     return encode['`asked.program[0]`', 'url']
 
---- dashboard-program: shown while board-program has rows
+--- dashboard-program: shown while board-program has rows (where that could not be asked, it says so)
 derive dashboard_program_showing
     asked = board_program
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _dashboard_program_while[]
     if not dashboard_program_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = board_program
+    if not asked.ok
+        return div[views.refused['board-program could not be asked', '`asked.reason`'], id = 'dashboard-program']
     return a['Program', href = '/?current=`dashboard_program_hands_current`', id = 'dashboard-program', class = 'button kit-go']
 
 --- dashboard-run-mode: shown while board-program has rows
@@ -711,10 +783,10 @@ derive dashboard_run_mode_showing
         return false
     return len[asked] gt 0
 
-view _dashboard_run_mode_while[r_board_program]
+view _dashboard_run_mode_while[]
     if not dashboard_run_mode_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _dashboard_run_mode[r_board_program]
+    return _dashboard_run_mode[]
 
 --- dashboard-run: shown while board-program has rows
 derive dashboard_run_showing
@@ -747,10 +819,10 @@ derive dashboard_params_line_showing
         return false
     return len[asked] gt 0
 
-view _dashboard_params_line_while[r_board_program]
+view _dashboard_params_line_while[]
     if not dashboard_params_line_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _dashboard_params_line[r_board_program]
+    return _dashboard_params_line[]
 
 --- dashboard-params-text: shown while editing has rows
 derive dashboard_params_text_showing
@@ -812,49 +884,51 @@ view _dashboard_params_cancel_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Cancel', click = dashboard_params_cancel_pressed, id = 'dashboard-params-cancel']
 
---- dashboard-last-run: shown while last-run has rows
+--- dashboard-last-run: shown while last-run has rows (where that could not be asked, it says so)
 derive dashboard_last_run_showing
     asked = last_run
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _dashboard_last_run_while[r_last_run]
+view _dashboard_last_run_while[]
     if not dashboard_last_run_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _dashboard_last_run[r_last_run]
+    return _dashboard_last_run[]
 
---- dashboard-output-toggle: shown while has-run has rows
+--- dashboard-output-toggle: shown while has-run has rows (where that could not be asked, it says so)
 derive dashboard_output_toggle_showing
     asked = has_run
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _dashboard_output_toggle_while[]
     if not dashboard_output_toggle_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = has_run
+    if not asked.ok
+        return div[views.refused['has-run could not be asked', '`asked.reason`'], id = 'dashboard-output-toggle']
     return button['Output', click = dashboard_output_toggle_pressed, id = 'dashboard-output-toggle']
 
---- dashboard-output: shown while run-output has rows
+--- dashboard-output: shown while run-output has rows (where that could not be asked, it says so)
 derive dashboard_output_showing
     asked = run_output
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _dashboard_output_while[r_run_output]
+view _dashboard_output_while[]
     if not dashboard_output_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _dashboard_output[r_run_output]
+    return _dashboard_output[]
 
 view _dashboard_refresh_group[]
     if not (dashboard_every_showing or dashboard_refresh_showing or dashboard_add_tile_showing or dashboard_remove_showing or dashboard_done_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_every_choices = every_choices
     return views.card['dashboard-refresh-group', 'Refresh', form[
         row[
-            _dashboard_every_while[r_every_choices],
+            _dashboard_every_while[],
             _dashboard_refresh_while[],
             _dashboard_add_tile_while[],
             _dashboard_remove_while[],
@@ -862,17 +936,27 @@ view _dashboard_refresh_group[]
             gap = 's', align = 'end', wrap = true],
         submit = dashboard_refresh_pressed]]
 
---- dashboard-every: shown while board-shown has rows
+--- dashboard-every, its choices what every-choices gives
+view _dashboard_every[]
+    asked = every_choices
+    if not asked.ok
+        return stack[p['Refreshed by the scheduler', color = 'muted', size = 'xs'], views.refused['every-choices could not be asked', '`asked.reason`'], id = 'dashboard-every', gap = 'xs', class = 'kit-labelled']
+    return label['Refreshed by the scheduler', select[dashboard_every_choices[asked], dashboard_every, id = 'dashboard-every', class = 'ctl', change = dashboard_every_changed]]
+
+--- dashboard-every: shown while board-shown has rows (where that could not be asked, it says so)
 derive dashboard_every_showing
     asked = board_shown
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _dashboard_every_while[r_every_choices]
+view _dashboard_every_while[]
     if not dashboard_every_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Refreshed by the scheduler', select[dashboard_every_choices[r_every_choices], dashboard_every, id = 'dashboard-every', class = 'ctl', change = dashboard_every_changed]]
+    asked = board_shown
+    if not asked.ok
+        return div[views.refused['board-shown could not be asked', '`asked.reason`'], id = 'dashboard-every']
+    return _dashboard_every[]
 
 --- dashboard-refresh: shown while board-shown has rows
 derive dashboard_refresh_showing
@@ -922,12 +1006,10 @@ view _dashboard_done_while[]
 view _dashboard_add_a_tile[]
     if not (dashboard_add_query_showing or dashboard_add_draw_showing or dashboard_add_title_showing or dashboard_add_showing or dashboard_add_cancel_showing or dashboard_open_query_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_query_choices = query_choices
-    r_draw_choices = draw_choices
     return views.card['dashboard-add-a-tile', 'Add a tile', form[
         row[
-            _dashboard_add_query_while[r_query_choices],
-            _dashboard_add_draw_while[r_draw_choices],
+            _dashboard_add_query_while[],
+            _dashboard_add_draw_while[],
             _dashboard_add_title_while[],
             _dashboard_add_while[],
             _dashboard_add_cancel_while[],
@@ -935,17 +1017,34 @@ view _dashboard_add_a_tile[]
             gap = 's', align = 'end', wrap = true],
         submit = dashboard_add_pressed]]
 
---- dashboard-add-query: shown while with-queries has rows
+--- dashboard-add-query, its choices what query-choices gives
+view _dashboard_add_query[]
+    asked = query_choices
+    if not asked.ok
+        return stack[p['Saved query', color = 'muted', size = 'xs'], views.refused['query-choices could not be asked', '`asked.reason`'], id = 'dashboard-add-query', gap = 'xs', class = 'kit-labelled']
+    return label['Saved query', select[dashboard_add_query_choices[asked], dashboard_add_query, id = 'dashboard-add-query', class = 'ctl']]
+
+--- dashboard-add-query: shown while with-queries has rows (where that could not be asked, it says so)
 derive dashboard_add_query_showing
     asked = with_queries
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _dashboard_add_query_while[r_query_choices]
+view _dashboard_add_query_while[]
     if not dashboard_add_query_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Saved query', select[dashboard_add_query_choices[r_query_choices], dashboard_add_query, id = 'dashboard-add-query', class = 'ctl']]
+    asked = with_queries
+    if not asked.ok
+        return div[views.refused['with-queries could not be asked', '`asked.reason`'], id = 'dashboard-add-query']
+    return _dashboard_add_query[]
+
+--- dashboard-add-draw, its choices what draw-choices gives
+view _dashboard_add_draw[]
+    asked = draw_choices
+    if not asked.ok
+        return stack[p['Drawn as', color = 'muted', size = 'xs'], views.refused['draw-choices could not be asked', '`asked.reason`'], id = 'dashboard-add-draw', gap = 'xs', class = 'kit-labelled']
+    return label['Drawn as', select[dashboard_add_draw_choices[asked], dashboard_add_draw, id = 'dashboard-add-draw', class = 'ctl']]
 
 --- dashboard-add-draw: shown while with-queries has rows
 derive dashboard_add_draw_showing
@@ -954,10 +1053,10 @@ derive dashboard_add_draw_showing
         return false
     return len[asked] gt 0
 
-view _dashboard_add_draw_while[r_draw_choices]
+view _dashboard_add_draw_while[]
     if not dashboard_add_draw_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Drawn as', select[dashboard_add_draw_choices[r_draw_choices], dashboard_add_draw, id = 'dashboard-add-draw', class = 'ctl']]
+    return _dashboard_add_draw[]
 
 --- dashboard-add-title: shown while with-queries has rows
 derive dashboard_add_title_showing
@@ -995,16 +1094,19 @@ view _dashboard_add_cancel_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Cancel', click = dashboard_add_cancel_pressed, id = 'dashboard-add-cancel']
 
---- dashboard-open-query: shown while without-queries has rows
+--- dashboard-open-query: shown while without-queries has rows (where that could not be asked, it says so)
 derive dashboard_open_query_showing
     asked = without_queries
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _dashboard_open_query_while[]
     if not dashboard_open_query_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = without_queries
+    if not asked.ok
+        return div[views.refused['without-queries could not be asked', '`asked.reason`'], id = 'dashboard-open-query']
     return a['Open Query', href = '/query', id = 'dashboard-open-query', class = 'button kit-go']
 
 view _dashboard_tiles_group[]
@@ -1019,28 +1121,34 @@ view _dashboard_tiles_group[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- dashboard-tiles: shown while board-shown has rows
+--- dashboard-tiles: shown while board-shown has rows (where that could not be asked, it says so)
 derive dashboard_tiles_showing
     asked = board_shown
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _dashboard_tiles_while[]
     if not dashboard_tiles_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = board_shown
+    if not asked.ok
+        return div[views.refused['board-shown could not be asked', '`asked.reason`'], id = 'dashboard-tiles']
     return _dashboard_tiles[]
 
---- dashboard-tile-earlier: shown while board-tiles has rows
+--- dashboard-tile-earlier: shown while board-tiles has rows (where that could not be asked, it says so)
 derive dashboard_tile_earlier_showing
     asked = board_tiles
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _dashboard_tile_earlier_while[]
     if not dashboard_tile_earlier_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = board_tiles
+    if not asked.ok
+        return div[views.refused['board-tiles could not be asked', '`asked.reason`'], id = 'dashboard-tile-earlier']
     return button['Earlier', click = dashboard_tile_earlier_pressed, disabled = dashboard_tiles_picked eq '', id = 'dashboard-tile-earlier']
 
 --- dashboard-tile-later: shown while board-tiles has rows

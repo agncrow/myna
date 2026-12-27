@@ -50,10 +50,13 @@ fn cat_close_pressed[]
     cat_shared_picked = ''
 
 --- shows cat-whose: the line of catalog-whose
-view _cat_whose[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _cat_whose[]
+    asked = catalog_whose
+    if not asked.ok
+        return div[views.refused['catalog-whose could not be asked', '`asked.reason`'], id = 'cat-whose']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['cat-whose', 'the tables of · each a Magpie log in']
-    return views.words['cat-whose', '`r.line[0]`']
+    return views.words['cat-whose', '`asked.line[0]`']
 
 --- shows cat-tables: own-tables as the design names and formats its columns
 --- (and marks the row picked: its table is cat_tables_picked)
@@ -108,10 +111,13 @@ fn cat_shared_chose[k]
     cat_tables_picked = ''
 
 --- shows cat-picked: the line of chosen
-view _cat_picked[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _cat_picked[]
+    asked = chosen
+    if not asked.ok
+        return div[views.refused['chosen could not be asked', '`asked.reason`'], id = 'cat-picked']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['cat-picked', 'Table · rows · newest version of each key']
-    return views.words['cat-picked', '`r.line[0]`']
+    return views.words['cat-picked', '`asked.line[0]`']
 
 --- shows cat-rows: chosen-rows as the design names and formats its columns
 fn cat_rows_shown[f]
@@ -129,14 +135,13 @@ view _cat_rows[]
 --- ---- the page's groups ----
 
 view _cat_catalog[]
-    r_catalog_whose = catalog_whose
     return views.card['cat-catalog', 'Catalog', stack[
-        _cat_whose[r_catalog_whose],
+        _cat_whose[],
         _cat_empty_while[],
         _cat_tables_while[],
         gap = 's']]
 
---- cat-empty: shown while own-tables has none
+--- cat-empty: shown while own-tables has none (where that could not be asked, it says so)
 derive cat_empty_showing
     asked = own_tables
     if not asked.ok
@@ -146,6 +151,9 @@ derive cat_empty_showing
 view _cat_empty_while[]
     if not cat_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = own_tables
+    if not asked.ok
+        return div[views.refused['own-tables could not be asked', '`asked.reason`'], id = 'cat-empty']
     return views.words['cat-empty', 'No tables yet']
 
 --- cat-tables: shown while own-tables has rows
@@ -165,11 +173,11 @@ view _cat_shared_with_this_project[]
         return stack[hidden = true, class = 'kit-gone']
     return views.card['cat-shared-with-this-project', 'Shared with this project', _cat_shared_while[]]
 
---- cat-shared: shown while shared-tables has rows
+--- cat-shared: shown while shared-tables has rows (where that could not be asked, it says so)
 derive cat_shared_showing
     asked = shared_tables
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _cat_shared_while[]
@@ -180,10 +188,9 @@ view _cat_shared_while[]
 view _cat_table[]
     if not (cat_pick_hint_showing or cat_picked_showing or cat_query_showing or cat_close_showing or cat_rows_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_chosen = chosen
     return views.card['cat-table', 'Table', stack[
         _cat_pick_hint_while[],
-        _cat_picked_while[r_chosen],
+        _cat_picked_while[],
         row[
             _cat_query_while[],
             _cat_close_while[],
@@ -191,7 +198,7 @@ view _cat_table[]
         _cat_rows_while[],
         gap = 's']]
 
---- cat-pick-hint: shown while chosen has none
+--- cat-pick-hint: shown while chosen has none (where that could not be asked, it says so)
 derive cat_pick_hint_showing
     asked = chosen
     if not asked.ok
@@ -201,6 +208,9 @@ derive cat_pick_hint_showing
 view _cat_pick_hint_while[]
     if not cat_pick_hint_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = chosen
+    if not asked.ok
+        return div[views.refused['chosen could not be asked', '`asked.reason`'], id = 'cat-pick-hint']
     return views.words['cat-pick-hint', 'Pick a table to see its rows']
 
 --- cat-picked: shown while chosen has rows
@@ -210,10 +220,10 @@ derive cat_picked_showing
         return false
     return len[asked] gt 0
 
-view _cat_picked_while[r_chosen]
+view _cat_picked_while[]
     if not cat_picked_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _cat_picked[r_chosen]
+    return _cat_picked[]
 
 --- what cat-query hands as qry-table: the table of chosen
 derive cat_query_hands_qry_table

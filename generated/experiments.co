@@ -443,16 +443,22 @@ fn exp_list_chose[k]
     exp_spans_picked = ''
 
 --- shows exp-name: the name of shown
-view _exp_name[r]
-    if len[r] eq 0 or not r.name[0].ok
+view _exp_name[]
+    asked = shown
+    if not asked.ok
+        return div[views.refused['shown could not be asked', '`asked.reason`'], id = 'exp-name']
+    if len[asked] eq 0 or not asked.name[0].ok
         return views.words['exp-name', 'Experiment']
-    return views.words['exp-name', '`r.name[0]`']
+    return views.words['exp-name', '`asked.name[0]`']
 
 --- shows exp-id: the id of shown
-view _exp_id[r]
-    if len[r] eq 0 or not r.id[0].ok
+view _exp_id[]
+    asked = shown
+    if not asked.ok
+        return stack[p['Experiment id', color = 'muted', size = 'xs'], views.refused['shown could not be asked', '`asked.reason`'], id = 'exp-id', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.id[0].ok
         return views.labelled['exp-id', 'Experiment id', '—']
-    return views.labelled['exp-id', 'Experiment id', '`r.id[0]`']
+    return views.labelled['exp-id', 'Experiment id', '`asked.id[0]`']
 
 --- the choices of exp-tab: the option of tab-names
 fn exp_tab_choices[f]
@@ -465,22 +471,31 @@ fn exp_tab_choices[f]
     return found
 
 --- shows exp-problem: the line of problem
-view _exp_problem[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _exp_problem[]
+    asked = problem
+    if not asked.ok
+        return div[views.refused['problem could not be asked', '`asked.reason`'], id = 'exp-problem']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['exp-problem', 'Why the filter failed']
-    return views.words['exp-problem', '`r.line[0]`']
+    return views.words['exp-problem', '`asked.line[0]`']
 
 --- shows exp-picked: the line of picked-count
-view _exp_picked[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _exp_picked[]
+    asked = picked_count
+    if not asked.ok
+        return div[views.refused['picked-count could not be asked', '`asked.reason`'], id = 'exp-picked']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['exp-picked', 'picked']
-    return views.words['exp-picked', '`r.line[0]`']
+    return views.words['exp-picked', '`asked.line[0]`']
 
 --- shows exp-runs-empty: the line of no-runs
-view _exp_runs_empty[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _exp_runs_empty[]
+    asked = no_runs
+    if not asked.ok
+        return div[views.refused['no-runs could not be asked', '`asked.reason`'], id = 'exp-runs-empty']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['exp-runs-empty', 'No runs yet']
-    return views.words['exp-runs-empty', '`r.line[0]`']
+    return views.words['exp-runs-empty', '`asked.line[0]`']
 
 --- shows exp-runs: runs as the design names and formats its columns
 --- (and marks the row picked: its id is exp_runs_picked)
@@ -526,10 +541,13 @@ fn exp_runs_chose[k]
     exp_runs_picked = join[held, ',']
 
 --- shows exp-models-empty: the line of no-models
-view _exp_models_empty[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _exp_models_empty[]
+    asked = no_models
+    if not asked.ok
+        return div[views.refused['no-models could not be asked', '`asked.reason`'], id = 'exp-models-empty']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['exp-models-empty', 'No logged models']
-    return views.words['exp-models-empty', '`r.line[0]`']
+    return views.words['exp-models-empty', '`asked.line[0]`']
 
 --- shows exp-models: models as the design names and formats its columns
 fn exp_models_shown[f]
@@ -551,10 +569,13 @@ view _exp_models[]
     return table[exp_models_shown[asked], page = 50]
 
 --- shows exp-traces-empty: the line of no-traces
-view _exp_traces_empty[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _exp_traces_empty[]
+    asked = no_traces
+    if not asked.ok
+        return div[views.refused['no-traces could not be asked', '`asked.reason`'], id = 'exp-traces-empty']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['exp-traces-empty', 'No traces']
-    return views.words['exp-traces-empty', '`r.line[0]`']
+    return views.words['exp-traces-empty', '`asked.line[0]`']
 
 --- shows exp-traces: traces as the design names and formats its columns
 --- (and marks the row picked: its id is exp_traces_picked)
@@ -598,10 +619,13 @@ fn exp_axis_choices[f]
     return found
 
 --- shows exp-charted: the line of charted
-view _exp_charted[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _exp_charted[]
+    asked = charted
+    if not asked.ok
+        return div[views.refused['charted could not be asked', '`asked.reason`'], id = 'exp-charted']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['exp-charted', 'runs']
-    return views.words['exp-charted', '`r.line[0]`']
+    return views.words['exp-charted', '`asked.line[0]`']
 
 --- shows exp-charts: metric-lines as a chart of lines, time across
 view _exp_charts[]
@@ -616,18 +640,21 @@ view _exp_charts[]
     return charts.chart_box['exp-charts', 'Metric charts', charts.chart_group[250, 0, 250, made]]
 
 --- shows exp-trace-id: the id of trace-info
-view _exp_trace_id[r]
-    if len[r] eq 0 or not r.id[0].ok
+view _exp_trace_id[]
+    asked = trace_info
+    if not asked.ok
+        return stack[p['Trace id', color = 'muted', size = 'xs'], views.refused['trace-info could not be asked', '`asked.reason`'], id = 'exp-trace-id', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.id[0].ok
         return views.labelled['exp-trace-id', 'Trace id', '—']
-    return views.labelled['exp-trace-id', 'Trace id', '`r.id[0]`']
+    return views.labelled['exp-trace-id', 'Trace id', '`asked.id[0]`']
 
 --- shows exp-spans: spans as the spans of a trace, each bar in its time
 view _exp_spans[]
     asked = spans
     if not asked.ok
-        return views.refused['spans could not be asked', '`asked.reason`']
+        return div[views.refused['spans could not be asked', '`asked.reason`'], id = 'exp-spans']
     if len[asked] eq 0
-        return views.blank['Nothing to show yet']
+        return p['Nothing to show yet', color = 'muted', size = 's', id = 'exp-spans']
     lo = 0.0
     hi = 0.0
     i = 0
@@ -659,34 +686,49 @@ fn exp_spans_chose[k]
     exp_spans_picked = '`k`'
 
 --- shows exp-span-name: the name of span-picked
-view _exp_span_name[r]
-    if len[r] eq 0 or not r.name[0].ok
+view _exp_span_name[]
+    asked = span_picked
+    if not asked.ok
+        return stack[p['Span', color = 'muted', size = 'xs'], views.refused['span-picked could not be asked', '`asked.reason`'], id = 'exp-span-name', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.name[0].ok
         return views.labelled['exp-span-name', 'Span', '—']
-    return views.labelled['exp-span-name', 'Span', '`r.name[0]`']
+    return views.labelled['exp-span-name', 'Span', '`asked.name[0]`']
 
 --- shows exp-span-status: the status of span-picked
-view _exp_span_status[r]
-    if len[r] eq 0 or not r.status[0].ok
+view _exp_span_status[]
+    asked = span_picked
+    if not asked.ok
+        return div[views.refused['span-picked could not be asked', '`asked.reason`'], id = 'exp-span-status']
+    if len[asked] eq 0 or not asked.status[0].ok
         return views.words['exp-span-status', 'status']
-    return views.words['exp-span-status', '`r.status[0]`']
+    return views.words['exp-span-status', '`asked.status[0]`']
 
 --- shows exp-span-inputs: the inputs of span-picked
-view _exp_span_inputs[r]
-    if len[r] eq 0 or not r.inputs[0].ok
+view _exp_span_inputs[]
+    asked = span_picked
+    if not asked.ok
+        return stack[p['Inputs', color = 'muted', size = 'xs'], views.refused['span-picked could not be asked', '`asked.reason`'], id = 'exp-span-inputs', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.inputs[0].ok
         return views.block['exp-span-inputs', 'Inputs', '']
-    return views.block['exp-span-inputs', 'Inputs', '`r.inputs[0]`']
+    return views.block['exp-span-inputs', 'Inputs', '`asked.inputs[0]`']
 
 --- shows exp-span-outputs: the outputs of span-picked
-view _exp_span_outputs[r]
-    if len[r] eq 0 or not r.outputs[0].ok
+view _exp_span_outputs[]
+    asked = span_picked
+    if not asked.ok
+        return stack[p['Outputs', color = 'muted', size = 'xs'], views.refused['span-picked could not be asked', '`asked.reason`'], id = 'exp-span-outputs', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.outputs[0].ok
         return views.block['exp-span-outputs', 'Outputs', '']
-    return views.block['exp-span-outputs', 'Outputs', '`r.outputs[0]`']
+    return views.block['exp-span-outputs', 'Outputs', '`asked.outputs[0]`']
 
 --- shows exp-span-attributes: the attributes of span-picked
-view _exp_span_attributes[r]
-    if len[r] eq 0 or not r.attributes[0].ok
+view _exp_span_attributes[]
+    asked = span_picked
+    if not asked.ok
+        return stack[p['Attributes', color = 'muted', size = 'xs'], views.refused['span-picked could not be asked', '`asked.reason`'], id = 'exp-span-attributes', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.attributes[0].ok
         return views.block['exp-span-attributes', 'Attributes', '']
-    return views.block['exp-span-attributes', 'Attributes', '`r.attributes[0]`']
+    return views.block['exp-span-attributes', 'Attributes', '`asked.attributes[0]`']
 
 --- shows exp-assessments: assessments as the design names and formats its columns
 fn exp_assessments_shown[f]
@@ -735,16 +777,19 @@ view _exp_no_experiments_yet[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- exp-none: shown while none-yet has rows
+--- exp-none: shown while none-yet has rows (where that could not be asked, it says so)
 derive exp_none_showing
     asked = none_yet
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_none_while[]
     if not exp_none_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = none_yet
+    if not asked.ok
+        return div[views.refused['none-yet could not be asked', '`asked.reason`'], id = 'exp-none']
     return views.words['exp-none', 'No experiments yet']
 
 --- exp-first-new: shown while none-yet has rows
@@ -769,11 +814,11 @@ view _exp_experiments[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- exp-list: shown while listed has rows
+--- exp-list: shown while listed has rows (where that could not be asked, it says so)
 derive exp_list_showing
     asked = listed
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_list_while[]
@@ -794,30 +839,28 @@ view _exp_list_new_while[]
     return button['New', click = exp_list_new_pressed, id = 'exp-list-new']
 
 view _exp_experiment[]
-    r_shown = shown
-    r_tab_names = tab_names
     return views.card['exp-experiment', 'Experiment', stack[
-        _exp_name_while[r_shown],
-        _exp_id_while[r_shown],
+        _exp_name_while[],
+        _exp_id_while[],
         row[
             _exp_rename_while[],
             _exp_delete_while[],
             _exp_done_while[],
-            tabs[exp_tab_choices[r_tab_names], exp_tab, id = 'exp-tab', class = 'ctl', tip = 'View'],
+            _exp_tab[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- exp-name: shown while shown has rows
+--- exp-name: shown while shown has rows (where that could not be asked, it says so)
 derive exp_name_showing
     asked = shown
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_name_while[r_shown]
+view _exp_name_while[]
     if not exp_name_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_name[r_shown]
+    return _exp_name[]
 
 --- exp-id: shown while shown has rows
 derive exp_id_showing
@@ -826,10 +869,10 @@ derive exp_id_showing
         return false
     return len[asked] gt 0
 
-view _exp_id_while[r_shown]
+view _exp_id_while[]
     if not exp_id_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_id[r_shown]
+    return _exp_id[]
 
 --- exp-rename: shown while shown has rows
 derive exp_rename_showing
@@ -863,6 +906,13 @@ view _exp_done_while[]
     if not exp_done_showing
         return stack[hidden = true, class = 'kit-gone']
     return views.callout['exp-done', done_words, 'success']
+
+--- exp-tab, its choices what tab-names gives
+view _exp_tab[]
+    asked = tab_names
+    if not asked.ok
+        return stack[p['View', color = 'muted', size = 'xs'], views.refused['tab-names could not be asked', '`asked.reason`'], id = 'exp-tab', gap = 'xs', class = 'kit-labelled']
+    return tabs[exp_tab_choices[asked], exp_tab, id = 'exp-tab', class = 'ctl', tip = 'View']
 
 view _exp_new_experiment[]
     if not (exp_new_name_showing or exp_create_showing or exp_new_cancel_showing)
@@ -979,21 +1029,19 @@ view _exp_rename_the_experiment_layer[]
 view _exp_trace[]
     if not (exp_trace_close_showing or exp_trace_id_showing or exp_spans_empty_showing or exp_spans_showing or exp_span_hint_showing or exp_span_name_showing or exp_span_status_showing or exp_span_inputs_showing or exp_span_outputs_showing or exp_span_attributes_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_trace_info = trace_info
-    r_span_picked = span_picked
     return views.card['exp-trace', 'Trace', stack[
         row[
             _exp_trace_close_while[],
             gap = 's', align = 'end', wrap = true],
-        _exp_trace_id_while[r_trace_info],
+        _exp_trace_id_while[],
         _exp_spans_empty_while[],
         _exp_spans_while[],
         _exp_span_hint_while[],
-        _exp_span_name_while[r_span_picked],
-        _exp_span_status_while[r_span_picked],
-        _exp_span_inputs_while[r_span_picked],
-        _exp_span_outputs_while[r_span_picked],
-        _exp_span_attributes_while[r_span_picked],
+        _exp_span_name_while[],
+        _exp_span_status_while[],
+        _exp_span_inputs_while[],
+        _exp_span_outputs_while[],
+        _exp_span_attributes_while[],
         gap = 's']]
 
 --- exp-trace-close: shown while a row of exp-traces is picked
@@ -1005,35 +1053,38 @@ view _exp_trace_close_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Close', click = exp_trace_close_pressed, disabled = exp_traces_picked eq '', id = 'exp-trace-close']
 
---- exp-trace-id: shown while trace-info has rows
+--- exp-trace-id: shown while trace-info has rows (where that could not be asked, it says so)
 derive exp_trace_id_showing
     asked = trace_info
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_trace_id_while[r_trace_info]
+view _exp_trace_id_while[]
     if not exp_trace_id_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_trace_id[r_trace_info]
+    return _exp_trace_id[]
 
---- exp-spans-empty: shown while no-spans has rows
+--- exp-spans-empty: shown while no-spans has rows (where that could not be asked, it says so)
 derive exp_spans_empty_showing
     asked = no_spans
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_spans_empty_while[]
     if not exp_spans_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_spans
+    if not asked.ok
+        return div[views.refused['no-spans could not be asked', '`asked.reason`'], id = 'exp-spans-empty']
     return views.words['exp-spans-empty', 'This trace has no spans kept']
 
---- exp-spans: shown while spans has rows
+--- exp-spans: shown while spans has rows (where that could not be asked, it says so)
 derive exp_spans_showing
     asked = spans
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_spans_while[]
@@ -1041,29 +1092,32 @@ view _exp_spans_while[]
         return stack[hidden = true, class = 'kit-gone']
     return _exp_spans[]
 
---- exp-span-hint: shown while span-hint has rows
+--- exp-span-hint: shown while span-hint has rows (where that could not be asked, it says so)
 derive exp_span_hint_showing
     asked = span_hint
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_span_hint_while[]
     if not exp_span_hint_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = span_hint
+    if not asked.ok
+        return div[views.refused['span-hint could not be asked', '`asked.reason`'], id = 'exp-span-hint']
     return views.words['exp-span-hint', 'Pick a span for its inputs, outputs and attributes']
 
---- exp-span-name: shown while span-picked has rows
+--- exp-span-name: shown while span-picked has rows (where that could not be asked, it says so)
 derive exp_span_name_showing
     asked = span_picked
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_span_name_while[r_span_picked]
+view _exp_span_name_while[]
     if not exp_span_name_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_span_name[r_span_picked]
+    return _exp_span_name[]
 
 --- exp-span-status: shown while span-picked has rows
 derive exp_span_status_showing
@@ -1072,10 +1126,10 @@ derive exp_span_status_showing
         return false
     return len[asked] gt 0
 
-view _exp_span_status_while[r_span_picked]
+view _exp_span_status_while[]
     if not exp_span_status_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_span_status[r_span_picked]
+    return _exp_span_status[]
 
 --- exp-span-inputs: shown while span-picked has rows
 derive exp_span_inputs_showing
@@ -1084,10 +1138,10 @@ derive exp_span_inputs_showing
         return false
     return len[asked] gt 0
 
-view _exp_span_inputs_while[r_span_picked]
+view _exp_span_inputs_while[]
     if not exp_span_inputs_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_span_inputs[r_span_picked]
+    return _exp_span_inputs[]
 
 --- exp-span-outputs: shown while span-picked has rows
 derive exp_span_outputs_showing
@@ -1096,10 +1150,10 @@ derive exp_span_outputs_showing
         return false
     return len[asked] gt 0
 
-view _exp_span_outputs_while[r_span_picked]
+view _exp_span_outputs_while[]
     if not exp_span_outputs_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_span_outputs[r_span_picked]
+    return _exp_span_outputs[]
 
 --- exp-span-attributes: shown while span-picked has rows
 derive exp_span_attributes_showing
@@ -1108,16 +1162,32 @@ derive exp_span_attributes_showing
         return false
     return len[asked] gt 0
 
-view _exp_span_attributes_while[r_span_picked]
+view _exp_span_attributes_while[]
     if not exp_span_attributes_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_span_attributes[r_span_picked]
+    return _exp_span_attributes[]
 
 --- exp-trace drawn as a drawer: open while any of its parts is shown
 derive exp_trace_open
-    return exp_trace_close_showing or exp_trace_id_showing or exp_spans_empty_showing or exp_spans_showing or exp_span_hint_showing or exp_span_name_showing or exp_span_status_showing or exp_span_inputs_showing or exp_span_outputs_showing or exp_span_attributes_showing or exp_assessments_showing or exp_feedback_why_showing or exp_good_showing or exp_bad_showing
+    return exp_trace_close_showing or (exp_trace_id_showing and trace_info.ok) or (exp_spans_empty_showing and no_spans.ok) or (exp_spans_showing and spans.ok) or (exp_span_hint_showing and span_hint.ok) or (exp_span_name_showing and span_picked.ok) or exp_span_status_showing or exp_span_inputs_showing or exp_span_outputs_showing or exp_span_attributes_showing or exp_assessments_showing or exp_feedback_why_showing or exp_good_showing or exp_bad_showing
 
 view _exp_trace_layer[]
+    if not exp_trace_open
+        asked = trace_info
+        if not asked.ok
+            return views.refused['trace-info could not be asked', '`asked.reason`']
+        asked = no_spans
+        if not asked.ok
+            return views.refused['no-spans could not be asked', '`asked.reason`']
+        asked = spans
+        if not asked.ok
+            return views.refused['spans could not be asked', '`asked.reason`']
+        asked = span_hint
+        if not asked.ok
+            return views.refused['span-hint could not be asked', '`asked.reason`']
+        asked = span_picked
+        if not asked.ok
+            return views.refused['span-picked could not be asked', '`asked.reason`']
     return drawer[stack[
         _exp_trace[],
         _exp_feedback[],
@@ -1174,9 +1244,6 @@ view _exp_bad_while[]
 view _exp_runs_group[]
     if not (exp_filter_showing or exp_clear_showing or exp_show_deleted_showing or exp_grammar_showing or exp_problem_showing or exp_pick_hint_showing or exp_picked_showing or exp_compare_showing or exp_open_showing or exp_chart_them_showing or exp_delete_picked_showing or exp_restore_showing or exp_clear_picks_showing or exp_runs_empty_showing or exp_runs_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_problem = problem
-    r_picked_count = picked_count
-    r_no_runs = no_runs
     return views.card['exp-runs-group', 'Runs', stack[
         row[
             _exp_filter_while[],
@@ -1184,9 +1251,9 @@ view _exp_runs_group[]
             _exp_show_deleted_while[],
             gap = 's', align = 'end', wrap = true],
         _exp_grammar_while[],
-        _exp_problem_while[r_problem],
+        _exp_problem_while[],
         _exp_pick_hint_while[],
-        _exp_picked_while[r_picked_count],
+        _exp_picked_while[],
         row[
             _exp_compare_while[],
             _exp_open_while[],
@@ -1195,20 +1262,23 @@ view _exp_runs_group[]
             _exp_restore_while[],
             _exp_clear_picks_while[],
             gap = 's', align = 'end', wrap = true],
-        _exp_runs_empty_while[r_no_runs],
+        _exp_runs_empty_while[],
         _exp_runs_while[],
         gap = 's']]
 
---- exp-filter: shown while on-runs has rows
+--- exp-filter: shown while on-runs has rows (where that could not be asked, it says so)
 derive exp_filter_showing
     asked = on_runs
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_filter_while[]
     if not exp_filter_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = on_runs
+    if not asked.ok
+        return div[views.refused['on-runs could not be asked', '`asked.reason`'], id = 'exp-filter']
     return field['Filter', exp_filter, type = 'text', id = 'exp-filter', tip = 'Typed, the runs are filtered by it (on Enter or on leaving the field)', class = 'ctl']
 
 --- exp-clear: shown while on-runs has rows
@@ -1247,41 +1317,44 @@ view _exp_grammar_while[]
         return stack[hidden = true, class = 'kit-gone']
     return views.words['exp-grammar', 'MLflow\'s grammar: metrics.rmse < 1 and params.lr = \'0.1\' and tags.team = \'lab\' and attributes.status = \'FINISHED\'']
 
---- exp-problem: shown while problem has rows
+--- exp-problem: shown while problem has rows (where that could not be asked, it says so)
 derive exp_problem_showing
     asked = problem
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_problem_while[r_problem]
+view _exp_problem_while[]
     if not exp_problem_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_problem[r_problem]
+    return _exp_problem[]
 
---- exp-pick-hint: shown while pick-hint has rows
+--- exp-pick-hint: shown while pick-hint has rows (where that could not be asked, it says so)
 derive exp_pick_hint_showing
     asked = pick_hint
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_pick_hint_while[]
     if not exp_pick_hint_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = pick_hint
+    if not asked.ok
+        return div[views.refused['pick-hint could not be asked', '`asked.reason`'], id = 'exp-pick-hint']
     return views.words['exp-pick-hint', 'Pick runs to compare them or to chart them together']
 
---- exp-picked: shown while picked-count has rows
+--- exp-picked: shown while picked-count has rows (where that could not be asked, it says so)
 derive exp_picked_showing
     asked = picked_count
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_picked_while[r_picked_count]
+view _exp_picked_while[]
     if not exp_picked_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_picked[r_picked_count]
+    return _exp_picked[]
 
 --- what exp-compare hands as runs: the row picked in exp-runs
 derive exp_compare_hands_runs
@@ -1308,16 +1381,19 @@ derive exp_open_hands_run
         return ''
     return encode['`asked.id[0]`', 'url']
 
---- exp-open: shown while one-picked has rows
+--- exp-open: shown while one-picked has rows (where that could not be asked, it says so)
 derive exp_open_showing
     asked = one_picked
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_open_while[]
     if not exp_open_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = one_picked
+    if not asked.ok
+        return div[views.refused['one-picked could not be asked', '`asked.reason`'], id = 'exp-open']
     return a['Open run', href = '/runs/`exp_open_hands_run`', id = 'exp-open', class = 'button kit-go']
 
 --- exp-chart-them: shown while picked-count has rows
@@ -1344,16 +1420,19 @@ view _exp_delete_picked_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Delete', click = exp_delete_picked_pressed, disabled = exp_runs_picked eq '', confirm = 'Delete the runs picked? They can be restored.', id = 'exp-delete-picked']
 
---- exp-restore: shown while deleted-picked has rows
+--- exp-restore: shown while deleted-picked has rows (where that could not be asked, it says so)
 derive exp_restore_showing
     asked = deleted_picked
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_restore_while[]
     if not exp_restore_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = deleted_picked
+    if not asked.ok
+        return div[views.refused['deleted-picked could not be asked', '`asked.reason`'], id = 'exp-restore']
     return button['Restore', click = exp_restore_pressed, disabled = exp_runs_picked eq '', id = 'exp-restore']
 
 --- exp-clear-picks: shown while picked-count has rows
@@ -1368,23 +1447,23 @@ view _exp_clear_picks_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Clear', click = exp_clear_picks_pressed, disabled = exp_runs_picked eq '', id = 'exp-clear-picks']
 
---- exp-runs-empty: shown while no-runs has rows
+--- exp-runs-empty: shown while no-runs has rows (where that could not be asked, it says so)
 derive exp_runs_empty_showing
     asked = no_runs
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_runs_empty_while[r_no_runs]
+view _exp_runs_empty_while[]
     if not exp_runs_empty_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_runs_empty[r_no_runs]
+    return _exp_runs_empty[]
 
---- exp-runs: shown while runs has rows
+--- exp-runs: shown while runs has rows (where that could not be asked, it says so)
 derive exp_runs_showing
     asked = runs
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_runs_while[]
@@ -1395,29 +1474,28 @@ view _exp_runs_while[]
 view _exp_models_group[]
     if not (exp_models_empty_showing or exp_models_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_no_models = no_models
     return views.card['exp-models-group', 'Models', stack[
-        _exp_models_empty_while[r_no_models],
+        _exp_models_empty_while[],
         _exp_models_while[],
         gap = 's']]
 
---- exp-models-empty: shown while no-models has rows
+--- exp-models-empty: shown while no-models has rows (where that could not be asked, it says so)
 derive exp_models_empty_showing
     asked = no_models
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_models_empty_while[r_no_models]
+view _exp_models_empty_while[]
     if not exp_models_empty_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_models_empty[r_no_models]
+    return _exp_models_empty[]
 
---- exp-models: shown while models has rows
+--- exp-models: shown while models has rows (where that could not be asked, it says so)
 derive exp_models_showing
     asked = models
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_models_while[]
@@ -1428,29 +1506,28 @@ view _exp_models_while[]
 view _exp_traces_group[]
     if not (exp_traces_empty_showing or exp_traces_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_no_traces = no_traces
     return views.card['exp-traces-group', 'Traces', stack[
-        _exp_traces_empty_while[r_no_traces],
+        _exp_traces_empty_while[],
         _exp_traces_while[],
         gap = 's']]
 
---- exp-traces-empty: shown while no-traces has rows
+--- exp-traces-empty: shown while no-traces has rows (where that could not be asked, it says so)
 derive exp_traces_empty_showing
     asked = no_traces
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_traces_empty_while[r_no_traces]
+view _exp_traces_empty_while[]
     if not exp_traces_empty_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_traces_empty[r_no_traces]
+    return _exp_traces_empty[]
 
---- exp-traces: shown while traces has rows
+--- exp-traces: shown while traces has rows (where that could not be asked, it says so)
 derive exp_traces_showing
     asked = traces
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_traces_while[]
@@ -1461,58 +1538,69 @@ view _exp_traces_while[]
 view _exp_charts_group[]
     if not (exp_charts_empty_showing or exp_axis_showing or exp_charted_showing or exp_charts_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_axes = axes
-    r_charted = charted
     return views.card['exp-charts-group', 'Charts', stack[
         _exp_charts_empty_while[],
         row[
-            _exp_axis_while[r_axes],
+            _exp_axis_while[],
             gap = 's', align = 'end', wrap = true],
-        _exp_charted_while[r_charted],
+        _exp_charted_while[],
         _exp_charts_while[],
         gap = 's']]
 
---- exp-charts-empty: shown while no-charts has rows
+--- exp-charts-empty: shown while no-charts has rows (where that could not be asked, it says so)
 derive exp_charts_empty_showing
     asked = no_charts
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_charts_empty_while[]
     if not exp_charts_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_charts
+    if not asked.ok
+        return div[views.refused['no-charts could not be asked', '`asked.reason`'], id = 'exp-charts-empty']
     return views.words['exp-charts-empty', 'No metrics to chart in the runs shown.']
 
---- exp-axis: shown while on-charts has rows
+--- exp-axis, its choices what axes gives
+view _exp_axis[]
+    asked = axes
+    if not asked.ok
+        return stack[p['x axis', color = 'muted', size = 'xs'], views.refused['axes could not be asked', '`asked.reason`'], id = 'exp-axis', gap = 'xs', class = 'kit-labelled']
+    return radio[exp_axis_choices[asked], exp_axis, id = 'exp-axis', class = 'ctl', tip = 'x axis']
+
+--- exp-axis: shown while on-charts has rows (where that could not be asked, it says so)
 derive exp_axis_showing
     asked = on_charts
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_axis_while[r_axes]
+view _exp_axis_while[]
     if not exp_axis_showing
         return stack[hidden = true, class = 'kit-gone']
-    return radio[exp_axis_choices[r_axes], exp_axis, id = 'exp-axis', class = 'ctl', tip = 'x axis']
+    asked = on_charts
+    if not asked.ok
+        return div[views.refused['on-charts could not be asked', '`asked.reason`'], id = 'exp-axis']
+    return _exp_axis[]
 
---- exp-charted: shown while charted has rows
+--- exp-charted: shown while charted has rows (where that could not be asked, it says so)
 derive exp_charted_showing
     asked = charted
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _exp_charted_while[r_charted]
+view _exp_charted_while[]
     if not exp_charted_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _exp_charted[r_charted]
+    return _exp_charted[]
 
---- exp-charts: shown while metric-lines has rows
+--- exp-charts: shown while metric-lines has rows (where that could not be asked, it says so)
 derive exp_charts_showing
     asked = metric_lines
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _exp_charts_while[]

@@ -204,16 +204,22 @@ fn acc_project_choices[f]
     return found
 
 --- shows acc-project-name: the name of picked
-view _acc_project_name[r]
-    if len[r] eq 0 or not r.name[0].ok
+view _acc_project_name[]
+    asked = picked
+    if not asked.ok
+        return stack[p['Project name', color = 'muted', size = 'xs'], views.refused['picked could not be asked', '`asked.reason`'], id = 'acc-project-name', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.name[0].ok
         return views.labelled['acc-project-name', 'Project name', '—']
-    return views.labelled['acc-project-name', 'Project name', '`r.name[0]`']
+    return views.labelled['acc-project-name', 'Project name', '`asked.name[0]`']
 
 --- shows acc-project-folder: the folder of picked
-view _acc_project_folder[r]
-    if len[r] eq 0 or not r.folder[0].ok
+view _acc_project_folder[]
+    asked = picked
+    if not asked.ok
+        return stack[p['Folder', color = 'muted', size = 'xs'], views.refused['picked could not be asked', '`asked.reason`'], id = 'acc-project-folder', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.folder[0].ok
         return views.labelled['acc-project-folder', 'Folder', '—']
-    return views.labelled['acc-project-folder', 'Folder', '`r.folder[0]`']
+    return views.labelled['acc-project-folder', 'Folder', '`asked.folder[0]`']
 
 --- shows acc-grants: grant-rows as the design names and formats its columns
 --- (and marks the row picked: its user is acc_grants_picked)
@@ -328,40 +334,51 @@ view _acc_access[]
 view _acc_project_group[]
     if not (acc_no_project_showing or acc_project_showing or acc_project_name_showing or acc_project_folder_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_known = known
-    r_picked = picked
     return views.card['acc-project-group', 'Project', stack[
         _acc_no_project_while[],
         row[
-            _acc_project_while[r_known],
+            _acc_project_while[],
             gap = 's', align = 'end', wrap = true],
-        _acc_project_name_while[r_picked],
-        _acc_project_folder_while[r_picked],
+        _acc_project_name_while[],
+        _acc_project_folder_while[],
         gap = 's']]
 
---- acc-no-project: shown while no-project has rows
+--- acc-no-project: shown while no-project has rows (where that could not be asked, it says so)
 derive acc_no_project_showing
     asked = no_project
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_no_project_while[]
     if not acc_no_project_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_project
+    if not asked.ok
+        return div[views.refused['no-project could not be asked', '`asked.reason`'], id = 'acc-no-project']
     return views.words['acc-no-project', 'The workspace holds no project yet: open one on the Projects page']
 
---- acc-project: shown while with-project has rows
+--- acc-project, its choices what known gives
+view _acc_project[]
+    asked = known
+    if not asked.ok
+        return stack[p['Project', color = 'muted', size = 'xs'], views.refused['known could not be asked', '`asked.reason`'], id = 'acc-project', gap = 'xs', class = 'kit-labelled']
+    return label['Project', select[acc_project_choices[asked], acc_project, id = 'acc-project', class = 'ctl']]
+
+--- acc-project: shown while with-project has rows (where that could not be asked, it says so)
 derive acc_project_showing
     asked = with_project
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _acc_project_while[r_known]
+view _acc_project_while[]
     if not acc_project_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Project', select[acc_project_choices[r_known], acc_project, id = 'acc-project', class = 'ctl']]
+    asked = with_project
+    if not asked.ok
+        return div[views.refused['with-project could not be asked', '`asked.reason`'], id = 'acc-project']
+    return _acc_project[]
 
 --- acc-project-name: shown while with-project has rows
 derive acc_project_name_showing
@@ -370,10 +387,10 @@ derive acc_project_name_showing
         return false
     return len[asked] gt 0
 
-view _acc_project_name_while[r_picked]
+view _acc_project_name_while[]
     if not acc_project_name_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _acc_project_name[r_picked]
+    return _acc_project_name[]
 
 --- acc-project-folder: shown while with-project has rows
 derive acc_project_folder_showing
@@ -382,16 +399,14 @@ derive acc_project_folder_showing
         return false
     return len[asked] gt 0
 
-view _acc_project_folder_while[r_picked]
+view _acc_project_folder_while[]
     if not acc_project_folder_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _acc_project_folder[r_picked]
+    return _acc_project_folder[]
 
 view _acc_people[]
     if not (acc_grants_empty_showing or acc_grants_showing or acc_grant_remove_showing or acc_may_not_grant_showing or acc_add_users_first_showing or acc_grant_user_showing or acc_grant_role_showing or acc_grant_showing or acc_done_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_grantees = grantees
-    r_grant_roles = grant_roles
     return views.card['acc-people', 'People', stack[
         _acc_grants_empty_while[],
         _acc_grants_while[],
@@ -401,30 +416,33 @@ view _acc_people[]
         _acc_may_not_grant_while[],
         _acc_add_users_first_while[],
         row[
-            _acc_grant_user_while[r_grantees],
-            _acc_grant_role_while[r_grant_roles],
+            _acc_grant_user_while[],
+            _acc_grant_role_while[],
             _acc_grant_while[],
             _acc_done_while[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- acc-grants-empty: shown while no-grants has rows
+--- acc-grants-empty: shown while no-grants has rows (where that could not be asked, it says so)
 derive acc_grants_empty_showing
     asked = no_grants
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_grants_empty_while[]
     if not acc_grants_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_grants
+    if not asked.ok
+        return div[views.refused['no-grants could not be asked', '`asked.reason`'], id = 'acc-grants-empty']
     return views.words['acc-grants-empty', 'Nobody has a grant on this project: admins see it, nobody else does']
 
---- acc-grants: shown while grant-rows has rows
+--- acc-grants: shown while grant-rows has rows (where that could not be asked, it says so)
 derive acc_grants_showing
     asked = grant_rows
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_grants_while[]
@@ -444,41 +462,64 @@ view _acc_grant_remove_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Remove', click = acc_grant_remove_pressed, disabled = acc_grants_picked eq '', confirm = 'Take the grant picked away?', id = 'acc-grant-remove']
 
---- acc-may-not-grant: shown while may-not has rows
+--- acc-may-not-grant: shown while may-not has rows (where that could not be asked, it says so)
 derive acc_may_not_grant_showing
     asked = may_not
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_may_not_grant_while[]
     if not acc_may_not_grant_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = may_not
+    if not asked.ok
+        return div[views.refused['may-not could not be asked', '`asked.reason`'], id = 'acc-may-not-grant']
     return views.words['acc-may-not-grant', 'An admin, or the project\'s owner, grants on it']
 
---- acc-add-users-first: shown while no-users has rows
+--- acc-add-users-first: shown while no-users has rows (where that could not be asked, it says so)
 derive acc_add_users_first_showing
     asked = no_users
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_add_users_first_while[]
     if not acc_add_users_first_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_users
+    if not asked.ok
+        return div[views.refused['no-users could not be asked', '`asked.reason`'], id = 'acc-add-users-first']
     return views.words['acc-add-users-first', 'Add users first (Users)']
 
---- acc-grant-user: shown while can-grant has rows
+--- acc-grant-user, its choices what grantees gives
+view _acc_grant_user[]
+    asked = grantees
+    if not asked.ok
+        return stack[p['User', color = 'muted', size = 'xs'], views.refused['grantees could not be asked', '`asked.reason`'], id = 'acc-grant-user', gap = 'xs', class = 'kit-labelled']
+    return label['User', select[acc_grant_user_choices[asked], acc_grant_user, id = 'acc-grant-user', class = 'ctl']]
+
+--- acc-grant-user: shown while can-grant has rows (where that could not be asked, it says so)
 derive acc_grant_user_showing
     asked = can_grant
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _acc_grant_user_while[r_grantees]
+view _acc_grant_user_while[]
     if not acc_grant_user_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['User', select[acc_grant_user_choices[r_grantees], acc_grant_user, id = 'acc-grant-user', class = 'ctl']]
+    asked = can_grant
+    if not asked.ok
+        return div[views.refused['can-grant could not be asked', '`asked.reason`'], id = 'acc-grant-user']
+    return _acc_grant_user[]
+
+--- acc-grant-role, its choices what grant-roles gives
+view _acc_grant_role[]
+    asked = grant_roles
+    if not asked.ok
+        return stack[p['Role', color = 'muted', size = 'xs'], views.refused['grant-roles could not be asked', '`asked.reason`'], id = 'acc-grant-role', gap = 'xs', class = 'kit-labelled']
+    return label['Role', select[acc_grant_role_choices[asked], acc_grant_role, id = 'acc-grant-role', class = 'ctl']]
 
 --- acc-grant-role: shown while can-grant has rows
 derive acc_grant_role_showing
@@ -487,10 +528,10 @@ derive acc_grant_role_showing
         return false
     return len[asked] gt 0
 
-view _acc_grant_role_while[r_grant_roles]
+view _acc_grant_role_while[]
     if not acc_grant_role_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Role', select[acc_grant_role_choices[r_grant_roles], acc_grant_role, id = 'acc-grant-role', class = 'ctl']]
+    return _acc_grant_role[]
 
 --- acc-grant: shown while can-grant has rows
 derive acc_grant_showing
@@ -516,8 +557,6 @@ view _acc_done_while[]
 view _acc_shared_tables[]
     if not (acc_shared_about_showing or acc_shares_empty_showing or acc_shares_showing or acc_share_remove_showing or acc_no_table_showing or acc_share_table_showing or acc_share_with_showing or acc_share_showing or acc_shared_in_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_own_tables = own_tables
-    r_share_targets = share_targets
     return views.card['acc-shared-tables', 'Shared tables', stack[
         _acc_shared_about_while[],
         _acc_shares_empty_while[],
@@ -527,42 +566,48 @@ view _acc_shared_tables[]
             gap = 's', align = 'end', wrap = true],
         _acc_no_table_while[],
         row[
-            _acc_share_table_while[r_own_tables],
-            _acc_share_with_while[r_share_targets],
+            _acc_share_table_while[],
+            _acc_share_with_while[],
             _acc_share_while[],
             gap = 's', align = 'end', wrap = true],
         _acc_shared_in_while[],
         gap = 's']]
 
---- acc-shared-about: shown while with-project has rows
+--- acc-shared-about: shown while with-project has rows (where that could not be asked, it says so)
 derive acc_shared_about_showing
     asked = with_project
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_shared_about_while[]
     if not acc_shared_about_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = with_project
+    if not asked.ok
+        return div[views.refused['with-project could not be asked', '`asked.reason`'], id = 'acc-shared-about']
     return views.words['acc-shared-about', 'A table shared is read by the other project\'s readers under project:table (in its Catalog, on its Query page, on its dashboards) and written by nobody there.']
 
---- acc-shares-empty: shown while no-shares has rows
+--- acc-shares-empty: shown while no-shares has rows (where that could not be asked, it says so)
 derive acc_shares_empty_showing
     asked = no_shares
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_shares_empty_while[]
     if not acc_shares_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_shares
+    if not asked.ok
+        return div[views.refused['no-shares could not be asked', '`asked.reason`'], id = 'acc-shares-empty']
     return views.words['acc-shares-empty', 'This project shares no table']
 
---- acc-shares: shown while shares-out has rows
+--- acc-shares: shown while shares-out has rows (where that could not be asked, it says so)
 derive acc_shares_showing
     asked = shares_out
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_shares_while[]
@@ -582,29 +627,49 @@ view _acc_share_remove_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Remove', click = acc_share_remove_pressed, disabled = acc_shares_picked eq '', confirm = 'Stop sharing this table?', id = 'acc-share-remove']
 
---- acc-no-table: shown while no-table has rows
+--- acc-no-table: shown while no-table has rows (where that could not be asked, it says so)
 derive acc_no_table_showing
     asked = no_table
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_no_table_while[]
     if not acc_no_table_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_table
+    if not asked.ok
+        return div[views.refused['no-table could not be asked', '`asked.reason`'], id = 'acc-no-table']
     return views.words['acc-no-table', 'This project holds no table to share yet']
 
---- acc-share-table: shown while can-share has rows
+--- acc-share-table, its choices what own-tables gives
+view _acc_share_table[]
+    asked = own_tables
+    if not asked.ok
+        return stack[p['Table', color = 'muted', size = 'xs'], views.refused['own-tables could not be asked', '`asked.reason`'], id = 'acc-share-table', gap = 'xs', class = 'kit-labelled']
+    return label['Table', select[acc_share_table_choices[asked], acc_share_table, id = 'acc-share-table', class = 'ctl']]
+
+--- acc-share-table: shown while can-share has rows (where that could not be asked, it says so)
 derive acc_share_table_showing
     asked = can_share
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _acc_share_table_while[r_own_tables]
+view _acc_share_table_while[]
     if not acc_share_table_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Table', select[acc_share_table_choices[r_own_tables], acc_share_table, id = 'acc-share-table', class = 'ctl']]
+    asked = can_share
+    if not asked.ok
+        return div[views.refused['can-share could not be asked', '`asked.reason`'], id = 'acc-share-table']
+    return _acc_share_table[]
+
+--- acc-share-with, its choices what share-targets gives
+view _acc_share_with[]
+    asked = share_targets
+    if not asked.ok
+        return stack[p['with', color = 'muted', size = 'xs'], views.refused['share-targets could not be asked', '`asked.reason`'], id = 'acc-share-with', gap = 'xs', class = 'kit-labelled']
+    return label['with', select[acc_share_with_choices[asked], acc_share_with, id = 'acc-share-with', class = 'ctl']]
 
 --- acc-share-with: shown while can-share has rows
 derive acc_share_with_showing
@@ -613,10 +678,10 @@ derive acc_share_with_showing
         return false
     return len[asked] gt 0
 
-view _acc_share_with_while[r_share_targets]
+view _acc_share_with_while[]
     if not acc_share_with_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['with', select[acc_share_with_choices[r_share_targets], acc_share_with, id = 'acc-share-with', class = 'ctl']]
+    return _acc_share_with[]
 
 --- acc-share: shown while can-share has rows
 derive acc_share_showing
@@ -630,11 +695,11 @@ view _acc_share_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Share', click = acc_share_pressed, id = 'acc-share', class = 'primary']
 
---- acc-shared-in: shown while shares-in has rows
+--- acc-shared-in: shown while shares-in has rows (where that could not be asked, it says so)
 derive acc_shared_in_showing
     asked = shares_in
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _acc_shared_in_while[]

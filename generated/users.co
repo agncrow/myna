@@ -331,10 +331,13 @@ fn usr_token_user_choices[f]
     return found
 
 --- shows usr-token-made: the token of token-shown
-view _usr_token_made[r]
-    if len[r] eq 0 or not r.token[0].ok
+view _usr_token_made[]
+    asked = token_shown
+    if not asked.ok
+        return stack[p['The token — copy it now', color = 'muted', size = 'xs'], views.refused['token-shown could not be asked', '`asked.reason`'], id = 'usr-token-made', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.token[0].ok
         return views.labelled['usr-token-made', 'The token — copy it now', '—']
-    return views.labelled['usr-token-made', 'The token — copy it now', '`r.token[0]`']
+    return views.labelled['usr-token-made', 'The token — copy it now', '`asked.token[0]`']
 
 --- shows usr-tokens: tokens as the design names and formats its columns
 --- (and marks the row picked: its id is usr_tokens_picked)
@@ -382,7 +385,7 @@ view _usr_admins_only_group[]
         return stack[hidden = true, class = 'kit-gone']
     return views.card['usr-admins-only-group', 'Admins only', _usr_admins_only_while[]]
 
---- usr-admins-only: shown while admin has none
+--- usr-admins-only: shown while admin has none (where that could not be asked, it says so)
 derive usr_admins_only_showing
     asked = admin
     if not asked.ok
@@ -392,6 +395,9 @@ derive usr_admins_only_showing
 view _usr_admins_only_while[]
     if not usr_admins_only_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = admin
+    if not asked.ok
+        return div[views.refused['admin could not be asked', '`asked.reason`'], id = 'usr-admins-only']
     return views.words['usr-admins-only', 'Admins only: the users are an admin\'s to see and change.']
 
 view _usr_users[]
@@ -412,40 +418,49 @@ view _usr_users[]
         _usr_one_sign_in_while[],
         gap = 's']]
 
---- usr-about: shown while admin has rows
+--- usr-about: shown while admin has rows (where that could not be asked, it says so)
 derive usr_about_showing
     asked = admin
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _usr_about_while[]
     if not usr_about_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = admin
+    if not asked.ok
+        return div[views.refused['admin could not be asked', '`asked.reason`'], id = 'usr-about']
     return views.words['usr-about', 'who may sign in to this workspace, and their role: an admin does everything, a member what their grants allow']
 
---- usr-none: shown while first has rows
+--- usr-none: shown while first has rows (where that could not be asked, it says so)
 derive usr_none_showing
     asked = first
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _usr_none_while[]
     if not usr_none_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = first
+    if not asked.ok
+        return div[views.refused['first could not be asked', '`asked.reason`'], id = 'usr-none']
     return views.words['usr-none', 'No users yet. This workspace is yours alone: you are its admin, and no page asks for a sign-in. Add the first user, an admin, and Myna signs you in as them and asks everyone to sign in from then on.']
 
---- usr-list: shown while with-users has rows
+--- usr-list: shown while with-users has rows (where that could not be asked, it says so)
 derive usr_list_showing
     asked = with_users
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _usr_list_while[]
     if not usr_list_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = with_users
+    if not asked.ok
+        return div[views.refused['with-users could not be asked', '`asked.reason`'], id = 'usr-list']
     return div[_usr_list[], id = 'usr-list']
 
 --- usr-reset: shown while with-users has rows
@@ -532,16 +547,14 @@ view _usr_one_sign_in_while[]
 view _usr_tokens_group[]
     if not (usr_tokens_about_showing or usr_token_user_showing or usr_token_for_showing or usr_make_token_showing or usr_token_made_showing or usr_token_how_showing or usr_token_done_showing or usr_tokens_empty_showing or usr_tokens_showing or usr_take_back_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_token_users = token_users
-    r_token_shown = token_shown
     return views.card['usr-tokens-group', 'Tokens', stack[
         _usr_tokens_about_while[],
         row[
-            _usr_token_user_while[r_token_users],
+            _usr_token_user_while[],
             _usr_token_for_while[],
             _usr_make_token_while[],
             gap = 's', align = 'end', wrap = true],
-        _usr_token_made_while[r_token_shown],
+        _usr_token_made_while[],
         _usr_token_how_while[],
         row[
             _usr_token_done_while[],
@@ -553,17 +566,27 @@ view _usr_tokens_group[]
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- usr-tokens-about: shown while with-users has rows
+--- usr-tokens-about: shown while with-users has rows (where that could not be asked, it says so)
 derive usr_tokens_about_showing
     asked = with_users
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _usr_tokens_about_while[]
     if not usr_tokens_about_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = with_users
+    if not asked.ok
+        return div[views.refused['with-users could not be asked', '`asked.reason`'], id = 'usr-tokens-about']
     return views.words['usr-tokens-about', 'who calls the HTTP routes (MLflow\'s API, a served model): a call carries a user\'s token and does what that user may in the open project']
+
+--- usr-token-user, its choices what token-users gives
+view _usr_token_user[]
+    asked = token_users
+    if not asked.ok
+        return stack[p['User', color = 'muted', size = 'xs'], views.refused['token-users could not be asked', '`asked.reason`'], id = 'usr-token-user', gap = 'xs', class = 'kit-labelled']
+    return label['User', select[usr_token_user_choices[asked], usr_token_user, id = 'usr-token-user', class = 'ctl']]
 
 --- usr-token-user: shown while with-users has rows
 derive usr_token_user_showing
@@ -572,10 +595,10 @@ derive usr_token_user_showing
         return false
     return len[asked] gt 0
 
-view _usr_token_user_while[r_token_users]
+view _usr_token_user_while[]
     if not usr_token_user_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['User', select[usr_token_user_choices[r_token_users], usr_token_user, id = 'usr-token-user', class = 'ctl']]
+    return _usr_token_user[]
 
 --- usr-token-for: shown while with-users has rows
 derive usr_token_for_showing
@@ -601,17 +624,17 @@ view _usr_make_token_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Make a token', click = usr_make_token_pressed, id = 'usr-make-token']
 
---- usr-token-made: shown while token-shown has rows
+--- usr-token-made: shown while token-shown has rows (where that could not be asked, it says so)
 derive usr_token_made_showing
     asked = token_shown
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _usr_token_made_while[r_token_shown]
+view _usr_token_made_while[]
     if not usr_token_made_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _usr_token_made[r_token_shown]
+    return _usr_token_made[]
 
 --- usr-token-how: shown while token-shown has rows
 derive usr_token_how_showing
@@ -637,23 +660,26 @@ view _usr_token_done_while[]
         return stack[hidden = true, class = 'kit-gone']
     return button['Done', click = usr_token_done_pressed, id = 'usr-token-done']
 
---- usr-tokens-empty: shown while no-tokens has rows
+--- usr-tokens-empty: shown while no-tokens has rows (where that could not be asked, it says so)
 derive usr_tokens_empty_showing
     asked = no_tokens
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _usr_tokens_empty_while[]
     if not usr_tokens_empty_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = no_tokens
+    if not asked.ok
+        return div[views.refused['no-tokens could not be asked', '`asked.reason`'], id = 'usr-tokens-empty']
     return views.words['usr-tokens-empty', 'No tokens yet: the HTTP routes refuse every call until one is made']
 
---- usr-tokens: shown while tokens has rows
+--- usr-tokens: shown while tokens has rows (where that could not be asked, it says so)
 derive usr_tokens_showing
     asked = tokens
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _usr_tokens_while[]
@@ -676,14 +702,13 @@ view _usr_take_back_while[]
 view _usr_add_a_user[]
     if not (usr_new_user_showing or usr_new_name_showing or usr_new_email_showing or usr_new_password_showing or usr_new_role_showing or usr_new_add_showing or usr_new_rules_showing or usr_new_cancel_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_roles = roles
     return views.card['usr-add-a-user', 'Add a user', stack[
         row[
             _usr_new_user_while[],
             _usr_new_name_while[],
             _usr_new_email_while[],
             _usr_new_password_while[],
-            _usr_new_role_while[r_roles],
+            _usr_new_role_while[],
             _usr_new_add_while[],
             gap = 's', align = 'end', wrap = true],
         _usr_new_rules_while[],
@@ -740,6 +765,13 @@ view _usr_new_password_while[]
         return stack[hidden = true, class = 'kit-gone']
     return field['Password', usr_new_password, type = 'password', id = 'usr-new-password', class = 'ctl']
 
+--- usr-new-role, its choices what roles gives
+view _usr_new_role[]
+    asked = roles
+    if not asked.ok
+        return stack[p['Role', color = 'muted', size = 'xs'], views.refused['roles could not be asked', '`asked.reason`'], id = 'usr-new-role', gap = 'xs', class = 'kit-labelled']
+    return label['Role', select[usr_new_role_choices[asked], usr_new_role, id = 'usr-new-role', class = 'ctl']]
+
 --- usr-new-role: shown while adding has rows
 derive usr_new_role_showing
     asked = adding
@@ -747,10 +779,10 @@ derive usr_new_role_showing
         return false
     return len[asked] gt 0
 
-view _usr_new_role_while[r_roles]
+view _usr_new_role_while[]
     if not usr_new_role_showing
         return stack[hidden = true, class = 'kit-gone']
-    return label['Role', select[usr_new_role_choices[r_roles], usr_new_role, id = 'usr-new-role', class = 'ctl']]
+    return _usr_new_role[]
 
 --- usr-new-add: shown while adding has rows
 derive usr_new_add_showing
@@ -852,16 +884,19 @@ view _top[]
         _usr_add_while[],
         gap = 's', align = 'center']
 
---- usr-add: shown while admin has rows
+--- usr-add: shown while admin has rows (where that could not be asked, it says so)
 derive usr_add_showing
     asked = admin
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _usr_add_while[]
     if not usr_add_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = admin
+    if not asked.ok
+        return div[views.refused['admin could not be asked', '`asked.reason`'], id = 'usr-add']
     return button['Add user', click = usr_add_pressed, id = 'usr-add']
 
 view render[]

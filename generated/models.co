@@ -125,10 +125,13 @@ fn mdl_tab_choices[f]
     return found
 
 --- shows mdl-models-empty: the line of no-models
-view _mdl_models_empty[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _mdl_models_empty[]
+    asked = no_models
+    if not asked.ok
+        return div[views.refused['no-models could not be asked', '`asked.reason`'], id = 'mdl-models-empty']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['mdl-models-empty', 'No registered models yet.']
-    return views.words['mdl-models-empty', '`r.line[0]`']
+    return views.words['mdl-models-empty', '`asked.line[0]`']
 
 --- shows mdl-list: models-listed as the design names and formats its columns
 --- (and marks the row picked: its name is mdl_list_picked)
@@ -161,10 +164,13 @@ fn mdl_list_chose[k]
     mdl_list_picked = '`k`'
 
 --- shows mdl-prompts-empty: the line of no-prompts
-view _mdl_prompts_empty[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _mdl_prompts_empty[]
+    asked = no_prompts
+    if not asked.ok
+        return div[views.refused['no-prompts could not be asked', '`asked.reason`'], id = 'mdl-prompts-empty']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.words['mdl-prompts-empty', 'No prompts yet.']
-    return views.words['mdl-prompts-empty', '`r.line[0]`']
+    return views.words['mdl-prompts-empty', '`asked.line[0]`']
 
 --- shows mdl-prompts: prompts-listed as the design names and formats its columns
 --- (and marks the row picked: its name is mdl_prompts_picked)
@@ -259,11 +265,17 @@ view _mdl_new_register_while[]
     return button['Register', click = mdl_new_register_pressed, id = 'mdl-new-register', class = 'primary']
 
 view _mdl_registry[]
-    r_tab_names = tab_names
     return views.card['mdl-registry', 'Registry', row[
-        tabs[mdl_tab_choices[r_tab_names], mdl_tab, id = 'mdl-tab', class = 'ctl', tip = 'Registry'],
+        _mdl_tab[],
         _mdl_done_while[],
         gap = 's', align = 'end', wrap = true]]
+
+--- mdl-tab, its choices what tab-names gives
+view _mdl_tab[]
+    asked = tab_names
+    if not asked.ok
+        return stack[p['Registry', color = 'muted', size = 'xs'], views.refused['tab-names could not be asked', '`asked.reason`'], id = 'mdl-tab', gap = 'xs', class = 'kit-labelled']
+    return tabs[mdl_tab_choices[asked], mdl_tab, id = 'mdl-tab', class = 'ctl', tip = 'Registry']
 
 --- mdl-done: shown while the page tells what was done
 derive mdl_done_showing
@@ -277,47 +289,49 @@ view _mdl_done_while[]
 view _mdl_models[]
     if not (mdl_filter_showing or mdl_models_empty_showing or mdl_list_showing or mdl_open_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_no_models = no_models
     return views.card['mdl-models', 'Models', stack[
         row[
             _mdl_filter_while[],
             gap = 's', align = 'end', wrap = true],
-        _mdl_models_empty_while[r_no_models],
+        _mdl_models_empty_while[],
         _mdl_list_while[],
         row[
             _mdl_open_while[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- mdl-filter: shown while on-models has rows
+--- mdl-filter: shown while on-models has rows (where that could not be asked, it says so)
 derive mdl_filter_showing
     asked = on_models
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _mdl_filter_while[]
     if not mdl_filter_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = on_models
+    if not asked.ok
+        return div[views.refused['on-models could not be asked', '`asked.reason`'], id = 'mdl-filter']
     return field['Filter by name', mdl_filter, type = 'text', id = 'mdl-filter', class = 'ctl']
 
---- mdl-models-empty: shown while no-models has rows
+--- mdl-models-empty: shown while no-models has rows (where that could not be asked, it says so)
 derive mdl_models_empty_showing
     asked = no_models
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _mdl_models_empty_while[r_no_models]
+view _mdl_models_empty_while[]
     if not mdl_models_empty_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _mdl_models_empty[r_no_models]
+    return _mdl_models_empty[]
 
---- mdl-list: shown while models-listed has rows
+--- mdl-list: shown while models-listed has rows (where that could not be asked, it says so)
 derive mdl_list_showing
     asked = models_listed
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _mdl_list_while[]
@@ -341,47 +355,49 @@ view _mdl_open_while[]
 view _mdl_prompts_group[]
     if not (mdl_prompt_filter_showing or mdl_prompts_empty_showing or mdl_prompts_showing or mdl_prompt_open_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_no_prompts = no_prompts
     return views.card['mdl-prompts-group', 'Prompts', stack[
         row[
             _mdl_prompt_filter_while[],
             gap = 's', align = 'end', wrap = true],
-        _mdl_prompts_empty_while[r_no_prompts],
+        _mdl_prompts_empty_while[],
         _mdl_prompts_while[],
         row[
             _mdl_prompt_open_while[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- mdl-prompt-filter: shown while on-prompts has rows
+--- mdl-prompt-filter: shown while on-prompts has rows (where that could not be asked, it says so)
 derive mdl_prompt_filter_showing
     asked = on_prompts
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _mdl_prompt_filter_while[]
     if not mdl_prompt_filter_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = on_prompts
+    if not asked.ok
+        return div[views.refused['on-prompts could not be asked', '`asked.reason`'], id = 'mdl-prompt-filter']
     return field['Filter by name', mdl_prompt_filter, type = 'text', id = 'mdl-prompt-filter', class = 'ctl']
 
---- mdl-prompts-empty: shown while no-prompts has rows
+--- mdl-prompts-empty: shown while no-prompts has rows (where that could not be asked, it says so)
 derive mdl_prompts_empty_showing
     asked = no_prompts
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
-view _mdl_prompts_empty_while[r_no_prompts]
+view _mdl_prompts_empty_while[]
     if not mdl_prompts_empty_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _mdl_prompts_empty[r_no_prompts]
+    return _mdl_prompts_empty[]
 
---- mdl-prompts: shown while prompts-listed has rows
+--- mdl-prompts: shown while prompts-listed has rows (where that could not be asked, it says so)
 derive mdl_prompts_showing
     asked = prompts_listed
     if not asked.ok
-        return false
+        return true
     return len[asked] gt 0
 
 view _mdl_prompts_while[]

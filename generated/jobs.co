@@ -73,10 +73,13 @@ fn job_run_close_pressed[]
     job_runs_picked = ''
 
 --- shows job-scheduler-state: the line of scheduler-state
-view _job_scheduler_state[r]
-    if len[r] eq 0 or not r.line[0].ok
+view _job_scheduler_state[]
+    asked = scheduler_state
+    if not asked.ok
+        return stack[p['Scheduler', color = 'muted', size = 'xs'], views.refused['scheduler-state could not be asked', '`asked.reason`'], id = 'job-scheduler-state', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.line[0].ok
         return views.labelled['job-scheduler-state', 'Scheduler', '—']
-    return views.labelled['job-scheduler-state', 'Scheduler', '`r.line[0]`']
+    return views.labelled['job-scheduler-state', 'Scheduler', '`asked.line[0]`']
 
 --- shows job-schedules: schedules as the design names and formats its columns
 fn job_schedules_shown[f]
@@ -117,24 +120,26 @@ fn job_runs_chose[k]
     job_runs_picked = '`k`'
 
 --- shows job-run-output: the output of run-output
-view _job_run_output[r]
-    if len[r] eq 0 or not r.output[0].ok
+view _job_run_output[]
+    asked = run_output
+    if not asked.ok
+        return stack[p['Output', color = 'muted', size = 'xs'], views.refused['run-output could not be asked', '`asked.reason`'], id = 'job-run-output', gap = 'xs', class = 'kit-labelled']
+    if len[asked] eq 0 or not asked.output[0].ok
         return views.block['job-run-output', 'Output', '']
-    return views.block['job-run-output', 'Output', '`r.output[0]`']
+    return views.block['job-run-output', 'Output', '`asked.output[0]`']
 
 --- ---- the page's groups ----
 
 view _job_scheduler[]
-    r_scheduler_state = scheduler_state
     return views.card['job-scheduler', 'Scheduler', stack[
-        _job_scheduler_state[r_scheduler_state],
+        _job_scheduler_state[],
         row[
             _job_scheduler_start_while[],
             _job_scheduler_stop_while[],
             gap = 's', align = 'end', wrap = true],
         gap = 's']]
 
---- job-scheduler-start: shown while scheduler-on has none
+--- job-scheduler-start: shown while scheduler-on has none (where that could not be asked, it says so)
 derive job_scheduler_start_showing
     asked = scheduler_on
     if not asked.ok
@@ -144,6 +149,9 @@ derive job_scheduler_start_showing
 view _job_scheduler_start_while[]
     if not job_scheduler_start_showing
         return stack[hidden = true, class = 'kit-gone']
+    asked = scheduler_on
+    if not asked.ok
+        return div[views.refused['scheduler-on could not be asked', '`asked.reason`'], id = 'job-scheduler-start']
     return button['Start the scheduler', click = job_scheduler_start_pressed, id = 'job-scheduler-start']
 
 --- job-scheduler-stop: shown while scheduler-on has rows
@@ -167,9 +175,8 @@ view _job_runs_group[]
 view _job_run[]
     if not (job_run_output_showing or job_run_close_showing)
         return stack[hidden = true, class = 'kit-gone']
-    r_run_output = run_output
     return views.card['job-run', 'Run', stack[
-        _job_run_output_while[r_run_output],
+        _job_run_output_while[],
         row[
             _job_run_close_while[],
             gap = 's', align = 'end', wrap = true],
@@ -179,10 +186,10 @@ view _job_run[]
 derive job_run_output_showing
     return job_runs_picked ne ''
 
-view _job_run_output_while[r_run_output]
+view _job_run_output_while[]
     if not job_run_output_showing
         return stack[hidden = true, class = 'kit-gone']
-    return _job_run_output[r_run_output]
+    return _job_run_output[]
 
 --- job-run-close: shown while a row of job-runs is picked
 derive job_run_close_showing
