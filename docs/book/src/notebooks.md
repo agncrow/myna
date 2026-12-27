@@ -75,6 +75,10 @@ Every save writes the file, and every run is kept with its output.
 History lists the runs and the file's commits: it opens a run's output,
 and restores a commit's text.
 
+A save goes over the text the edit was opened on. Where another reader or
+a program has changed that text since, nothing is written: the page says
+so, and what you typed is still in the editor, to copy.
+
 ## A schedule
 
 A notebook can run on a schedule, which the scheduler keeps (see
