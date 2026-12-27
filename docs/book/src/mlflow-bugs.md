@@ -46,7 +46,8 @@ the ones that apply are held off by design:
   - Asked for in no order, the last changed come first.
 - **A model's name** holds neither `/` nor `:`, which part its address
   (`models:/price/3`).
-- **A logged model's metric** keeps the dataset it was measured on.
+- **A logged model's metric** keeps the dataset it was measured on. A
+  search by that dataset's name alone, with no digest, finds the model.
 - **Stages.** `archive_existing_versions` archives every other version
   in the stage.
 - **Files.**

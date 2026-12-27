@@ -174,11 +174,21 @@ fn _renamed_model[last, name, new_name]
         return m
     if new_name ne m.name and model_named[new_name].id ne ''
         return error['a registered model named \'`new_name`\' exists', 'exists']
+    held = _versions_of[name, false]
+    if not held.ok
+        return held
+    at = tracking.clock[]
     m.name = new_name
-    m.updated = tracking.clock[]
+    m.updated = at
     w = _put_model[m]
     if not w.ok
         return error[w.reason, 'invalid']
+    --- its versions are renamed with it, so they are changed then too
+    for v in held
+        v.updated = at
+        x = _put_version[v]
+        if not x.ok
+            return error[x.reason, 'invalid']
     return Changed[m, _no_version[]]
 
 fn describe_model[name, note]
@@ -231,6 +241,18 @@ fn _put_version[v]
 
 fn _put_version_live[v, live]
     return magpie.batch[tracking.opened['_ml_versions', ['model', 'version']], frame.new[model = [v.model], version = [v.version], source = [v.source], run = [v.run], logged = [v.logged], status = [v.status], stage = [v.stage], description = [v.description], created = [v.created], updated = [v.updated], user = [v.user], live = [live], copied = [v.copied]]]
+
+--- the model one of whose versions was moved or deleted: changed at the
+--- same moment as the version, as MLflow has it
+fn _model_moved[name, at]
+    m = _held_model[name]
+    if not m.ok
+        return m
+    m.updated = at
+    w = _put_model[m]
+    if not w.ok
+        return error[w.reason, 'invalid']
+    return m
 
 --- every version of every model as the log holds it, deleted ones too
 fn _versions_frame[]
@@ -507,7 +529,10 @@ fn _moved_version[last, name, number, said, archive_existing]
     w = _put_version[v]
     if not w.ok
         return error[w.reason, 'invalid']
-    return Changed[_no_model[], v]
+    m = _model_moved[name, at]
+    if not m.ok
+        return m
+    return Changed[m, v]
 
 --- a version deleted: its aliases go with it, and its number is not given
 --- again
@@ -527,12 +552,16 @@ fn _deleted_version[last, name, number]
             x = _put_alias[m.id, a.alias, number, false]
             if not x.ok
                 return error[x.reason, 'invalid']
-    v.updated = tracking.clock[]
+    at = tracking.clock[]
+    v.updated = at
     v.live = false
     w = _put_version[v]
     if not w.ok
         return error[w.reason, 'invalid']
-    return Changed[_no_model[], v]
+    moved = _model_moved[name, at]
+    if not moved.ok
+        return moved
+    return Changed[moved, v]
 
 --- the newest version in each stage asked for (every stage when none is)
 fn latest_versions[name, stages]
@@ -936,6 +965,30 @@ test models_and_versions_change_in_turn_and_never_past_what_cannot_be_read[]
     m = describe_model['price', 'what it sells for']
     g = delete_model['price']
     assert[g eq 'price' and recall[turn, _unchanged[]].model.stage eq 'deleted']
+    gone = rm[workspace.code[]]
+
+--- models are listed by their last change: a version moved to a stage or
+--- deleted is a change of its model, and a model renamed is one of each
+--- of its versions
+test a_model_changes_with_its_versions_and_they_with_its_name[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'ridge', 'ada', 0]
+    v = register[r.id, '', 'price']
+    w = register[r.id, '', 'price']
+    t = transition['price', 1, 'Production', false]
+    assert[t.ok and model_named['price'].updated eq t.updated and version_of['price', 1].updated eq t.updated]
+    --- a version described is changed by itself
+    n = describe_version['price', 2, 'the second']
+    assert[model_named['price'].updated eq t.updated]
+    m = rename_model['price', 'worth']
+    both = for x in versions_of['worth']
+        x.updated eq m.updated
+    assert[n.updated lte m.updated and both eq [true, true], '`both`']
+    d = delete_version['worth', 2]
+    last = recall[tracking.turn['_ml_models', ''], _unchanged[]]
+    assert[d eq 2 and last.version.updated eq model_named['worth'].updated and last.model.id eq v.model]
     gone = rm[workspace.code[]]
 
 test a_version_is_of_the_run_whose_files_it_names[]
