@@ -384,8 +384,9 @@ fn _editing_at[editing]
 --- the cell, so what each opening last wrote is remembered here (how many
 --- cells its text made, their sum and their marks'): the text the file
 --- holds at that place is then the reader's own, and any other is another
---- reader's, or a program's, and is not written over. `n` counts the
---- openings; the last 200 that were saved while open are kept.
+--- reader's, or a program's, and is not written over. A file's text put in
+--- its editor is an opening too, of one text. `n` counts the openings; the
+--- last 200 that were saved while open are kept.
 struct Openings [n, saved]
 
 fn _no_openings[]
@@ -428,6 +429,16 @@ fn _stood[editing]
             words = split[one, ' ']
             return Stood[int[words[1]], words[2], words[3]]
     return Stood[1, _sum_of[['`editing.source[0]`']], _sum_of[['']]]
+
+--- the sum of a file's text as it was opened to be edited, or as the page
+--- last saved it: the editor stays open where what saved it (a commit, a
+--- run) then goes no further
+fn _text_stood[text_editing]
+    id = '`text_editing.opening[0]`'
+    for one in recall['myna/code/openings', _no_openings[]].saved
+        if starts[one, '`id` ']
+            return split[one, ' '][2]
+    return _sum_of[['`text_editing.text[0]`']]
 
 --- whether the file still holds, at an opening's place, what the opening
 --- last knew there
@@ -604,11 +615,12 @@ fn _editing_row[at, source, current, tabbed, closed, naming]
 --- ---- the files: opened, closed, made, deleted ----
 
 --- the text being edited, as the page leaves its file: saved or put away
---- by the reader first (a text nothing was typed in is left as it is)
+--- by the reader first (a text nothing was typed in since it was opened or
+--- saved is left as it is)
 fn _text_settled[text_editing, text_draft]
     if len[text_editing] eq 0
         return true
-    if text_draft eq '`text_editing.text[0]`'
+    if _sum_of[['`text_draft`']] eq _text_stood[text_editing]
         return true
     return error['save or cancel the text first']
 
@@ -1037,8 +1049,9 @@ fn _said[r, what]
 fn _kept_text[text_editing, text_draft, role, who]
     if len[text_editing] eq 0
         return true
-    had = '`text_editing.text[0]`'
-    if text_draft eq had
+    stood = _text_stood[text_editing]
+    sum = _sum_of[['`text_draft`']]
+    if sum eq stood
         return true
     if not _may[role, who, 'write']
         return error['the change was not saved: this needs an editor\'s grant on the open project']
@@ -1046,13 +1059,14 @@ fn _kept_text[text_editing, text_draft, role, who]
     text = _text_read[path]
     if not text.ok
         return error['the file was not saved: `text.reason`. Copy its text, then press Cancel']
-    if text eq text_draft
-        return true
-    if text ne had
-        return error['the file was not saved: `path` has changed since it was opened (another reader, or a program, wrote it). Copy your text, press Cancel, then open it again']
-    w = _over[path, text, text_draft, false]
-    if not w.ok
-        return error['the file was not saved: `w.reason`']
+    if text ne text_draft
+        if _sum_of[[text]] ne stood
+            return error['the file was not saved: `path` has changed since it was opened (another reader, or a program, wrote it). Copy your text, press Cancel, then open it again']
+        w = _over[path, text, text_draft, false]
+        if not w.ok
+            return error['the file was not saved: `w.reason`']
+    id = '`text_editing.opening[0]`'
+    noted = revise['myna/code/openings', _no_openings[], _with_saved, id, '`id` 1 `sum` -']
     return true
 
 --- what is being edited saved, a cell or the file's text, before the file
@@ -1375,8 +1389,8 @@ fn git_push[role, who]
 
 --- ---- the file's text: edited and saved ----
 
---- the file's text put in its editor, with the file it is of: a file that
---- cannot be read is not opened
+--- the file's text put in its editor, with the file it is of and its
+--- opening's number: a file that cannot be read is not opened
 fn text_edit[current, shown]
     path = _acted_on[current, shown]
     if not path.ok
@@ -1386,7 +1400,8 @@ fn text_edit[current, shown]
     t = _text_read[path]
     if not t.ok
         return t
-    return frame.new[text = [t], path = [path]]
+    opened_now = revise['myna/code/openings', _no_openings[], _one_more]
+    return frame.new[text = [t], path = [path], opening = ['`opened_now.n`']]
 
 fn save_text[draft, current, closed, role, who, text_editing]
     if not _may[role, who, 'write']

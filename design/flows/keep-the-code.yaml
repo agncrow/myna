@@ -332,7 +332,7 @@ flow:
     - { id: ran, shape: rows, reach: flow }
     - { id: console, shape: row, reach: flow, columns: [what, said] }
     - { id: moved, shape: row, reach: flow, columns: [at] }
-    - { id: text-editing, shape: row, reach: flow, columns: [text, path] }
+    - { id: text-editing, shape: row, reach: flow, columns: [text, path, opening] }
     - { id: history, shape: rows, reach: flow }
     - { id: git, shape: row, reach: flow, columns: [repo, branch, changes] }
   shows:

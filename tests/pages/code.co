@@ -696,6 +696,35 @@ test a_text_being_edited_is_kept_and_saved_to_its_own_file[]
     assert[_read['app/x.co'] eq 'log[nosuch[1]]\n']
     gone = rm[workspace.code[]]
 
+--- a text saved by a press that then goes no further (a commit without its
+--- message) is the page's own: what is typed after it is saved over it, and
+--- so is the text as it was opened, typed again; what a program wrote there
+--- since stays, as over a text just opened
+test a_text_is_saved_again_after_a_commit_that_was_refused[]
+    f = _fresh[]
+    w = _put['docs/a.md', 'alpha\n']
+    w = _put['docs/b.md', 'beta\n']
+    r = workspace.git_init[]
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_tree_pressed['docs/a.md']]
+    click[a, code_page.code_text_edit_pressed]
+    click[a, code_page.code_text_editor_change['alpha one\n']]
+    click[a, code_page.code_git_pressed]
+    click[a, code_page.code_git_commit_pressed]
+    assert['A commit needs a message' in html[a]]
+    assert[_read['docs/a.md'] eq 'alpha one\n', _read['docs/a.md']]
+    assert[len[a.text_editing] eq 1]
+    click[a, code_page.code_text_editor_change['alpha one and two\n']]
+    click[a, code_page.code_git_commit_pressed]
+    assert['has changed since it was opened' not in html[a]]
+    assert[_read['docs/a.md'] eq 'alpha one and two\n', _read['docs/a.md']]
+    --- (the text as it was opened, typed again, is what the reader saves)
+    click[a, code_page.code_text_editor_change['alpha\n']]
+    click[a, code_page.code_text_save_pressed]
+    assert[_read['docs/a.md'] eq 'alpha\n', _read['docs/a.md']]
+    assert[len[a.text_editing] eq 0]
+    gone = rm[workspace.code[]]
+
 --- History is of the file shown: it is put away as another opens, and a
 --- commit picked in one file's History restores no other
 test a_commit_of_one_file_restores_no_other[]
