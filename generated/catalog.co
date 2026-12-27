@@ -51,7 +51,7 @@ fn cat_close_pressed[]
 
 --- shows cat-whose: the line of catalog-whose
 view _cat_whose[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['cat-whose', 'the tables of · each a Magpie log in']
     return views.words['cat-whose', '`r.line[0]`']
 
@@ -149,7 +149,7 @@ derive cat_shared_row
 
 --- shows cat-picked: the line of chosen
 view _cat_picked[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['cat-picked', 'Table · rows · newest version of each key']
     return views.words['cat-picked', '`r.line[0]`']
 
@@ -260,9 +260,9 @@ derive cat_query_hands_qry_table
     asked = chosen
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.table[0].ok
         return ''
-    return '`asked.table[0]`'
+    return encode['`asked.table[0]`', 'url']
 
 --- cat-query: shown while chosen has rows
 derive cat_query_showing

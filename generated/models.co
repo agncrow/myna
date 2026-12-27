@@ -119,13 +119,14 @@ fn mdl_tab_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
 --- shows mdl-models-empty: the line of no-models
 view _mdl_models_empty[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['mdl-models-empty', 'No registered models yet.']
     return views.words['mdl-models-empty', '`r.line[0]`']
 
@@ -181,7 +182,7 @@ derive mdl_list_row
 
 --- shows mdl-prompts-empty: the line of no-prompts
 view _mdl_prompts_empty[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['mdl-prompts-empty', 'No prompts yet.']
     return views.words['mdl-prompts-empty', '`r.line[0]`']
 
@@ -364,6 +365,10 @@ view _mdl_list_while[]
         return stack[hidden = true, class = 'kit-gone']
     return div[_mdl_list[], id = 'mdl-list']
 
+--- what mdl-open hands as model_name: the row picked in mdl-list
+derive mdl_open_hands_model_name
+    return encode['`mdl_list_picked`', 'url']
+
 --- mdl-open: shown while a row of mdl-list is picked
 derive mdl_open_showing
     return mdl_list_picked ne ''
@@ -371,7 +376,7 @@ derive mdl_open_showing
 view _mdl_open_while[]
     if not mdl_open_showing
         return stack[hidden = true, class = 'kit-gone']
-    return a['Open', href = '/models/`mdl_list_picked`', id = 'mdl-open', class = 'button kit-go']
+    return a['Open', href = '/models/`mdl_open_hands_model_name`', id = 'mdl-open', class = 'button kit-go']
 
 view _mdl_prompts_group[]
     if not (mdl_prompt_filter_showing or mdl_prompts_empty_showing or mdl_prompts_showing or mdl_prompt_open_showing)
@@ -424,6 +429,10 @@ view _mdl_prompts_while[]
         return stack[hidden = true, class = 'kit-gone']
     return div[_mdl_prompts[], id = 'mdl-prompts']
 
+--- what mdl-prompt-open hands as model_name: the row picked in mdl-prompts
+derive mdl_prompt_open_hands_model_name
+    return encode['`mdl_prompts_picked`', 'url']
+
 --- mdl-prompt-open: shown while a row of mdl-prompts is picked
 derive mdl_prompt_open_showing
     return mdl_prompts_picked ne ''
@@ -431,7 +440,7 @@ derive mdl_prompt_open_showing
 view _mdl_prompt_open_while[]
     if not mdl_prompt_open_showing
         return stack[hidden = true, class = 'kit-gone']
-    return a['Open', href = '/models/`mdl_prompts_picked`', id = 'mdl-prompt-open', class = 'button kit-go']
+    return a['Open', href = '/models/`mdl_prompt_open_hands_model_name`', id = 'mdl-prompt-open', class = 'button kit-go']
 
 --- ---- the page ----
 
@@ -456,6 +465,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/models.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -465,6 +475,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_keep_the_models_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="mdl-models-empty"' in html[a], 'mdl-models-empty is shown']
     click[a, mdl_register_pressed]

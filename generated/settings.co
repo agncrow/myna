@@ -55,8 +55,11 @@ fn set_edit_pressed[]
         return
     editing = got
     if len[got] gt 0
-        set_name = '`got.name[0]`'
-        set_time_limit = [table_rows.whole_or['`got.limit[0]`', set_time_limit]][0]
+        set_name = ''
+        if got.name[0].ok
+            set_name = '`got.name[0]`'
+        if got.limit[0].ok
+            set_time_limit = [table_rows.whole_or['`got.limit[0]`', set_time_limit]][0]
 
 --- does save: custom code settings.save, when set-save is pressed
 fn set_save_pressed[]
@@ -72,25 +75,25 @@ fn set_save_pressed[]
 
 --- shows set-workspace: the workspace of kept
 view _set_workspace[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.workspace[0].ok
         return views.labelled['set-workspace', 'Workspace', '—']
     return views.labelled['set-workspace', 'Workspace', '`r.workspace[0]`']
 
 --- shows set-folder: the folder of kept
 view _set_folder[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.folder[0].ok
         return views.labelled['set-folder', 'The workspace\'s folder', '—']
     return views.labelled['set-folder', 'The workspace\'s folder', '`r.folder[0]`']
 
 --- shows set-limit: the limit of kept
 view _set_limit[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.limit[0].ok
         return views.labelled['set-limit', 'A run may take', '—']
     return views.labelled['set-limit', 'A run may take', '`r.limit[0]`']
 
 --- shows set-runner: the runner of kept
 view _set_runner[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.runner[0].ok
         return views.labelled['set-runner', 'Runs cells with', '—']
     return views.labelled['set-runner', 'Runs cells with', '`r.runner[0]`']
 
@@ -113,7 +116,8 @@ fn set_theme_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -269,6 +273,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/settings.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -278,6 +283,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_keep_the_settings_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="set-workspace"' in html[a], 'set-workspace is shown']
     click[a, set_edit_pressed]
@@ -287,6 +293,7 @@ test flow_keep_the_settings_runs_its_steps[]
     assert['id="set-saved"' in html[a], 'set-saved is shown']
 
 test flow_pick_the_theme_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="set-theme"' in html[a], 'set-theme is shown']
     change[a, 'set_theme', 'System']

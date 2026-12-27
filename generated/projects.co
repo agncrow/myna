@@ -299,37 +299,37 @@ fn proj_leave_pressed[]
 
 --- shows proj-ws-folder: the folder of ws
 view _proj_ws_folder[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.folder[0].ok
         return views.labelled['proj-ws-folder', 'Folder', '—']
     return views.labelled['proj-ws-folder', 'Folder', '`r.folder[0]`']
 
 --- shows proj-ws-projects: the projects of ws
 view _proj_ws_projects[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.projects[0].ok
         return views.stat['proj-ws-projects', 'Projects', '—']
     return views.stat['proj-ws-projects', 'Projects', '`r.projects[0]`']
 
 --- shows proj-ws-server: the server of ws
 view _proj_ws_server[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.server[0].ok
         return views.labelled['proj-ws-server', 'This server', '—']
     return views.labelled['proj-ws-server', 'This server', '`r.server[0]`']
 
 --- shows proj-folder: the folder of open-one
 view _proj_folder[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.folder[0].ok
         return views.labelled['proj-folder', 'Folder', '—']
     return views.labelled['proj-folder', 'Folder', '`r.folder[0]`']
 
 --- shows proj-data: the data of open-one
 view _proj_data[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.data[0].ok
         return views.labelled['proj-data', 'Data', '—']
     return views.labelled['proj-data', 'Data', '`r.data[0]`']
 
 --- shows proj-tables: the tables of open-one
 view _proj_tables[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.tables[0].ok
         return views.stat['proj-tables', 'Tables', '—']
     return views.stat['proj-tables', 'Tables', '`r.tables[0]`']
 
@@ -348,13 +348,13 @@ view _proj_programs[]
 
 --- shows proj-compile-state: the line of compiling
 view _proj_compile_state[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.labelled['proj-compile-state', 'Last compile', '—']
     return views.labelled['proj-compile-state', 'Last compile', '`r.line[0]`']
 
 --- shows proj-compile-log: the line of compile-log
 view _proj_compile_log[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.block['proj-compile-log', 'The compile\'s log', '']
     return views.block['proj-compile-log', 'The compile\'s log', '`r.line[0]`']
 
@@ -467,7 +467,7 @@ derive proj_ws_own_server_at
     asked = front
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.address[0].ok
         return ''
     return '`asked.address[0]`'
 
@@ -875,6 +875,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/projects.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -884,6 +885,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_keep_the_projects_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="proj-ws-folder"' in html[a], 'proj-ws-folder is shown']
     assert['id="proj-none"' in html[a], 'proj-none is shown']

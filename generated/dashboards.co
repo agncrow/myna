@@ -178,7 +178,9 @@ fn dashboard_list_changed[]
         return
     tab_moved = got
     if len[got] gt 0
-        dashboard_every = '`got.every[0]`'
+        dashboard_every = ''
+        if got.every[0].ok
+            dashboard_every = '`got.every[0]`'
     naming = frame.new[]
     editing = frame.new[]
     adding = frame.new[]
@@ -211,8 +213,12 @@ fn dashboard_create_pressed[]
         return
     created = got
     if len[got] gt 0
-        dashboard_list = '`got.name[0]`'
-        dashboard_every = '`got.every[0]`'
+        dashboard_list = ''
+        if got.name[0].ok
+            dashboard_list = '`got.name[0]`'
+        dashboard_every = ''
+        if got.every[0].ok
+            dashboard_every = '`got.every[0]`'
     naming = frame.new[]
     dashboard_name = ''
     board_names_rounds = board_names_rounds + 1
@@ -255,7 +261,9 @@ fn dashboard_params_pressed[]
         return
     editing = got
     if len[got] gt 0
-        dashboard_params_text = '`got.lines[0]`'
+        dashboard_params_text = ''
+        if got.lines[0].ok
+            dashboard_params_text = '`got.lines[0]`'
 
 --- does params-run: custom code dashboards.run_with, when dashboard-params-run is pressed
 fn dashboard_params_run_pressed[]
@@ -296,7 +304,9 @@ fn dashboard_params_defaults_pressed[]
         return
     editing = got
     if len[got] gt 0
-        dashboard_params_text = '`got.lines[0]`'
+        dashboard_params_text = ''
+        if got.lines[0].ok
+            dashboard_params_text = '`got.lines[0]`'
 
 --- does params-cancel: custom code dashboards.put_away, when dashboard-params-cancel is pressed
 fn dashboard_params_cancel_pressed[]
@@ -346,7 +356,9 @@ fn dashboard_add_tile_pressed[]
         return
     adding = got
     if len[got] gt 0
-        dashboard_add_query = '`got.query[0]`'
+        dashboard_add_query = ''
+        if got.query[0].ok
+            dashboard_add_query = '`got.query[0]`'
 
 --- does add: custom code dashboards.add_one, when dashboard-add is pressed
 fn dashboard_add_pressed[]
@@ -379,8 +391,12 @@ fn dashboard_remove_pressed[]
         return
     dropped = got
     if len[got] gt 0
-        dashboard_list = '`got.name[0]`'
-        dashboard_every = '`got.every[0]`'
+        dashboard_list = ''
+        if got.name[0].ok
+            dashboard_list = '`got.name[0]`'
+        dashboard_every = ''
+        if got.every[0].ok
+            dashboard_every = '`got.every[0]`'
     board_names_rounds = board_names_rounds + 1
     no_boards_rounds = no_boards_rounds + 1
     board_shown_rounds = board_shown_rounds + 1
@@ -400,7 +416,9 @@ fn dashboard_tile_earlier_pressed[]
         return
     moved = got
     if len[got] gt 0
-        dashboard_tiles_picked = '`got.tile[0]`'
+        dashboard_tiles_picked = ''
+        if got.tile[0].ok
+            dashboard_tiles_picked = '`got.tile[0]`'
     board_tiles_rounds = board_tiles_rounds + 1
     tile_bars_rounds = tile_bars_rounds + 1
     tile_cells_rounds = tile_cells_rounds + 1
@@ -417,7 +435,9 @@ fn dashboard_tile_later_pressed[]
         return
     moved = got
     if len[got] gt 0
-        dashboard_tiles_picked = '`got.tile[0]`'
+        dashboard_tiles_picked = ''
+        if got.tile[0].ok
+            dashboard_tiles_picked = '`got.tile[0]`'
     board_tiles_rounds = board_tiles_rounds + 1
     tile_bars_rounds = tile_bars_rounds + 1
     tile_cells_rounds = tile_cells_rounds + 1
@@ -434,7 +454,9 @@ fn dashboard_tile_remove_pressed[]
         return
     moved = got
     if len[got] gt 0
-        dashboard_tiles_picked = '`got.tile[0]`'
+        dashboard_tiles_picked = ''
+        if got.tile[0].ok
+            dashboard_tiles_picked = '`got.tile[0]`'
     board_tiles_rounds = board_tiles_rounds + 1
     tile_bars_rounds = tile_bars_rounds + 1
     tile_cells_rounds = tile_cells_rounds + 1
@@ -444,37 +466,38 @@ fn dashboard_list_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
 --- shows dashboard-about: the about of board-about
 view _dashboard_about[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.about[0].ok
         return views.labelled['dashboard-about', 'About', '—']
     return views.labelled['dashboard-about', 'About', '`r.about[0]`']
 
 --- shows dashboard-run-mode: the mode of board-program
 view _dashboard_run_mode[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.mode[0].ok
         return views.labelled['dashboard-run-mode', 'Compiled or interpreted', '—']
     return views.labelled['dashboard-run-mode', 'Compiled or interpreted', '`r.mode[0]`']
 
 --- shows dashboard-params-line: the params of board-program
 view _dashboard_params_line[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.params[0].ok
         return views.labelled['dashboard-params-line', 'Parameters given', '—']
     return views.labelled['dashboard-params-line', 'Parameters given', '`r.params[0]`']
 
 --- shows dashboard-last-run: the line of last-run
 view _dashboard_last_run[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.labelled['dashboard-last-run', 'last run', '—']
     return views.labelled['dashboard-last-run', 'last run', '`r.line[0]`']
 
 --- shows dashboard-output: the said of run-output
 view _dashboard_output[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.said[0].ok
         return views.block['dashboard-output', 'Run output', '']
     return views.block['dashboard-output', 'Run output', '`r.said[0]`']
 
@@ -483,7 +506,8 @@ fn dashboard_every_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -492,7 +516,8 @@ fn dashboard_add_query_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -501,14 +526,22 @@ fn dashboard_add_draw_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
+--- a cell of a tile of dashboard-tiles as words, none where it holds none
+fn dashboard_tiles_said[f, column, i]
+    xs = f.`column`
+    if xs[i].ok
+        return '`xs[i]`'
+    return ''
+
 --- shows dashboard-tiles: board-tiles as tiles, a card a row, each drawn by its draw
-view _dashboard_tiles_card[f, i, bars, cells, first]
-    k = '`f.tile[i]`'
-    drawn = '`f.draw[i]`'
+view _dashboard_tiles_card[f, i, held_bars, held_cells, first]
+    k = dashboard_tiles_said[f, 'tile', i]
+    drawn = dashboard_tiles_said[f, 'draw', i]
     did = ''
     if first and drawn eq 'bars'
         did = 'dashboard-tile-bars'
@@ -516,14 +549,14 @@ view _dashboard_tiles_card[f, i, bars, cells, first]
         did = 'dashboard-tile-number'
     if first and drawn eq 'table'
         did = 'dashboard-tile-table'
-    inside = views.tile_rows[views.tile_table[cells, k]]
+    inside = views.tile_rows[views.tile_table[held_cells, k]]
     if drawn eq 'bars'
-        inside = views.tile_bars[views.tile_labels[bars, k], views.tile_amounts[bars, k]]
+        inside = views.tile_bars[views.tile_labels[held_bars, k], views.tile_amounts[held_bars, k]]
     else if drawn eq 'number'
-        inside = views.tile_figure['`f.figure[i]`', '`f.said[i]`']
+        inside = views.tile_figure[dashboard_tiles_said[f, 'figure', i], dashboard_tiles_said[f, 'said', i]]
     mine = k eq dashboard_tiles_picked
-    heading = row[p[views.tile_title_words['`f.title[i]`', mine], weight = 'bold'], click = dashboard_tiles_chose[k], gap = 's', align = 'center', class = 'kit-tile-head']
-    return views.tile[heading, views.tile_drawn[did, drawn, '`f.problem[i]`', inside], '`f.caption[i]`', drawn, mine]
+    heading = row[p[views.tile_title_words[dashboard_tiles_said[f, 'title', i], mine], weight = 'bold'], click = dashboard_tiles_chose[k], gap = 's', align = 'center', class = 'kit-tile-head']
+    return views.tile[heading, views.tile_drawn[did, drawn, dashboard_tiles_said[f, 'problem', i], inside], dashboard_tiles_said[f, 'caption', i], drawn, mine]
 
 view _dashboard_tiles[]
     asked = board_tiles
@@ -531,11 +564,11 @@ view _dashboard_tiles[]
         return views.refused['board-tiles could not be asked', '`asked.reason`']
     if len[asked] eq 0
         return p['No tiles yet: Add tile shows a saved query here, or Pin one from the Query page.', color = 'muted', size = 's', id = 'dashboard-tiles']
-    bars = tile_bars
-    cells = tile_cells
+    held_bars = tile_bars
+    held_cells = tile_cells
     firsts = views.tile_firsts[views.tile_texts[asked, 'draw']]
     cards = for i in range[len[asked]]
-        _dashboard_tiles_card[asked, i, bars, cells, firsts[i]]
+        _dashboard_tiles_card[asked, i, held_bars, held_cells, firsts[i]]
     return views.tile_grid['dashboard-tiles', cards]
 
 --- a tile of dashboard-tiles pressed: it is the tile picked
@@ -543,11 +576,24 @@ fn dashboard_tiles_chose[k]
     dashboard_tiles_picked = '`k`'
 
 --- the tile picked in dashboard-tiles, none where none is
+fn dashboard_tiles_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.tile[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
 derive dashboard_tiles_row
     f = board_tiles
     if not f.ok
         return f
-    return f[f.tile eq dashboard_tiles_picked]
+    return dashboard_tiles_row_of[f, dashboard_tiles_picked]
 
 --- ---- flow open-a-dashboard: The page opens on the dashboard its address names, else the first ----
 
@@ -559,8 +605,12 @@ fn open_a_dashboard_opened_on_opening[]
         return
     opening = got
     if len[got] gt 0
-        dashboard_list = '`got.name[0]`'
-        dashboard_every = '`got.every[0]`'
+        dashboard_list = ''
+        if got.name[0].ok
+            dashboard_list = '`got.name[0]`'
+        dashboard_every = ''
+        if got.every[0].ok
+            dashboard_every = '`got.every[0]`'
 
 --- the page opened: each timer that runs from the start counts from now, and each action that runs as the page opens runs
 fn opened[]
@@ -658,9 +708,9 @@ derive dashboard_program_hands_current
     asked = board_program
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.program[0].ok
         return ''
-    return '`asked.program[0]`'
+    return encode['`asked.program[0]`', 'url']
 
 --- dashboard-program: shown while board-program has rows
 derive dashboard_program_showing
@@ -1110,6 +1160,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/dashboards.yaml'
     a = app[render, wide = true, init = opened]
     m = app[render, width = 390, wide = true, init = opened]
@@ -1119,6 +1170,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_keep_the_dashboards_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true, init = opened]
     assert['id="dashboard-first-new"' in html[a], 'dashboard-first-new is shown']
     click[a, dashboard_new_pressed]

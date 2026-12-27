@@ -74,7 +74,7 @@ fn job_run_close_pressed[]
 
 --- shows job-scheduler-state: the line of scheduler-state
 view _job_scheduler_state[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.labelled['job-scheduler-state', 'Scheduler', '—']
     return views.labelled['job-scheduler-state', 'Scheduler', '`r.line[0]`']
 
@@ -138,7 +138,7 @@ derive job_runs_row
 
 --- shows job-run-output: the output of run-output
 view _job_run_output[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.output[0].ok
         return views.block['job-run-output', 'Output', '']
     return views.block['job-run-output', 'Output', '`r.output[0]`']
 
@@ -236,6 +236,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/jobs.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -245,6 +246,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_run_the_jobs_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="job-scheduler-state"' in html[a], 'job-scheduler-state is shown']
     assert['id="job-scheduler-start"' in html[a], 'job-scheduler-start is shown']

@@ -189,7 +189,9 @@ fn mdl_about_edit_pressed[]
         return
     editing = got
     if len[got] gt 0
-        mdl_about_field = '`got.note[0]`'
+        mdl_about_field = ''
+        if got.note[0].ok
+            mdl_about_field = '`got.note[0]`'
 
 --- does save-about: custom code models.save_about, when mdl-about-save is pressed
 fn mdl_about_save_pressed[]
@@ -223,7 +225,9 @@ fn mdl_delete_version_pressed[]
         return
     deleted = got
     if len[got] gt 0
-        mdl_versions_picked = '`got.version[0]`'
+        mdl_versions_picked = ''
+        if got.version[0].ok
+            mdl_versions_picked = '`got.version[0]`'
     info_rounds = info_rounds + 1
     versions_rounds = versions_rounds + 1
     no_versions_rounds = no_versions_rounds + 1
@@ -292,25 +296,25 @@ fn mdl_fill_pressed[]
 
 --- shows mdl-missing: the line of missing
 view _mdl_missing[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['mdl-missing', 'No such model']
     return views.words['mdl-missing', '`r.line[0]`']
 
 --- shows mdl-name: the name of info
 view _mdl_name[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.name[0].ok
         return views.words['mdl-name', 'Model']
     return views.words['mdl-name', '`r.name[0]`']
 
 --- shows mdl-kind: the line of info
 view _mdl_kind[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['mdl-kind', 'Kind and versions']
     return views.words['mdl-kind', '`r.line[0]`']
 
 --- shows mdl-about: the note of described
 view _mdl_about[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.note[0].ok
         return views.labelled['mdl-about', 'Description', '—']
     return views.labelled['mdl-about', 'Description', '`r.note[0]`']
 
@@ -368,13 +372,13 @@ derive mdl_versions_row
 
 --- shows mdl-version-missing: the line of version-missing
 view _mdl_version_missing[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['mdl-version-missing', 'No such version']
     return views.words['mdl-version-missing', '`r.line[0]`']
 
 --- shows mdl-stage-now: the stage of opened
 view _mdl_stage_now[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.stage[0].ok
         return views.stat['mdl-stage-now', 'Stage now', '—']
     return views.stat['mdl-stage-now', 'Stage now', '`r.stage[0]`']
 
@@ -383,7 +387,8 @@ fn mdl_stage_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -435,55 +440,55 @@ derive mdl_aliases_row
 
 --- shows mdl-source: the source of opened
 view _mdl_source[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.source[0].ok
         return views.labelled['mdl-source', 'Source', '—']
     return views.labelled['mdl-source', 'Source', '`r.source[0]`']
 
 --- shows mdl-mlmodel: the text of mlmodel
 view _mdl_mlmodel[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.text[0].ok
         return views.block['mdl-mlmodel', 'MLmodel', '']
     return views.block['mdl-mlmodel', 'MLmodel', '`r.text[0]`']
 
 --- shows mdl-not-servable: the line of not-servable
 view _mdl_not_servable[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['mdl-not-servable', 'This version holds no Crow model']
     return views.words['mdl-not-servable', '`r.line[0]`']
 
 --- shows mdl-serve-route: the route of servable
 view _mdl_serve_route[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.route[0].ok
         return views.words['mdl-serve-route', 'Serving route']
     return views.words['mdl-serve-route', '`r.route[0]`']
 
 --- shows mdl-input-hint: the hint of servable
 view _mdl_input_hint[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.hint[0].ok
         return views.words['mdl-input-hint', 'Empty asks one row of the signature\'s columns']
     return views.words['mdl-input-hint', '`r.hint[0]`']
 
 --- shows mdl-template: the template of prompt
 view _mdl_template[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.template[0].ok
         return views.block['mdl-template', 'Template', '']
     return views.block['mdl-template', 'Template', '`r.template[0]`']
 
 --- shows mdl-variables: the variables of prompt
 view _mdl_variables[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.variables[0].ok
         return views.words['mdl-variables', 'Variables']
     return views.words['mdl-variables', '`r.variables[0]`']
 
 --- shows mdl-answer: the text of answered
 view _mdl_answer[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.text[0].ok
         return views.block['mdl-answer', 'Answer', '']
     return views.block['mdl-answer', 'Answer', '`r.text[0]`']
 
 --- shows mdl-not-answered: the text of unanswered
 view _mdl_not_answered[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.text[0].ok
         return views.block['mdl-not-answered', 'Not answered', '']
     return views.block['mdl-not-answered', 'Not answered', '`r.text[0]`']
 
@@ -776,9 +781,9 @@ derive mdl_version_run_hands_run
     asked = opened
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.run[0].ok
         return ''
-    return '`asked.run[0]`'
+    return encode['`asked.run[0]`', 'url']
 
 --- mdl-version-run: shown while from-run has rows
 derive mdl_version_run_showing
@@ -1042,6 +1047,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/model.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -1051,5 +1057,6 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_read_a_model_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="mdl-missing"' in html[a], 'mdl-missing is shown']

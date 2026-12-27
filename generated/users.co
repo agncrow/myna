@@ -345,13 +345,14 @@ fn usr_token_user_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.user[i]`']
+        if f.user[i].ok
+            found = push[found, '`f.user[i]`']
         i = i + 1
     return found
 
 --- shows usr-token-made: the token of token-shown
 view _usr_token_made[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.token[0].ok
         return views.labelled['usr-token-made', 'The token — copy it now', '—']
     return views.labelled['usr-token-made', 'The token — copy it now', '`r.token[0]`']
 
@@ -405,7 +406,8 @@ fn usr_new_role_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -909,6 +911,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/users.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -918,6 +921,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_keep_the_users_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="usr-none"' in html[a], 'usr-none is shown']
     click[a, usr_add_pressed]

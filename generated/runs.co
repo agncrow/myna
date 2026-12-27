@@ -177,7 +177,9 @@ fn run_note_add_pressed[]
         return
     editing = got
     if len[got] gt 0
-        run_note_field = '`got.note[0]`'
+        run_note_field = ''
+        if got.note[0].ok
+            run_note_field = '`got.note[0]`'
 
 --- does edit-note: custom code runs.editing, when run-note-edit is pressed
 fn run_note_edit_pressed[]
@@ -187,7 +189,9 @@ fn run_note_edit_pressed[]
         return
     editing = got
     if len[got] gt 0
-        run_note_field = '`got.note[0]`'
+        run_note_field = ''
+        if got.note[0].ok
+            run_note_field = '`got.note[0]`'
 
 --- does save-note: custom code runs.save_note, when run-note-save is pressed
 fn run_note_save_pressed[]
@@ -229,61 +233,64 @@ fn run_up_pressed[]
 
 --- shows run-missing: the line of missing
 view _run_missing[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['run-missing', 'No such run']
     return views.words['run-missing', '`r.line[0]`']
 
 --- shows run-name: the name of run-info
 view _run_name[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.name[0].ok
         return views.words['run-name', 'Run']
     return views.words['run-name', '`r.name[0]`']
 
 --- shows run-where: the where of run-info
 view _run_where[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.where[0].ok
         return views.words['run-where', 'Experiment and run id']
     return views.words['run-where', '`r.where[0]`']
 
 --- shows run-status: the status of run-info
 view _run_status[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.status[0].ok
         return views.stat['run-status', 'Status', '—']
-    return views.toned_stat['run-status', 'Status', '`r.status[0]`', cells.tone_named['`r.status_tone[0]`']]
+    tone = 'plain'
+    if r.status_tone[0].ok
+        tone = cells.tone_named['`r.status_tone[0]`']
+    return views.toned_stat['run-status', 'Status', '`r.status[0]`', tone]
 
 --- shows run-started: the started of run-info
 view _run_started[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.started[0].ok
         return views.stat['run-started', 'Started', '—']
     return views.stat['run-started', 'Started', '`r.started[0]`']
 
 --- shows run-duration: the duration of run-info
 view _run_duration[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.duration[0].ok
         return views.stat['run-duration', 'Duration', '—']
     return views.stat['run-duration', 'Duration', '`r.duration[0]`']
 
 --- shows run-user: the user of run-info
 view _run_user[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.user[0].ok
         return views.stat['run-user', 'User', '—']
     return views.stat['run-user', 'User', '`r.user[0]`']
 
 --- shows run-source: the source of run-info
 view _run_source[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.source[0].ok
         return views.stat['run-source', 'Source', '—']
     return views.stat['run-source', 'Source', '`r.source[0]`']
 
 --- shows run-lifecycle: the lifecycle of run-info
 view _run_lifecycle[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.lifecycle[0].ok
         return views.stat['run-lifecycle', 'Lifecycle', '—']
     return views.stat['run-lifecycle', 'Lifecycle', '`r.lifecycle[0]`']
 
 --- shows run-files: the files of run-info
 view _run_files[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.files[0].ok
         return views.stat['run-files', 'Files', '—']
     return views.stat['run-files', 'Files', '`r.files[0]`']
 
@@ -292,13 +299,14 @@ fn run_tab_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
 --- shows run-note: the note of described
 view _run_note[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.note[0].ok
         return views.words['run-note', 'Description']
     return views.words['run-note', '`r.note[0]`']
 
@@ -401,7 +409,8 @@ fn run_axis_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -419,7 +428,7 @@ view _run_charts[]
 
 --- shows run-folder: the folder of folder
 view _run_folder[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.folder[0].ok
         return views.labelled['run-folder', 'Folder', '—']
     return views.labelled['run-folder', 'Folder', '`r.folder[0]`']
 
@@ -472,13 +481,13 @@ derive run_file_list_row
 
 --- shows run-file-name: the file of opened
 view _run_file_name[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.file[0].ok
         return views.labelled['run-file-name', 'File', '—']
     return views.labelled['run-file-name', 'File', '`r.file[0]`']
 
 --- shows run-file-text: the text of opened-text
 view _run_file_text[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.text[0].ok
         return views.block['run-file-text', 'File text', '']
     return views.block['run-file-text', 'File text', '`r.text[0]`']
 
@@ -570,9 +579,9 @@ derive run_compare_with_hands_exp_list
     asked = run_info
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.experiment[0].ok
         return ''
-    return '`asked.experiment[0]`'
+    return encode['`asked.experiment[0]`', 'url']
 
 --- run-compare-with: shown while run-info has rows
 derive run_compare_with_showing
@@ -651,9 +660,9 @@ derive run_parent_hands_run
     asked = run_info
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.parent[0].ok
         return ''
-    return '`asked.parent[0]`'
+    return encode['`asked.parent[0]`', 'url']
 
 --- run-parent: shown while parent has rows
 derive run_parent_showing
@@ -1125,9 +1134,9 @@ derive run_all_runs_hands_exp_list
     asked = run_info
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.experiment[0].ok
         return ''
-    return '`asked.experiment[0]`'
+    return encode['`asked.experiment[0]`', 'url']
 
 view render[]
     return workbench.screen['Runs', 'Runs', _top[], _body[]]
@@ -1136,6 +1145,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/runs.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -1145,5 +1155,6 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_read_a_run_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="run-missing"' in html[a], 'run-missing is shown']

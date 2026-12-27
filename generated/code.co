@@ -239,9 +239,15 @@ fn code_tree_pressed[one]
         return
     opened = got
     if len[got] gt 0
-        current = '`got.current[0]`'
-        tabbed = '`got.tabbed[0]`'
-        closed = '`got.closed[0]`'
+        current = ''
+        if got.current[0].ok
+            current = '`got.current[0]`'
+        tabbed = ''
+        if got.tabbed[0].ok
+            tabbed = '`got.tabbed[0]`'
+        closed = ''
+        if got.closed[0].ok
+            closed = '`got.closed[0]`'
     editing = frame.new[]
     as_text = frame.new[]
     text_editing = frame.new[]
@@ -262,9 +268,15 @@ fn code_tabs_pressed[one]
         return
     opened = got
     if len[got] gt 0
-        current = '`got.current[0]`'
-        tabbed = '`got.tabbed[0]`'
-        closed = '`got.closed[0]`'
+        current = ''
+        if got.current[0].ok
+            current = '`got.current[0]`'
+        tabbed = ''
+        if got.tabbed[0].ok
+            tabbed = '`got.tabbed[0]`'
+        closed = ''
+        if got.closed[0].ok
+            closed = '`got.closed[0]`'
     editing = frame.new[]
     as_text = frame.new[]
     text_editing = frame.new[]
@@ -284,9 +296,15 @@ fn code_tab_close_pressed[]
         return
     opened = got
     if len[got] gt 0
-        current = '`got.current[0]`'
-        tabbed = '`got.tabbed[0]`'
-        closed = '`got.closed[0]`'
+        current = ''
+        if got.current[0].ok
+            current = '`got.current[0]`'
+        tabbed = ''
+        if got.tabbed[0].ok
+            tabbed = '`got.tabbed[0]`'
+        closed = ''
+        if got.closed[0].ok
+            closed = '`got.closed[0]`'
     editing = frame.new[]
     as_text = frame.new[]
     text_editing = frame.new[]
@@ -326,12 +344,24 @@ fn code_notebook_create_pressed[]
         return
     editing = got
     if len[got] gt 0
-        current = '`got.current[0]`'
-        tabbed = '`got.tabbed[0]`'
-        closed = '`got.closed[0]`'
-        naming = '`got.naming[0]`'
-        code_cell_editor = '`got.source[0]`'
-        code_cells_picked = '`got.at[0]`'
+        current = ''
+        if got.current[0].ok
+            current = '`got.current[0]`'
+        tabbed = ''
+        if got.tabbed[0].ok
+            tabbed = '`got.tabbed[0]`'
+        closed = ''
+        if got.closed[0].ok
+            closed = '`got.closed[0]`'
+        naming = ''
+        if got.naming[0].ok
+            naming = '`got.naming[0]`'
+        code_cell_editor = ''
+        if got.source[0].ok
+            code_cell_editor = '`got.source[0]`'
+        code_cells_picked = ''
+        if got.at[0].ok
+            code_cells_picked = '`got.at[0]`'
     code_notebook_name = ''
     as_text = frame.new[]
     text_editing = frame.new[]
@@ -389,9 +419,15 @@ fn code_file_create_pressed[]
         return
     opened = got
     if len[got] gt 0
-        current = '`got.current[0]`'
-        tabbed = '`got.tabbed[0]`'
-        closed = '`got.closed[0]`'
+        current = ''
+        if got.current[0].ok
+            current = '`got.current[0]`'
+        tabbed = ''
+        if got.tabbed[0].ok
+            tabbed = '`got.tabbed[0]`'
+        closed = ''
+        if got.closed[0].ok
+            closed = '`got.closed[0]`'
     creating = frame.new[]
     code_file_path = ''
     editing = frame.new[]
@@ -414,9 +450,15 @@ fn code_delete_file_pressed[]
         return
     opened = got
     if len[got] gt 0
-        current = '`got.current[0]`'
-        tabbed = '`got.tabbed[0]`'
-        closed = '`got.closed[0]`'
+        current = ''
+        if got.current[0].ok
+            current = '`got.current[0]`'
+        tabbed = ''
+        if got.tabbed[0].ok
+            tabbed = '`got.tabbed[0]`'
+        closed = ''
+        if got.closed[0].ok
+            closed = '`got.closed[0]`'
     editing = frame.new[]
     as_text = frame.new[]
     text_editing = frame.new[]
@@ -548,8 +590,12 @@ fn code_cell_edit_pressed[]
         return
     editing = got
     if len[got] gt 0
-        code_cell_editor = '`got.source[0]`'
-        code_cells_picked = '`got.at[0]`'
+        code_cell_editor = ''
+        if got.source[0].ok
+            code_cell_editor = '`got.source[0]`'
+        code_cells_picked = ''
+        if got.at[0].ok
+            code_cells_picked = '`got.at[0]`'
     cells_v_rounds = cells_v_rounds + 1
 
 --- does up: custom code code.moved_up, when code-cell-up is pressed
@@ -564,7 +610,9 @@ fn code_cell_up_pressed[]
         return
     moved = got
     if len[got] gt 0
-        code_cells_picked = '`got.at[0]`'
+        code_cells_picked = ''
+        if got.at[0].ok
+            code_cells_picked = '`got.at[0]`'
     editing = frame.new[]
     ran = frame.new[]
     cells_v_rounds = cells_v_rounds + 1
@@ -581,7 +629,9 @@ fn code_cell_down_pressed[]
         return
     moved = got
     if len[got] gt 0
-        code_cells_picked = '`got.at[0]`'
+        code_cells_picked = ''
+        if got.at[0].ok
+            code_cells_picked = '`got.at[0]`'
     editing = frame.new[]
     ran = frame.new[]
     cells_v_rounds = cells_v_rounds + 1
@@ -618,7 +668,9 @@ fn code_cell_delete_pressed[]
         return
     moved = got
     if len[got] gt 0
-        code_cells_picked = '`got.at[0]`'
+        code_cells_picked = ''
+        if got.at[0].ok
+            code_cells_picked = '`got.at[0]`'
     editing = frame.new[]
     ran = frame.new[]
     cells_v_rounds = cells_v_rounds + 1
@@ -633,8 +685,12 @@ fn code_add_cell_pressed[]
         return
     editing = got
     if len[got] gt 0
-        code_cell_editor = '`got.source[0]`'
-        code_cells_picked = '`got.at[0]`'
+        code_cell_editor = ''
+        if got.source[0].ok
+            code_cell_editor = '`got.source[0]`'
+        code_cells_picked = ''
+        if got.at[0].ok
+            code_cells_picked = '`got.at[0]`'
     ran = frame.new[]
     cells_v_rounds = cells_v_rounds + 1
     about_rounds = about_rounds + 1
@@ -648,7 +704,9 @@ fn code_text_edit_pressed[]
         return
     text_editing = got
     if len[got] gt 0
-        code_text_editor = '`got.text[0]`'
+        code_text_editor = ''
+        if got.text[0].ok
+            code_text_editor = '`got.text[0]`'
 
 --- does text-save: custom code code.save_text, when code-text-save is pressed
 fn code_text_save_pressed[]
@@ -803,7 +861,8 @@ fn code_tree_entries[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.path[i]`']
+        if f.path[i].ok
+            found = push[found, '`f.path[i]`']
         i = i + 1
     return found
 
@@ -816,11 +875,11 @@ view _code_tree[]
     asked = tree
     if not asked.ok
         return stack[p['Files', color = 'muted', size = 'xs'], views.refused['tree could not be asked', '`asked.reason`'], id = 'code-tree', gap = 'xs', class = 'kit-list']
-    said = code_tree_entries[asked]
-    if len[said] eq 0
-        return views.entries['code-tree', 'Files', said, 'No files yet']
-    made = for i in range[len[said]]
-        _code_tree_entry[said[i], i + 1]
+    words = code_tree_entries[asked]
+    if len[words] eq 0
+        return views.entries['code-tree', 'Files', words, 'No files yet']
+    made = for i in range[len[words]]
+        _code_tree_entry[words[i], i + 1]
     return views.pressed_entries['code-tree', 'Files', made]
 
 --- the entries of code-tabs: the path of tabs, an entry a row
@@ -828,7 +887,8 @@ fn code_tabs_entries[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.path[i]`']
+        if f.path[i].ok
+            found = push[found, '`f.path[i]`']
         i = i + 1
     return found
 
@@ -841,16 +901,16 @@ view _code_tabs[]
     asked = tabs_v
     if not asked.ok
         return stack[p['Open files', color = 'muted', size = 'xs'], views.refused['tabs could not be asked', '`asked.reason`'], id = 'code-tabs', gap = 'xs', class = 'kit-list']
-    said = code_tabs_entries[asked]
-    if len[said] eq 0
-        return views.entries['code-tabs', 'Open files', said, 'Nothing to show yet']
-    made = for i in range[len[said]]
-        _code_tabs_entry[said[i], i + 1]
+    words = code_tabs_entries[asked]
+    if len[words] eq 0
+        return views.entries['code-tabs', 'Open files', words, 'Nothing to show yet']
+    made = for i in range[len[words]]
+        _code_tabs_entry[words[i], i + 1]
     return views.pressed_entries['code-tabs', 'Open files', made]
 
 --- shows code-file: the title of shown
 view _code_file[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.title[0].ok
         return views.words['code-file', 'File name · kind']
     return views.words['code-file', '`r.title[0]`']
 
@@ -859,7 +919,7 @@ derive code_view_switch_words
     asked = switch
     if not asked.ok
         return 'As text / As cells'
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.words[0].ok
         return 'As text / As cells'
     return '`asked.words[0]`'
 
@@ -868,7 +928,8 @@ fn code_schedule_entries[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.words[i]`']
+        if f.words[i].ok
+            found = push[found, '`f.words[i]`']
         i = i + 1
     return found
 
@@ -881,16 +942,16 @@ view _code_schedule[]
     asked = schedule_choices
     if not asked.ok
         return stack[p['Schedule', color = 'muted', size = 'xs'], views.refused['schedule-choices could not be asked', '`asked.reason`'], id = 'code-schedule', gap = 'xs', class = 'kit-list']
-    said = code_schedule_entries[asked]
-    if len[said] eq 0
-        return views.entries['code-schedule', 'Schedule', said, 'Nothing to show yet']
-    made = for i in range[len[said]]
-        _code_schedule_entry[said[i], i + 1]
+    words = code_schedule_entries[asked]
+    if len[words] eq 0
+        return views.entries['code-schedule', 'Schedule', words, 'Nothing to show yet']
+    made = for i in range[len[words]]
+        _code_schedule_entry[words[i], i + 1]
     return views.pressed_entries['code-schedule', 'Schedule', made]
 
 --- shows code-run-note: the line of run-note
 view _code_run_note[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['code-run-note', 'Last run of the cells']
     return views.words['code-run-note', '`r.line[0]`']
 
@@ -904,12 +965,12 @@ view _code_cells_card[f, i, first]
     k = '`f.at[i]`'
     mine = k eq code_cells_picked
     words = views.code_cell_words['`f.number[i]`', '`f.status[i]`', '`f.took[i]`', mine]
-    said = '`f.output[i]`'
+    held = '`f.output[i]`'
     if '`f.editing[i]`' eq 'true'
-        return views.code_cell[_code_cells_head[words, k, 'code-cell-editing'], div[p['Cell editor', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], stack[widget['editor', props = map[text = code_cell_editor, mode = 'cell'], on = map[change = code_cell_editor_change, save = code_cell_editor_save, run = code_cell_editor_run, whole = code_cell_editor_whole]], class = 'code'], id = 'code-cell-editor', class = 'kit-code-editor'], views.code_output['', said], mine]
+        return views.code_cell[_code_cells_head[words, k, 'code-cell-editing'], div[p['Cell editor', color = 'muted', size = 'xs', weight = 'bold', class = 'code-caption'], stack[widget['editor', props = map[text = code_cell_editor, mode = 'cell'], on = map[change = code_cell_editor_change, save = code_cell_editor_save, run = code_cell_editor_run, whole = code_cell_editor_whole]], class = 'code'], id = 'code-cell-editor', class = 'kit-code-editor'], views.code_output['', held], mine]
     if first
-        return views.code_cell[_code_cells_head[words, k, 'code-cell-status'], views.code_source['code-cell-source', '`f.source[i]`'], views.code_output['code-cell-output', said], mine]
-    return views.code_cell[_code_cells_head[words, k, ''], views.code_source['', '`f.source[i]`'], views.code_output['', said], mine]
+        return views.code_cell[_code_cells_head[words, k, 'code-cell-status'], views.code_source['code-cell-source', '`f.source[i]`'], views.code_output['code-cell-output', held], mine]
+    return views.code_cell[_code_cells_head[words, k, ''], views.code_source['', '`f.source[i]`'], views.code_output['', held], mine]
 
 view _code_cells[]
     asked = cells_v
@@ -927,75 +988,88 @@ fn code_cells_chose[k]
     code_cells_picked = '`k`'
 
 --- the cell picked in code-cells, none where none is
+fn code_cells_row_of[f, picked]
+    if len[f] eq 0
+        return f
+    marks = [false]
+    marks = slice[marks, 0, 0]
+    i = 0
+    while i lt len[f]
+        marks = push[marks, '`f.at[i]`' eq picked]
+        i = i + 1
+    g = f
+    g._picked = marks
+    return g[g._picked eq true]
+
 derive code_cells_row
     f = cells_v
     if not f.ok
         return f
-    return f[f.at eq code_cells_picked]
+    return code_cells_row_of[f, code_cells_picked]
 
 --- shows code-text-label: the line of text-state
 view _code_text_label[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['code-text-label', 'text / editing']
     return views.words['code-text-label', '`r.line[0]`']
 
 --- shows code-text: the text of file-text
 view _code_text[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.text[0].ok
         return views.listing['code-text', 'File text', '', false]
-    return views.listing['code-text', 'File text', '`r.text[0]`', '`r.crow[0]`' eq 'true']
+    return views.listing['code-text', 'File text', '`r.text[0]`', r.crow[0].ok and '`r.crow[0]`' eq 'true']
 
 --- shows code-console-for: the what of console
 view _code_console_for[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.what[0].ok
         return views.wrapped_words['code-console-for', 'What was run']
     return views.wrapped_words['code-console-for', '`r.what[0]`']
 
 --- shows code-console: the said of console
 view _code_console[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.said[0].ok
         return views.wrapped_block['code-console', 'Console output', '']
     return views.wrapped_block['code-console', 'Console output', '`r.said[0]`']
 
 --- shows code-about-path: the path of about
 view _code_about_path[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.path[0].ok
         return views.labelled['code-about-path', 'Path', '—']
     return views.labelled['code-about-path', 'Path', '`r.path[0]`']
 
 --- shows code-about-cells: the cells of about
 view _code_about_cells[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.cells[0].ok
         return views.labelled['code-about-cells', 'Cells', '—']
     return views.labelled['code-about-cells', 'Cells', '`r.cells[0]`']
 
 --- shows code-about-versions: the versions of about
 view _code_about_versions[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.versions[0].ok
         return views.labelled['code-about-versions', 'Versions', '—']
     return views.labelled['code-about-versions', 'Versions', '`r.versions[0]`']
 
 --- shows code-about-reads: the reads of about
 view _code_about_reads[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.reads[0].ok
         return views.labelled['code-about-reads', 'Reads', '—']
     return views.labelled['code-about-reads', 'Reads', '`r.reads[0]`']
 
 --- shows code-about-writes: the writes of about
 view _code_about_writes[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.writes[0].ok
         return views.labelled['code-about-writes', 'Writes', '—']
     return views.labelled['code-about-writes', 'Writes', '`r.writes[0]`']
 
 --- shows code-about-schedule: the schedule of about
 view _code_about_schedule[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.schedule[0].ok
         return views.labelled['code-about-schedule', 'Schedule', '—']
     return views.labelled['code-about-schedule', 'Schedule', '`r.schedule[0]`']
 
 --- shows code-about-last-run: the last_run of about
 view _code_about_last_run[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.last_run[0].ok
         return views.labelled['code-about-last-run', 'Last run', '—']
     return views.labelled['code-about-last-run', 'Last run', '`r.last_run[0]`']
 
@@ -1004,7 +1078,8 @@ fn code_variables_entries[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.pair[i]`']
+        if f.pair[i].ok
+            found = push[found, '`f.pair[i]`']
         i = i + 1
     return found
 
@@ -1013,8 +1088,8 @@ view _code_variables[]
     asked = variables
     if not asked.ok
         return stack[p['Variables', color = 'muted', size = 'xs'], views.refused['variables could not be asked', '`asked.reason`'], id = 'code-variables', gap = 'xs', class = 'kit-list']
-    said = code_variables_entries[asked]
-    return views.entries['code-variables', 'Variables', said, 'Run the cells to see the names they leave']
+    words = code_variables_entries[asked]
+    return views.entries['code-variables', 'Variables', words, 'Run the cells to see the names they leave']
 
 --- shows code-runs: runs as the design names and formats its columns
 --- (and marks the row picked: its run is code_runs_picked)
@@ -1108,25 +1183,25 @@ derive code_versions_row
 
 --- shows code-run-title: the title of run-shown
 view _code_run_title[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.title[0].ok
         return views.words['code-run-title', 'Run']
     return views.words['code-run-title', '`r.title[0]`']
 
 --- shows code-run-output: the said of run-shown
 view _code_run_output[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.said[0].ok
         return views.wrapped_block['code-run-output', 'Run output', '']
     return views.wrapped_block['code-run-output', 'Run output', '`r.said[0]`']
 
 --- shows code-git-branch: the branch of git-in
 view _code_git_branch[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.branch[0].ok
         return views.labelled['code-git-branch', 'Branch', '—']
     return views.labelled['code-git-branch', 'Branch', '`r.branch[0]`']
 
 --- shows code-git-changes: the changes of git-in
 view _code_git_changes[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.changes[0].ok
         return views.block['code-git-changes', 'Changes', '']
     return views.block['code-git-changes', 'Changes', '`r.changes[0]`']
 
@@ -2225,6 +2300,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/code.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -2234,6 +2310,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_keep_the_code_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="code-tree"' in html[a], 'code-tree is shown']
     click[a, code_new_notebook_pressed]

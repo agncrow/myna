@@ -250,7 +250,9 @@ fn exp_create_pressed[]
         return
     created = got
     if len[got] gt 0
-        exp_list_picked = '`got.id[0]`'
+        exp_list_picked = ''
+        if got.id[0].ok
+            exp_list_picked = '`got.id[0]`'
     naming = frame.new[]
     exp_new_name = ''
     exp_runs_picked = ''
@@ -279,7 +281,9 @@ fn exp_rename_pressed[]
         return
     renaming = got
     if len[got] gt 0
-        exp_rename_name = '`got.name[0]`'
+        exp_rename_name = ''
+        if got.name[0].ok
+            exp_rename_name = '`got.name[0]`'
 
 --- does rename-save: custom code experiments.rename, when exp-rename-save is pressed
 fn exp_rename_save_pressed[]
@@ -312,7 +316,9 @@ fn exp_delete_pressed[]
         return
     left = got
     if len[got] gt 0
-        exp_list_picked = '`got.id[0]`'
+        exp_list_picked = ''
+        if got.id[0].ok
+            exp_list_picked = '`got.id[0]`'
     exp_runs_picked = ''
     listed_rounds = listed_rounds + 1
     none_yet_rounds = none_yet_rounds + 1
@@ -458,13 +464,13 @@ derive exp_list_row
 
 --- shows exp-name: the name of shown
 view _exp_name[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.name[0].ok
         return views.words['exp-name', 'Experiment']
     return views.words['exp-name', '`r.name[0]`']
 
 --- shows exp-id: the id of shown
 view _exp_id[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.id[0].ok
         return views.labelled['exp-id', 'Experiment id', '—']
     return views.labelled['exp-id', 'Experiment id', '`r.id[0]`']
 
@@ -473,25 +479,26 @@ fn exp_tab_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
 --- shows exp-problem: the line of problem
 view _exp_problem[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['exp-problem', 'Why the filter failed']
     return views.words['exp-problem', '`r.line[0]`']
 
 --- shows exp-picked: the line of picked-count
 view _exp_picked[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['exp-picked', 'picked']
     return views.words['exp-picked', '`r.line[0]`']
 
 --- shows exp-runs-empty: the line of no-runs
 view _exp_runs_empty[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['exp-runs-empty', 'No runs yet']
     return views.words['exp-runs-empty', '`r.line[0]`']
 
@@ -500,10 +507,10 @@ view _exp_runs_empty[r]
 fn exp_runs_shown[f, picked]
     marks = [false]
     marks = slice[marks, 0, 0]
-    chosen = split[picked, ',']
+    xs = split[picked, ',']
     i = 0
     while i lt len[f]
-        marks = push[marks, '`f.id[i]`' in chosen]
+        marks = push[marks, '`f.id[i]`' in xs]
         i = i + 1
     g = f
     g._picked = marks
@@ -526,13 +533,13 @@ view _exp_runs[]
 fn exp_runs_chose[k]
     held = slice[[''], 0, 0]
     was = false
-    chosen = split[exp_runs_picked, ',']
+    xs = split[exp_runs_picked, ',']
     i = 0
-    while i lt len[chosen]
-        if chosen[i] eq '`k`'
+    while i lt len[xs]
+        if xs[i] eq '`k`'
             was = true
-        else if chosen[i] ne ''
-            held = push[held, chosen[i]]
+        else if xs[i] ne ''
+            held = push[held, xs[i]]
         i = i + 1
     if not was
         held = push[held, '`k`']
@@ -544,10 +551,10 @@ fn exp_runs_row_of[f, picked]
         return f
     marks = [false]
     marks = slice[marks, 0, 0]
-    chosen = split[picked, ',']
+    xs = split[picked, ',']
     i = 0
     while i lt len[f]
-        marks = push[marks, '`f.id[i]`' in chosen]
+        marks = push[marks, '`f.id[i]`' in xs]
         i = i + 1
     g = f
     g._picked = marks
@@ -561,7 +568,7 @@ derive exp_runs_row
 
 --- shows exp-models-empty: the line of no-models
 view _exp_models_empty[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['exp-models-empty', 'No logged models']
     return views.words['exp-models-empty', '`r.line[0]`']
 
@@ -586,7 +593,7 @@ view _exp_models[]
 
 --- shows exp-traces-empty: the line of no-traces
 view _exp_traces_empty[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['exp-traces-empty', 'No traces']
     return views.words['exp-traces-empty', '`r.line[0]`']
 
@@ -646,13 +653,14 @@ fn exp_axis_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
 --- shows exp-charted: the line of charted
 view _exp_charted[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['exp-charted', 'runs']
     return views.words['exp-charted', '`r.line[0]`']
 
@@ -670,7 +678,7 @@ view _exp_charts[]
 
 --- shows exp-trace-id: the id of trace-info
 view _exp_trace_id[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.id[0].ok
         return views.labelled['exp-trace-id', 'Trace id', '—']
     return views.labelled['exp-trace-id', 'Trace id', '`r.id[0]`']
 
@@ -692,9 +700,9 @@ view _exp_spans[]
         if i eq 0 or e gt hi
             hi = e
         i = i + 1
-    said = for k in range[len[asked]]
+    made = for k in range[len[asked]]
         _exp_spans_line[asked, k, lo, hi]
-    return views.spans['exp-spans', 'Spans', said]
+    return views.spans['exp-spans', 'Spans', made]
 
 --- a span of exp-spans: its line, a press of it picking it
 view _exp_spans_line[f, k, lo, hi]
@@ -733,31 +741,31 @@ derive exp_spans_row
 
 --- shows exp-span-name: the name of span-picked
 view _exp_span_name[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.name[0].ok
         return views.labelled['exp-span-name', 'Span', '—']
     return views.labelled['exp-span-name', 'Span', '`r.name[0]`']
 
 --- shows exp-span-status: the status of span-picked
 view _exp_span_status[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.status[0].ok
         return views.words['exp-span-status', 'status']
     return views.words['exp-span-status', '`r.status[0]`']
 
 --- shows exp-span-inputs: the inputs of span-picked
 view _exp_span_inputs[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.inputs[0].ok
         return views.block['exp-span-inputs', 'Inputs', '']
     return views.block['exp-span-inputs', 'Inputs', '`r.inputs[0]`']
 
 --- shows exp-span-outputs: the outputs of span-picked
 view _exp_span_outputs[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.outputs[0].ok
         return views.block['exp-span-outputs', 'Outputs', '']
     return views.block['exp-span-outputs', 'Outputs', '`r.outputs[0]`']
 
 --- shows exp-span-attributes: the attributes of span-picked
 view _exp_span_attributes[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.attributes[0].ok
         return views.block['exp-span-attributes', 'Attributes', '']
     return views.block['exp-span-attributes', 'Attributes', '`r.attributes[0]`']
 
@@ -788,7 +796,9 @@ fn open_an_experiment_opened_on_opening[]
         return
     opening = got
     if len[got] gt 0
-        exp_list_picked = '`got.id[0]`'
+        exp_list_picked = ''
+        if got.id[0].ok
+            exp_list_picked = '`got.id[0]`'
 
 --- the page opened: each timer that runs from the start counts from now, and each action that runs as the page opens runs
 fn opened[]
@@ -1354,6 +1364,10 @@ view _exp_picked_while[r_picked_count]
         return stack[hidden = true, class = 'kit-gone']
     return _exp_picked[r_picked_count]
 
+--- what exp-compare hands as runs: the row picked in exp-runs
+derive exp_compare_hands_runs
+    return encode['`exp_runs_picked`', 'url']
+
 --- exp-compare: shown while picked-count has rows
 derive exp_compare_showing
     asked = picked_count
@@ -1364,16 +1378,16 @@ derive exp_compare_showing
 view _exp_compare_while[]
     if not exp_compare_showing
         return stack[hidden = true, class = 'kit-gone']
-    return a['Compare', href = '/compare/`exp_runs_picked`', id = 'exp-compare', class = 'button kit-go']
+    return a['Compare', href = '/compare/`exp_compare_hands_runs`', id = 'exp-compare', class = 'button kit-go']
 
 --- what exp-open hands as run: the id of one-picked
 derive exp_open_hands_run
     asked = one_picked
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.id[0].ok
         return ''
-    return '`asked.id[0]`'
+    return encode['`asked.id[0]`', 'url']
 
 --- exp-open: shown while one-picked has rows
 derive exp_open_showing
@@ -1616,6 +1630,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/experiments.yaml'
     a = app[render, wide = true, init = opened]
     m = app[render, width = 390, wide = true, init = opened]
@@ -1625,6 +1640,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_keep_the_experiments_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true, init = opened]
     assert['id="exp-tab"' in html[a], 'exp-tab is shown']
     click[a, exp_new_pressed]

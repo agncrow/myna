@@ -170,19 +170,45 @@ fn qry_open_pressed[]
         return
     opening = got
     if len[got] gt 0
-        qry_table = '`got.table[0]`'
-        qry_verb = '`got.verb[0]`'
-        qry_by = '`got.by[0]`'
-        qry_of = '`got.of[0]`'
-        qry_how = '`got.how[0]`'
-        qry_where = '`got.on[0]`'
-        qry_op = '`got.op[0]`'
-        qry_value = '`got.value[0]`'
-        qry_words = '`got.words[0]`'
-        qry_column = '`got.column[0]`'
-        qry_rows = '`got.k[0]`'
-        qry_columns = '`got.shown[0]`'
-        qry_save_name = '`got.name[0]`'
+        qry_table = ''
+        if got.table[0].ok
+            qry_table = '`got.table[0]`'
+        qry_verb = ''
+        if got.verb[0].ok
+            qry_verb = '`got.verb[0]`'
+        qry_by = ''
+        if got.by[0].ok
+            qry_by = '`got.by[0]`'
+        qry_of = ''
+        if got.of[0].ok
+            qry_of = '`got.of[0]`'
+        qry_how = ''
+        if got.how[0].ok
+            qry_how = '`got.how[0]`'
+        qry_where = ''
+        if got.on[0].ok
+            qry_where = '`got.on[0]`'
+        qry_op = ''
+        if got.op[0].ok
+            qry_op = '`got.op[0]`'
+        qry_value = ''
+        if got.value[0].ok
+            qry_value = '`got.value[0]`'
+        qry_words = ''
+        if got.words[0].ok
+            qry_words = '`got.words[0]`'
+        qry_column = ''
+        if got.column[0].ok
+            qry_column = '`got.column[0]`'
+        qry_rows = ''
+        if got.k[0].ok
+            qry_rows = '`got.k[0]`'
+        qry_columns = ''
+        if got.shown[0].ok
+            qry_columns = '`got.shown[0]`'
+        qry_save_name = ''
+        if got.name[0].ok
+            qry_save_name = '`got.name[0]`'
 
 --- does pin: custom code query.pin, when qry-pin is pressed
 fn qry_pin_pressed[]
@@ -216,7 +242,8 @@ fn qry_table_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -225,13 +252,14 @@ fn qry_verb_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
 --- shows qry-columns-hint: the line of hint
 view _qry_columns_hint[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['qry-columns-hint', 'columns']
     return views.words['qry-columns-hint', '`r.line[0]`']
 
@@ -240,7 +268,8 @@ fn qry_how_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -249,7 +278,8 @@ fn qry_where_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -258,7 +288,8 @@ fn qry_op_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -267,19 +298,20 @@ fn qry_column_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
 --- shows qry-made: the name of notebook-made
 view _qry_made[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.name[0].ok
         return views.labelled['qry-made', 'The query is the first cell of', '—']
     return views.labelled['qry-made', 'The query is the first cell of', '`r.name[0]`']
 
 --- shows qry-said: the line of said
 view _qry_said[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['qry-said', 'Query · rows']
     return views.words['qry-said', '`r.line[0]`']
 
@@ -358,7 +390,8 @@ fn qry_pin_to_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -512,9 +545,9 @@ derive qry_open_made_hands_current
     asked = notebook_made
     if not asked.ok
         return ''
-    if len[asked] eq 0
+    if len[asked] eq 0 or not asked.path[0].ok
         return ''
-    return '`asked.path[0]`'
+    return encode['`asked.path[0]`', 'url']
 
 --- qry-open-made: shown while notebook-made has rows
 derive qry_open_made_showing
@@ -698,6 +731,7 @@ view render[]
 --- each flow's steps run on the design's sample rows ----
 
 test the_page_is_its_design_on_every_display[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     spec = 'design/pages/query.yaml'
     a = app[render, wide = true]
     m = app[render, width = 390, wide = true]
@@ -707,6 +741,7 @@ test the_page_is_its_design_on_every_display[]
     assert[len[found] eq 0, join[found, '\n']]
 
 test flow_ask_a_query_runs_its_steps[]
+    assert[workspace.scratch[], 'a test writes a workspace of its own: run it with MYNA_DATA set']
     a = app[render, wide = true]
     assert['id="qry-answer-hint"' in html[a], 'qry-answer-hint is shown']
     assert['id="qry-by"' in html[a], 'qry-by is shown']

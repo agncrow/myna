@@ -72,13 +72,13 @@ derive metric_lines
 
 --- shows run-cmp-none: the line of too-few
 view _run_cmp_none[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['run-cmp-none', 'Pick two runs or more']
     return views.words['run-cmp-none', '`r.line[0]`']
 
 --- shows run-cmp-count: the line of counted
 view _run_cmp_count[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['run-cmp-count', 'runs compared']
     return views.words['run-cmp-count', '`r.line[0]`']
 
@@ -147,7 +147,8 @@ fn run_cmp_x_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
@@ -156,13 +157,14 @@ fn run_cmp_y_choices[f]
     found = slice[[''], 0, 0]
     i = 0
     while i lt len[f]
-        found = push[found, '`f.option[i]`']
+        if f.option[i].ok
+            found = push[found, '`f.option[i]`']
         i = i + 1
     return found
 
 --- shows run-cmp-scatter-empty: the line of unplotted
 view _run_cmp_scatter_empty[r]
-    if len[r] eq 0
+    if len[r] eq 0 or not r.line[0].ok
         return views.words['run-cmp-scatter-empty', 'No values to plot.']
     return views.words['run-cmp-scatter-empty', '`r.line[0]`']
 
@@ -289,6 +291,10 @@ view _run_cmp_runs_while[]
         return stack[hidden = true, class = 'kit-gone']
     return views.titled['run-cmp-runs', 'Runs compared', _run_cmp_runs[]]
 
+--- what run-cmp-open hands as run: the row picked in run-cmp-runs
+derive run_cmp_open_hands_run
+    return encode['`run_cmp_runs_picked`', 'url']
+
 --- run-cmp-open: shown while a row of run-cmp-runs is picked
 derive run_cmp_open_showing
     return run_cmp_runs_picked ne ''
@@ -296,7 +302,7 @@ derive run_cmp_open_showing
 view _run_cmp_open_while[]
     if not run_cmp_open_showing
         return stack[hidden = true, class = 'kit-gone']
-    return a['Open run', href = '/runs/`run_cmp_runs_picked`', id = 'run-cmp-open', class = 'button kit-go']
+    return a['Open run', href = '/runs/`run_cmp_open_hands_run`', id = 'run-cmp-open', class = 'button kit-go']
 
 view _run_compare_one_value_against_another[]
     if not (run_cmp_x_showing or run_cmp_y_showing or run_cmp_scatter_empty_showing or run_cmp_scatter_showing)
