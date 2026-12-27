@@ -28,10 +28,6 @@ h2:first-child { margin-top: 0; }
 a.button { display: inline-block; font-size: var(--crow-control-font); color: var(--crow-text); background: var(--crow-surface); border: 1px solid var(--crow-border); border-radius: 4px; padding: 0.42rem 0.95rem; text-decoration: none; white-space: nowrap; }
 a.button:hover { border-color: var(--crow-accent); }
 
-/* a dashboard's answer (the kit's tile, views.co): it scrolls inside its
-   card, and a tall one scrolls down inside it too */
-.answer { min-width: 0; overflow-x: auto; }
-.answer.tall { max-height: 440px; overflow: auto; }
 /* a comparison's charts (Myna's charts.co, a picture each): as wide as
    their card, a scatter at most 560 px */
 .mchart { width: 100%; height: auto; display: block; }
