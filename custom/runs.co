@@ -386,7 +386,11 @@ fn _text_of[run, picked]
         return ''
     t = tracking.file_text[tracking.run[run].artifacts, e.path]
     if len[t] gt 65536
-        return '`slice[t, 0, 65536]`\n…'
+        --- (the cut is named before it goes into the text: written there, Crow
+        --- 0.9.0's interpreter counts its bytes for letters once a program's own
+        --- loop has called this with plain letters first)
+        shown = slice[t, 0, 65536]
+        return '`shown`\n…'
     return t
 
 --- the text of the file picked, one row while it is text; one row while

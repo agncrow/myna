@@ -136,7 +136,8 @@ fn tokens_of[source]
                                             k = k + 1
                                         if k gte n
                                             return _bad['a quoted key is not closed: `source`']
-                                        found = push[found, Tok['name', slice[w, 0, len[w] - 1], join[piece, '']]]
+                                        before = slice[w, 0, len[w] - 1]
+                                        found = push[found, Tok['name', before, join[piece, '']]]
                                         i = k + 1
                                     else
                                         if _number_text[w]

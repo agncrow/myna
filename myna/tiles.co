@@ -28,7 +28,11 @@ fn refresh_tile[key, q]
     if not exists[workspace.tiles_dir[]]
         made = mkdir[workspace.tiles_dir[]]
     file = workspace.tile_file[key]
-    draft = '`slice[file, 0, len[file] - 8]`.`sx.hex[sx.random[6]]`.parquet'
+    --- (the cut is named before it goes into the path: written there, Crow
+    --- 0.9.0's interpreter counts its bytes for letters once a program's own
+    --- loop has called this with plain letters first)
+    named = slice[file, 0, len[file] - 8]
+    draft = '`named`.`sx.hex[sx.random[6]]`.parquet'
     saved = frame.save[head[f, 1000], draft]
     if not saved.ok
         gone = rm[draft]

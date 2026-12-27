@@ -132,7 +132,7 @@ fn newest_rows[dir, table, columns, n]
     for c in cols
         if c not in f.columns
             return error['`table` has no column `c`', 'myna']
-    return head[select[f, cols], n]
+    return head[frame.select[f, cols], n]
 
 --- text written as a Crow string literal: a backtick in it is a letter
 --- too, not the start of code

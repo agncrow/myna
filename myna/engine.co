@@ -429,8 +429,16 @@ fn _clean_line[line]
     if starts[line, '@@end ']
         return '── end ──'
     if starts[line, '@@name ']
-        return '   `slice[line, 7, len[line]]`'
+        return _named_line[line]
     return line
+
+--- a name's line: what follows its marker
+fn _named_line[line]
+    --- (the cut is named before it goes into the text: written there, Crow
+    --- 0.9.0's interpreter counts its bytes for letters once a program's own
+    --- loop has called this with plain letters first)
+    name = slice[line, 7, len[line]]
+    return '   `name`'
 
 --- what a run printed, its markers shown as the cells they begin
 fn cleaned[out]
@@ -441,7 +449,7 @@ fn cleaned[out]
             if not titled
                 kept = push[kept, '── names the cells left ──']
                 titled = true
-            kept = push[kept, '   `slice[line, 7, len[line]]`']
+            kept = push[kept, _named_line[line]]
         else
             if not starts[line, '@@end ']
                 kept = push[kept, _clean_line[line]]
