@@ -210,7 +210,11 @@ fn followed[dir, columns]
     if '_pos' not in reading
         reading = push[reading, '_pos']
     if first eq had.first and before eq len[had.rows] and before gt 0
+        --- (the folder is another and no row is new: a row written between
+        --- the listing and the read of the time before, read then. Kept
+        --- under the old stamp, every later asking would list the files)
         if top eq had.upto
+            remember[name, Followed[stamp, first, top, had.rows]]
             return had.rows
         more = magpie.since[dir, had.upto + 1, top, reading]
         if not more.ok
@@ -515,6 +519,12 @@ test a_log_followed_is_what_the_whole_read_answers[]
     --- (kept: the same rows are handed out again, no file read)
     kept = recall['myna/tally/`canonical[d]`/followed/who,n', Followed['', '', -1, frame.new[]]]
     assert[kept.upto eq 3 and len[kept.rows] eq 4]
+    --- (read while its last row was being written: the rows are the same,
+    --- and the folder is kept as it is now, so its files are not listed at
+    --- every asking until the next row)
+    remember['myna/tally/`canonical[d]`/followed/who,n', Followed['as it was', kept.first, kept.upto, kept.rows]]
+    assert[len[followed[d, cols]] eq 4]
+    assert[recall['myna/tally/`canonical[d]`/followed/who,n', Followed['', '', -1, frame.new[]]].stamp eq kept.stamp]
     --- (another program took the same position a moment later)
     other = merger.write_batch[d, 3, 3, frame.new[who = ['e'], n = [5], said = ['']], none, none]
     assert[other.ok]
