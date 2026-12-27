@@ -384,7 +384,8 @@ A flow marked `reader: admin` or `reader: member` is played signed in
 as a made-up user that `tests/play_readers.co` adds to that scratch
 workspace, its password made up there and kept in the scratch folder alone.
 `tests/mlflow/client_check.py` drives MLflow's own Python client against
-a running Myna.
+a running Myna on this machine. No test reaches past it: the browser's are
+held there, and MLflow's client is told to report to nobody.
 
 ## The code
 

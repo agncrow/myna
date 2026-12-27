@@ -33,4 +33,6 @@ runs two checks against Python:
 - the registry with versions, aliases, stages and tags;
 - deletes and restores.
 
-Run Myna on a scratch `MYNA_DATA` first.
+Run Myna on a scratch `MYNA_DATA` first, and give the check its address. It
+writes to a Myna on this machine alone, refuses to start with none named or
+none answering, and has MLflow's client report its use to nobody.

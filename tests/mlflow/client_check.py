@@ -8,11 +8,22 @@
 #   ~/.venvs/mlflow/bin/python tests/mlflow/client_check.py http://127.0.0.1:3800
 #
 # It makes its experiments under a name of its own (client-check-<time>), and
-# exits non-zero if any check fails.
-import sys, os, time, json, warnings
+# exits non-zero if any check fails. The server it writes to is one of this
+# machine's, named to it: with none named, one elsewhere, or none answering,
+# it ends before the client is so much as read. The client itself reports
+# its use to MLflow's makers unless it is told not to, before it is read.
+import sys, os, time, json, warnings, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+if len(sys.argv) != 2:
+    sys.exit('name the Myna to check, on this machine: client_check.py http://127.0.0.1:3800')
+if urllib.parse.urlsplit(sys.argv[1]).hostname not in ('127.0.0.1', 'localhost', '::1'):
+    sys.exit('%s is not on this machine: this check writes experiments, runs and models, and only to a Myna here' % sys.argv[1])
+try:
+    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(sys.argv[1], timeout=30).close()
+except OSError as e:
+    sys.exit('no Myna answers at %s: %s' % (sys.argv[1], e))
 warnings.filterwarnings('ignore')
-os.environ['MLFLOW_DISABLE_AGENT_HINT'] = '1'
+os.environ.update(MLFLOW_DISABLE_AGENT_HINT='1', MLFLOW_DISABLE_TELEMETRY='true', DO_NOT_TRACK='true', no_proxy='*')
 import mlflow, numpy as np, pandas as pd
 from mlflow import MlflowClient
 from sklearn.linear_model import LinearRegression

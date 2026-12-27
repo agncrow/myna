@@ -39,17 +39,20 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WIDGET = os.path.join(ROOT, 'myna', 'widgets', 'editor.js')
 BUILD = os.path.join(ROOT, 'drawn', 'edit_web')
 CHROME = os.environ.get('MYNA_CHROME') or '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+# (held to this machine: it uses no proxy, and any other host is one it cannot find, so neither the page nor the
+# browser itself sends anything out)
+HELD = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']
 
 DRIVER = r"""<!DOCTYPE html><html><head><title>waiting</title>
 <style>body{margin:0;background:#101418}canvas{display:block;width:700px;height:160px}</style>
 </head><body><button id="elsewhere">Run</button><div id="cells"></div><script>
 // the test's clock: timers and frames run as it is stepped
-const real = { wait: window.setTimeout.bind(window) };
 let clock = 1000, timers = [], frames = [], ids = 0;
 window.setTimeout = (f, ms) => { ids++; timers.push({ at: clock + (ms || 0), f, id: ids }); return ids; };
 window.clearTimeout = (id) => { timers = timers.filter((t) => t.id !== id); };
@@ -101,7 +104,9 @@ try {
       setTimeout(() => page.give(words), page.free - clock);
     };
     editor.mount(el, { text, mode: 'cell' }, send);
-    for (let i = 0; i < 400 && !el.querySelector('canvas'); i++) await new Promise((ok) => real.wait(ok, 25));
+    // (waited for by the wall's clock: the browser's own is given a budget
+    // and runs ahead while the editor's build is made ready)
+    for (let i = 0; i < 4000 && !el.querySelector('canvas'); i++) await (await fetch('/wait')).text();
     step(160);
     return page;
   };
@@ -212,6 +217,23 @@ def free_port():
         return s.getsockname()[1]
 
 
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    """The folder's files, and `/wait`, which answers a moment later: a
+    request on its way holds the browser's clock where it is."""
+    extensions_map = dict(http.server.SimpleHTTPRequestHandler.extensions_map, **{'.wasm': 'application/wasm', '.js': 'text/javascript'})
+
+    def log_message(self, *words):
+        pass
+
+    def do_GET(self):
+        if self.path != '/wait':
+            return super().do_GET()
+        time.sleep(0.025)
+        self.send_response(200)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
+
 def checked(got):
     """What the page found, against what the editor should do: the failures,
     each in words."""
@@ -271,11 +293,9 @@ def main():
         with open(os.path.join(folder, 'drive.html'), 'w') as f:
             f.write(DRIVER)
         port = free_port()
-        quiet = type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None})
-        quiet.extensions_map = dict(quiet.extensions_map, **{'.wasm': 'application/wasm', '.js': 'text/javascript'})
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(quiet, directory=folder))
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Quiet, directory=folder))
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        dom = subprocess.run([CHROME, '--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+        dom = subprocess.run([CHROME, '--headless=new', *HELD, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
                               '--window-size=900,700', '--force-device-scale-factor=1',
                               f'--user-data-dir={folder}/profile', '--virtual-time-budget=120000', '--dump-dom',
                               f'http://127.0.0.1:{port}/drive.html'],
