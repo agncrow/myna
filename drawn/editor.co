@@ -36,9 +36,11 @@ use lory
 --- nothing where they are one place), whether a press is being dragged,
 --- the changes made (to undo) and the ones undone (to redo), whether the
 --- search is open and the words it looks for, the look it is drawn in
---- (`dark` or `light`), and what ends its lines in the text it is of
---- (`\n`, or `\r\n` as Windows writes them)
-struct Ed [lines, row, col, top, left, want, dirty, spin, ar, ac, drag, past, ahead, finding, needle, look, ends]
+--- (`dark` or `light`), what ends its lines in the text it is of (`\n`,
+--- or `\r\n` as Windows writes them), and what that text ends in after its
+--- last line (`\r` for a cell of a file with `\r\n`: a cell is cut before
+--- the `\n` of its last line)
+struct Ed [lines, row, col, top, left, want, dirty, spin, ar, ac, drag, past, ahead, finding, needle, look, ends, cut]
 
 --- a change made, kept for undo: where it began, what it took out and
 --- what it put in, the caret and the anchor before it and after it, and
@@ -66,11 +68,16 @@ fn _no_hits[]
 --- the editor holding the text, its caret at the start, nothing selected
 --- and nothing to undo
 fn of_text[words]
-    t = replace[replace[words, '\r\n', '\n'], '\r', '\n']
+    cut = ''
+    whole = words
+    if ends[words, '\r']
+        cut = '\r'
+        whole = join[[words, '\n'], '']
+    t = replace[replace[slice[words, 0, len[words] - len[cut]], '\r\n', '\n'], '\r', '\n']
     lines = split[t, '\n']
     if len[lines] eq 0
         lines = ['']
-    Ed[lines, 0, 0, 0, 0, 0, false, 0.0, 0, 0, false, _no_changes[], _no_changes[], false, '', 'dark', _ends_of[words, len[lines] - 1]]
+    Ed[lines, 0, 0, 0, 0, 0, false, 0.0, 0, 0, false, _no_changes[], _no_changes[], false, '', 'dark', _ends_of[whole, len[lines] - 1 + len[cut]], cut]
 
 --- what ends the lines of a text with `breaks` line breaks: `\r\n` where
 --- more than half of them are (a text with both is given back with the
@@ -82,7 +89,7 @@ fn _ends_of[words, breaks]
 
 --- the editor's text, its lines joined as they were in the text it is of
 fn text_of[ed]
-    join[ed.lines, ed.ends]
+    join[[join[ed.lines, ed.ends], ed.cut], '']
 
 --- ---- sizes, in CSS pixels ----
 
@@ -1238,6 +1245,12 @@ test a_text_keeps_the_line_ends_it_came_with[]
     text_of[of_text['a\r\nb\nc\nd']] eq 'a\nb\nc\nd'
     text_of[of_text['one line']] eq 'one line'
     text_of[of_text['']] eq ''
+    --- (a cell of such a file, cut before its last `\n`: no line more)
+    cell = at[of_text['a\r\nb\r'], 1, 1]
+    cell.lines eq ['a', 'b']
+    text_of[cell] eq 'a\r\nb\r'
+    text_of[insert[cell, 'c\nd']] eq 'a\r\nbc\r\nd\r'
+    text_of[newline[at[of_text['a\r'], 0, 1]]] eq 'a\r\n\r'
 
 test backspace_and_delete_join_lines[]
     ed = at[of_text['ab\ncd'], 1, 0]
