@@ -365,26 +365,6 @@ view _qry_saved[]
 fn qry_saved_chose[k]
     qry_saved_picked = '`k`'
 
---- the row picked in qry-saved, none where none is
-fn qry_saved_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.name[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive qry_saved_row
-    f = saved
-    if not f.ok
-        return f
-    return qry_saved_row_of[f, qry_saved_picked]
-
 --- the choices of qry-pin-to: the option of boards
 fn qry_pin_to_choices[f]
     found = slice[[''], 0, 0]

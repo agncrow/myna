@@ -160,26 +160,6 @@ view _mdl_list[]
 fn mdl_list_chose[k]
     mdl_list_picked = '`k`'
 
---- the row picked in mdl-list, none where none is
-fn mdl_list_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.name[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive mdl_list_row
-    f = models_listed
-    if not f.ok
-        return f
-    return mdl_list_row_of[f, mdl_list_picked]
-
 --- shows mdl-prompts-empty: the line of no-prompts
 view _mdl_prompts_empty[r]
     if len[r] eq 0 or not r.line[0].ok
@@ -215,26 +195,6 @@ view _mdl_prompts[]
 --- a row of mdl-prompts pressed: it is the row picked
 fn mdl_prompts_chose[k]
     mdl_prompts_picked = '`k`'
-
---- the row picked in mdl-prompts, none where none is
-fn mdl_prompts_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.name[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive mdl_prompts_row
-    f = prompts_listed
-    if not f.ok
-        return f
-    return mdl_prompts_row_of[f, mdl_prompts_picked]
 
 --- ---- the page's groups ----
 

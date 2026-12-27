@@ -81,26 +81,6 @@ fn cat_tables_chose[k]
     cat_tables_picked = '`k`'
     cat_shared_picked = ''
 
---- the row picked in cat-tables, none where none is
-fn cat_tables_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.table[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive cat_tables_row
-    f = own_tables
-    if not f.ok
-        return f
-    return cat_tables_row_of[f, cat_tables_picked]
-
 --- shows cat-shared: shared-tables as the design names and formats its columns
 --- (and marks the row picked: its table is cat_shared_picked)
 fn cat_shared_shown[f, picked]
@@ -126,26 +106,6 @@ view _cat_shared[]
 fn cat_shared_chose[k]
     cat_shared_picked = '`k`'
     cat_tables_picked = ''
-
---- the row picked in cat-shared, none where none is
-fn cat_shared_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.table[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive cat_shared_row
-    f = shared_tables
-    if not f.ok
-        return f
-    return cat_shared_row_of[f, cat_shared_picked]
 
 --- shows cat-picked: the line of chosen
 view _cat_picked[r]

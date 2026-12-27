@@ -459,26 +459,6 @@ view _run_file_list[]
 fn run_file_list_chose[k]
     run_file_list_picked = '`k`'
 
---- the row picked in run-file-list, none where none is
-fn run_file_list_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.path[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive run_file_list_row
-    f = entries
-    if not f.ok
-        return f
-    return run_file_list_row_of[f, run_file_list_picked]
-
 --- shows run-file-name: the file of opened
 view _run_file_name[r]
     if len[r] eq 0 or not r.file[0].ok

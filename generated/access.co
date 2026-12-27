@@ -240,26 +240,6 @@ view _acc_grants[]
 fn acc_grants_chose[k]
     acc_grants_picked = '`k`'
 
---- the row picked in acc-grants, none where none is
-fn acc_grants_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.user[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive acc_grants_row
-    f = grant_rows
-    if not f.ok
-        return f
-    return acc_grants_row_of[f, acc_grants_picked]
-
 --- the choices of acc-grant-user: the option of grantees
 fn acc_grant_user_choices[f]
     found = slice[[''], 0, 0]
@@ -304,26 +284,6 @@ view _acc_shares[]
 --- a row of acc-shares pressed: it is the row picked
 fn acc_shares_chose[k]
     acc_shares_picked = '`k`'
-
---- the row picked in acc-shares, none where none is
-fn acc_shares_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.share[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive acc_shares_row
-    f = shares_out
-    if not f.ok
-        return f
-    return acc_shares_row_of[f, acc_shares_picked]
 
 --- the choices of acc-share-table: the option of own-tables
 fn acc_share_table_choices[f]

@@ -396,26 +396,6 @@ view _proj_known[]
 fn proj_known_chose[k]
     proj_known_picked = '`k`'
 
---- the row picked in proj-known, none where none is
-fn proj_known_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.folder[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive proj_known_row
-    f = known
-    if not f.ok
-        return f
-    return proj_known_row_of[f, proj_known_picked]
-
 --- ---- the page's groups ----
 
 view _proj_workspace[]

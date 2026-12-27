@@ -116,26 +116,6 @@ view _job_runs[]
 fn job_runs_chose[k]
     job_runs_picked = '`k`'
 
---- the row picked in job-runs, none where none is
-fn job_runs_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.run[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive job_runs_row
-    f = runs
-    if not f.ok
-        return f
-    return job_runs_row_of[f, job_runs_picked]
-
 --- shows job-run-output: the output of run-output
 view _job_run_output[r]
     if len[r] eq 0 or not r.output[0].ok

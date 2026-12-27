@@ -575,26 +575,6 @@ view _dashboard_tiles[]
 fn dashboard_tiles_chose[k]
     dashboard_tiles_picked = '`k`'
 
---- the tile picked in dashboard-tiles, none where none is
-fn dashboard_tiles_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.tile[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive dashboard_tiles_row
-    f = board_tiles
-    if not f.ok
-        return f
-    return dashboard_tiles_row_of[f, dashboard_tiles_picked]
-
 --- ---- flow open-a-dashboard: The page opens on the dashboard its address names, else the first ----
 
 --- does opened: custom code dashboards.opened, as the page opens

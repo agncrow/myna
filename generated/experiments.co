@@ -442,26 +442,6 @@ fn exp_list_chose[k]
     exp_traces_picked = ''
     exp_spans_picked = ''
 
---- the row picked in exp-list, none where none is
-fn exp_list_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.id[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive exp_list_row
-    f = listed
-    if not f.ok
-        return f
-    return exp_list_row_of[f, exp_list_picked]
-
 --- shows exp-name: the name of shown
 view _exp_name[r]
     if len[r] eq 0 or not r.name[0].ok
@@ -545,27 +525,6 @@ fn exp_runs_chose[k]
         held = push[held, '`k`']
     exp_runs_picked = join[held, ',']
 
---- the rows picked in exp-runs, none where none is
-fn exp_runs_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    xs = split[picked, ',']
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.id[i]`' in xs]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive exp_runs_row
-    f = runs
-    if not f.ok
-        return f
-    return exp_runs_row_of[f, exp_runs_picked]
-
 --- shows exp-models-empty: the line of no-models
 view _exp_models_empty[r]
     if len[r] eq 0 or not r.line[0].ok
@@ -627,26 +586,6 @@ view _exp_traces[]
 --- a row of exp-traces pressed: it is the row picked
 fn exp_traces_chose[k]
     exp_traces_picked = '`k`'
-
---- the row picked in exp-traces, none where none is
-fn exp_traces_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.id[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive exp_traces_row
-    f = traces
-    if not f.ok
-        return f
-    return exp_traces_row_of[f, exp_traces_picked]
 
 --- the choices of exp-axis: the option of axes
 fn exp_axis_choices[f]
@@ -718,26 +657,6 @@ view _exp_spans_line[f, k, lo, hi]
 --- a span of exp-spans pressed: it is the span picked
 fn exp_spans_chose[k]
     exp_spans_picked = '`k`'
-
---- the span picked in exp-spans, none where none is
-fn exp_spans_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.id[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive exp_spans_row
-    f = spans
-    if not f.ok
-        return f
-    return exp_spans_row_of[f, exp_spans_picked]
 
 --- shows exp-span-name: the name of span-picked
 view _exp_span_name[r]

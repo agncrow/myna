@@ -320,26 +320,6 @@ view _usr_list[]
 fn usr_list_chose[k]
     usr_list_picked = '`k`'
 
---- the row picked in usr-list, none where none is
-fn usr_list_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.user[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive usr_list_row
-    f = listing
-    if not f.ok
-        return f
-    return usr_list_row_of[f, usr_list_picked]
-
 --- the choices of usr-token-user: the user of token-users
 fn usr_token_user_choices[f]
     found = slice[[''], 0, 0]
@@ -380,26 +360,6 @@ view _usr_tokens[]
 --- a row of usr-tokens pressed: it is the row picked
 fn usr_tokens_chose[k]
     usr_tokens_picked = '`k`'
-
---- the row picked in usr-tokens, none where none is
-fn usr_tokens_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.id[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive usr_tokens_row
-    f = tokens
-    if not f.ok
-        return f
-    return usr_tokens_row_of[f, usr_tokens_picked]
 
 --- the choices of usr-new-role: the option of roles
 fn usr_new_role_choices[f]

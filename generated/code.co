@@ -987,26 +987,6 @@ view _code_cells[]
 fn code_cells_chose[k]
     code_cells_picked = '`k`'
 
---- the cell picked in code-cells, none where none is
-fn code_cells_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.at[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive code_cells_row
-    f = cells_v
-    if not f.ok
-        return f
-    return code_cells_row_of[f, code_cells_picked]
-
 --- shows code-text-label: the line of text-state
 view _code_text_label[r]
     if len[r] eq 0 or not r.line[0].ok
@@ -1116,26 +1096,6 @@ view _code_runs[]
 fn code_runs_chose[k]
     code_runs_picked = '`k`'
 
---- the row picked in code-runs, none where none is
-fn code_runs_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.run[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive code_runs_row
-    f = runs
-    if not f.ok
-        return f
-    return code_runs_row_of[f, code_runs_picked]
-
 --- shows code-versions: versions as the design names and formats its columns
 --- (and marks the row picked: its version is code_versions_picked)
 fn code_versions_shown[f, picked]
@@ -1160,26 +1120,6 @@ view _code_versions[]
 --- a row of code-versions pressed: it is the row picked
 fn code_versions_chose[k]
     code_versions_picked = '`k`'
-
---- the row picked in code-versions, none where none is
-fn code_versions_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.version[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive code_versions_row
-    f = versions
-    if not f.ok
-        return f
-    return code_versions_row_of[f, code_versions_picked]
 
 --- shows code-run-title: the title of run-shown
 view _code_run_title[r]

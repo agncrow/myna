@@ -350,26 +350,6 @@ fn mdl_versions_chose[k]
     mdl_versions_picked = '`k`'
     mdl_aliases_picked = ''
 
---- the row picked in mdl-versions, none where none is
-fn mdl_versions_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.version[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive mdl_versions_row
-    f = versions
-    if not f.ok
-        return f
-    return mdl_versions_row_of[f, mdl_versions_picked]
-
 --- shows mdl-version-missing: the line of version-missing
 view _mdl_version_missing[r]
     if len[r] eq 0 or not r.line[0].ok
@@ -417,26 +397,6 @@ view _mdl_aliases[]
 --- a row of mdl-aliases pressed: it is the row picked
 fn mdl_aliases_chose[k]
     mdl_aliases_picked = '`k`'
-
---- the row picked in mdl-aliases, none where none is
-fn mdl_aliases_row_of[f, picked]
-    if len[f] eq 0
-        return f
-    marks = [false]
-    marks = slice[marks, 0, 0]
-    i = 0
-    while i lt len[f]
-        marks = push[marks, '`f.alias[i]`' eq picked]
-        i = i + 1
-    g = f
-    g._picked = marks
-    return g[g._picked eq true]
-
-derive mdl_aliases_row
-    f = aliases
-    if not f.ok
-        return f
-    return mdl_aliases_row_of[f, mdl_aliases_picked]
 
 --- shows mdl-source: the source of opened
 view _mdl_source[r]
