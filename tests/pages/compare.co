@@ -18,9 +18,9 @@ fn _faults_of[desk, phone]
 --- the design's ids the state does not show, the same on every display
 fn _missing_of[desk, phone]
     spec = 'design/pages/compare.yaml'
-    web = design.missing[spec, desk, 'web', '']
-    assert[design.missing[spec, phone, 'mobile', ''] eq web and design.missing[spec, desk, 'vr', ''] eq web and design.missing[spec, desk, 'ar', ''] eq web, join[web, ', ']]
-    return web
+    on_web = design.missing[spec, desk, 'web', '']
+    assert[design.missing[spec, phone, 'mobile', ''] eq on_web and design.missing[spec, desk, 'vr', ''] eq on_web and design.missing[spec, desk, 'ar', ''] eq on_web, join[on_web, ', ']]
+    return on_web
 
 --- the comparison marks the parameter that differs and plots one value
 --- against another; a run picked is opened

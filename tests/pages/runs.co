@@ -116,9 +116,9 @@ fn _faults_of[desk, phone]
 
 fn _missing_of[desk, phone]
     spec = 'design/pages/runs.yaml'
-    web = design.missing[spec, desk, 'web', '']
-    assert[design.missing[spec, phone, 'mobile', ''] eq web and design.missing[spec, desk, 'vr', ''] eq web and design.missing[spec, desk, 'ar', ''] eq web, join[web, ', ']]
-    return web
+    on_web = design.missing[spec, desk, 'web', '']
+    assert[design.missing[spec, phone, 'mobile', ''] eq on_web and design.missing[spec, desk, 'vr', ''] eq on_web and design.missing[spec, desk, 'ar', ''] eq on_web, join[on_web, ', ']]
+    return on_web
 
 --- the run's page walked through its states, each tab in turn, held to
 --- the design in each, on every display
