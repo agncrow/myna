@@ -435,7 +435,7 @@ test a_notebook_made_of_a_query_writes_over_no_file[]
     made = to_notebook['Report', 'orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'admin', '']
     assert[made.ok, '`made`']
     assert[workspace.sources['report'] eq ['log[\'mine\']'], 'the notebook that was there is whole']
-    assert['magpie.latest' in workspace.sources['`made.name[0]`'][0], 'the query is in one of its own']
+    assert['tables.latest' in workspace.sources['`made.name[0]`'][0], 'the query is in one of its own']
     ended = _asked_done[]
 
 --- a query is pinned to a dashboard that is there, and under a title that

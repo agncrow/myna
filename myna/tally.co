@@ -109,6 +109,22 @@ fn columns[dir]
         return none
     return s.names
 
+--- `written[dir]`: how many rows the log's live files and its pending
+--- rows hold, every version of a key among them: more than `rows` answers
+--- where a key was written again; 0 for no log and for an empty one
+fn written[dir]
+    b = magpie.batches[dir]
+    if not b.ok
+        return 0
+    return _rows_in[b]
+
+fn _rows_in[b]
+    total = 0
+    for i in range[len[b]]
+        if _live[b, i]
+            total = total + b.rows[i]
+    return total
+
 --- `rows[dir]`: how many rows the log holds as a table — what
 --- `len[magpie.latest[dir]]` answers — with no row read where the log
 --- has no keys, and its key columns alone where it has, once for the
@@ -129,11 +145,7 @@ fn rows[dir]
     if not m.ok
         return 0
     if len[m.keys] eq 0
-        total = 0
-        for i in range[len[b]]
-            if _live[b, i]
-                total = total + b.rows[i]
-        return total
+        return _rows_in[b]
     k = _newest[dir, m.keys, _stamp[b]]
     if not k.ok
         return 0
@@ -408,8 +420,10 @@ test a_keyed_log_is_counted_by_its_keys[]
     d = '`_room[]`/orders'
     w = magpie.batch[d, frame.new[item = ['apples', 'pears', 'plums'], qty = [3, 5, 2]], by = ['item']]
     assert[rows[d] eq 3]
+    assert[written[d] eq 3 and written['`_room[]`/none'] eq 0]
     w = magpie.batch[d, frame.new[item = ['pears', 'figs'], qty = [9, 7]]]
     assert[rows[d] eq 4]
+    assert[written[d] eq 5, 'the pears\' first row is in the files still']
     assert[rows[d] eq _read_rows[d]]
     assert[columns[d] eq _read_columns[d]]
     w = magpie.batch[d, frame.new[item = ['dates'], qty = [1], shop = ['east']]]

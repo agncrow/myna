@@ -16,7 +16,8 @@ page on it.
 The Query page (`/query`) asks one of Magpie's reading verbs of a
 table, as a form:
 
-- **Latest rows**: the columns named, or all.
+- **Latest rows**: the rows written last, the newest first, in the
+  columns named, or all.
 - **A summary**: grouped by columns, a column reduced by sum, count,
   mean, min, max, std, var, first or last, over the rows a predicate
   admits.
@@ -27,6 +28,15 @@ table, as a form:
 
 The answer is a table and, for a summary, bars. The table asked is one
 of the project's own or one shared with it.
+
+A question is asked of the table's rows as they stand. A log keeps a
+row's older versions, and a row that a page removes is one more version,
+marked `_removed`; a summary counts each row once, a search finds what a
+row holds now, and a removed row is in no answer.
+Magpie's own `summary` and `search`, in a program, go through every
+version the log still holds. In a notebook, `use myna.tables` gives the
+page's: `tables.latest`, `tables.summary` and `tables.search`, which
+take what Magpie's take.
 
 A query is saved by name as a file of the project, `queries/<name>.json`,
 and opened again from the list. One is saved over only by the reader who

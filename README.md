@@ -421,6 +421,9 @@ a running Myna.
   (also where a project's tables are shared), are written by Build from
   `design/` (`generated/users.co`, `generated/access.co`), their own code
   in `custom/users.co` and `custom/grants.co`.
+- `myna/tables.co` asks a table as it stands, each row the newest of its
+  key and none that was removed: its latest rows, a summary, a search.
+  Magpie's own verbs go through every version of a row.
 - `myna/queries.co` runs a query, writes it as a cell's Crow and says
   it in a line; the dashboards read saved queries through it, as Ask
   is to.

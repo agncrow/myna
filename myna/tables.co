@@ -1,0 +1,216 @@
+--- A project's tables read as they stand: what the Query page, the
+--- dashboards' tiles and a notebook a query is opened as ask of them.
+---
+--- A log keeps every version of a row it knows by its key until it is
+--- merged, and Magpie's `summary` and `search` go through them all: a sum
+--- over a table whose rows had been changed came out too high, and a
+--- search found words a row holds no longer. What is asked here is asked
+--- of the table as the Catalog shows it, each row the newest of its key,
+--- and of none that a page has removed (design.rows writes such a row once
+--- more, with `_removed` true).
+---
+--- It uses Magpie and myna/tally.co alone, and none of the workspace, so
+--- that a notebook's cell which reads a table is ready in a second. A
+--- table is the folder of its log: by its name where a cell runs, which is
+--- the project's data folder.
+use frame, magpie
+use magpie.executor
+use magpie.merger
+use sys as sx
+use myna.tally
+
+--- whether every row the log holds is one the table shows, so that Magpie
+--- may go through them where they lie
+fn _all_stand[dir]
+    if '_removed' in tally.columns[dir]
+        return false
+    return tally.written[dir] eq tally.rows[dir]
+
+--- the table's rows as they stand, in the columns named (the log's keys
+--- and `_pos` beside them) or all
+fn _standing[dir, columns]
+    marked = '_removed' in tally.columns[dir]
+    asked = slice[[''], 0, 0]
+    for c in columns
+        if c not in asked
+            asked = push[asked, c]
+    if marked and len[asked] gt 0 and '_removed' not in asked
+        asked = push[asked, '_removed']
+    f = magpie.latest[dir, columns = asked]
+    if not f.ok or not marked
+        return f
+    g = fill[f, '_removed', false]
+    g = g[g._removed eq false]
+    if '_removed' in columns
+        return g
+    kept = for c in g.columns
+        if c ne '_removed'
+            c
+    return frame.select[g, kept]
+
+--- the table's rows written last, the newest first: as many as asked, in
+--- the columns named (the log's keys beside them) or all
+fn latest[dir, columns = [], k = 10]
+    f = _standing[dir, columns]
+    if not f.ok
+        return f
+    if '_pos' not in f.columns
+        return head[f, k]
+    return head[sort[f, '_pos', desc = true], k]
+
+--- a summary of the table's rows, each counted once: what
+--- `magpie.summary` answers where no row was written again
+fn summary[dir, by, of, how, on = [], ops = [], equal = []]
+    if _all_stand[dir]
+        return magpie.summary[dir, by, of, how, on = on, ops = ops, equal = equal]
+    names = tally.columns[dir]
+    reading = concat[concat[by, of], on]
+    if '_pos' in reading
+        return error['_pos is where a row lies in its log, no column of the table', 'myna']
+    for c in reading
+        --- (a column the table has not: Magpie says so)
+        if c not in names
+            return magpie.summary[dir, by, of, how, on = on, ops = ops, equal = equal]
+    f = _standing[dir, reading]
+    if not f.ok
+        return f
+    if len[f] eq 0
+        return frame.new[]
+    return _summed[dir, f, by, of, how, on, ops, equal]
+
+--- the folder a log lies in, by its whole path: a project's data folder
+fn _beside[dir]
+    pieces = split[canonical[dir], '/']
+    return join[slice[pieces, 0, len[pieces] - 1], '/']
+
+--- the rows handed, asked as Magpie asks the rows of a log's files: they
+--- are held a moment in a file of their own, beside the log, so that what
+--- a predicate takes and what an aggregate is stay Magpie's to say
+fn _summed[dir, f, by, of, how, on, ops, equal]
+    none = slice[[''], 0, 0]
+    aside = '`_beside[dir]`/.asked-`sx.hex[sx.random[8]]`'
+    made = mkdir[aside]
+    if not made.ok
+        return error['the rows could not be set aside to be asked: `made.reason`', 'myna']
+    kept = for c in f.columns
+        if c ne '_pos'
+            c
+    path = merger.write_batch[aside, 0, 0, frame.select[f, kept], none, none]
+    if not path.ok
+        gone = rm[aside]
+        return error['the rows could not be set aside to be asked: `path.reason`', 'myna']
+    got = executor.summary_of[[path], by, of, how, on, ops, equal, '', '', -1]
+    gone = rm[aside]
+    if not got.ok
+        return error[got.reason, 'magpie']
+    return got
+
+--- the k rows of the table whose text column best matches the words: what
+--- `magpie.search` answers, less the rows another has taken the place of
+--- (as many more are asked for as there are of those)
+fn search[dir, column, words, k = 10, snippet = 0]
+    if _all_stand[dir]
+        return magpie.search[dir, column, words, k = k, snippet = snippet]
+    f = _standing[dir, [column]]
+    if not f.ok
+        return magpie.search[dir, column, words, k = k, snippet = snippet]
+    past = tally.written[dir] - len[f]
+    hits = magpie.search[dir, column, words, k = k + past, snippet = snippet]
+    if not hits.ok
+        return hits
+    if len[hits] eq 0
+        return hits
+    return head[frame.join[hits, frame.select[f, ['_pos']], '_pos', 'semi'], k]
+
+--- ---- tests ----
+
+--- the folder the tests write their logs in, inside the tests' own
+--- workspace, and whether that workspace is theirs to remove
+fn _room[]
+    root = env['MYNA_DATA', 'myna_data']
+    return '`root`/tables'
+
+fn _own[]
+    return env['MYNA_DATA', 'myna_data'] ne 'myna_data'
+
+--- a column's cells, one after the other
+fn _told[f, name]
+    cells = for c in f.`name`
+        '`c`'
+    return join[cells, ' ']
+
+--- three orders, and then the first and the last of them changed
+fn _changed_orders[]
+    d = '`_room[]`/orders'
+    w = magpie.batch[d, frame.new[item = ['apples', 'pears', 'plums'], qty = [3, 5, 2], shop = ['north', 'south', 'north'], said = ['green apples', 'ripe pears', 'plums']], by = ['item']]
+    w = magpie.batch[d, frame.new[item = ['plums', 'apples'], qty = [4, 10], shop = ['north', 'south'], said = ['ripe plums', 'red apples']]]
+    return d
+
+--- a row written again counts once, as it stands: in a sum, a count, a
+--- mean, the first and the last, and before a predicate
+test a_summary_counts_each_row_once[]
+    assert[_own[], 'a test writes and removes logs: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[_room[]]
+    d = _changed_orders[]
+    whole = summary[d, [], ['qty', 'item'], ['sum', 'count']]
+    assert[_told[whole, 'qty_sum'] eq '19' and _told[whole, 'item_count'] eq '3', '`whole`']
+    by_shop = summary[d, ['shop'], ['qty'], ['sum']]
+    assert[_told[by_shop, 'shop'] eq 'north south' and _told[by_shop, 'qty_sum'] eq '4 15', '`by_shop`']
+    asked = summary[d, ['shop'], ['qty'], ['max'], on = ['qty'], ops = ['lt'], equal = ['5']]
+    assert[_told[asked, 'shop'] eq 'north' and _told[asked, 'qty_max'] eq '4', '`asked`']
+    edges = summary[d, [], ['item', 'item'], ['first', 'last']]
+    assert[_told[edges, 'item_first'] eq 'pears' and _told[edges, 'item_last'] eq 'apples', '`edges`']
+    assert[len[ls[_room[]]] eq 1, 'nothing is left beside the log']
+    --- what cannot be asked says why, as Magpie says it
+    assert['is in none of the files' in summary[d, [], ['price'], ['sum']].reason]
+    assert['is no int' in summary[d, [], ['qty'], ['sum'], on = ['qty'], ops = ['eq'], equal = ['many']].reason]
+    assert['no aggregate' in summary[d, [], ['qty'], ['total']].reason]
+    assert[len[ls[_room[]]] eq 1, 'nor by one that was refused']
+    --- the same once the log is merged, which drops the older rows
+    m = magpie.merge[d]
+    merged = magpie.summary[d, ['shop'], ['qty'], ['sum']]
+    after = summary[d, ['shop'], ['qty'], ['sum']]
+    assert[_told[merged, 'qty_sum'] eq '4 15' and _told[after, 'qty_sum'] eq '4 15', '`merged` `after`']
+    gone = rm[_room[]]
+
+--- a search finds what a row holds, not what it held, and as many as
+--- are asked for
+test a_search_finds_the_rows_as_they_stand[]
+    assert[_own[], 'a test writes and removes logs: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[_room[]]
+    d = _changed_orders[]
+    assert[len[search[d, 'said', ['green']]] eq 0]
+    found = search[d, 'said', ['apples'], k = 1]
+    assert[_told[found, 'said'] eq 'red apples', '`found`']
+    ripe = search[d, 'said', ['ripe'], k = 5, snippet = 20]
+    assert[len[ripe] eq 2 and 'snippet' in ripe.columns, '`ripe`']
+    gone = rm[_room[]]
+
+--- the rows written last, the newest first, a changed one as it stands
+test the_latest_rows_are_the_ones_written_last[]
+    assert[_own[], 'a test writes and removes logs: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[_room[]]
+    d = _changed_orders[]
+    f = latest[d, k = 2]
+    assert[_told[f, 'item'] eq 'apples plums' and _told[f, 'qty'] eq '10 4', '`f`']
+    every = latest[d, columns = ['qty']]
+    assert[_told[every, 'qty'] eq '10 4 5' and 'shop' not in every.columns, '`every`']
+    assert[not latest['`_room[]`/none'].ok]
+    gone = rm[_room[]]
+
+--- a row a page removed is written once more, marked: it is in no
+--- answer, and neither is the mark, unless it is asked for
+test a_removed_row_is_in_no_answer[]
+    assert[_own[], 'a test writes and removes logs: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[_room[]]
+    d = _changed_orders[]
+    w = magpie.batch[d, frame.new[item = ['pears'], qty = [5], shop = ['south'], said = ['ripe pears'], _removed = [true]]]
+    f = latest[d]
+    assert[_told[f, 'item'] eq 'apples plums' and '_removed' not in f.columns, '`f`']
+    counted = summary[d, [], ['qty'], ['sum']]
+    assert[_told[counted, 'qty_sum'] eq '14', '`counted`']
+    assert[len[search[d, 'said', ['pears']]] eq 0]
+    assert['_removed' in latest[d, columns = ['_removed']].columns]
+    w = magpie.batch[d, frame.new[item = ['apples', 'plums'], qty = [10, 4], shop = ['south', 'north'], said = ['', ''], _removed = [true, true]]]
+    assert[len[latest[d]] eq 0 and len[summary[d, [], ['qty'], ['sum']]] eq 0]
+    gone = rm[_room[]]

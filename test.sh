@@ -15,7 +15,7 @@ cd "$(dirname "$0")"
 export MYNA_DATA=test_data
 unset MYNA_WORKSPACE
 rm -rf test_data
-parts="myna/tally.co myna/workspace.co myna/engine.co myna/queries.co myna/tiles.co myna/projects.co myna/access.co myna/tokens.co myna/schedules.co myna/host.co myna/workbench.co myna/design.co myna/tracking.co myna/search.co myna/registry.co myna/traces.co myna/mlapi.co myna/charts.co myna/experiments.co myna/serving.co myna/drawn.co tests/saves.co docs/book/site.co"
+parts="myna/tally.co myna/tables.co myna/workspace.co myna/engine.co myna/queries.co myna/tiles.co myna/projects.co myna/access.co myna/tokens.co myna/schedules.co myna/host.co myna/workbench.co myna/design.co myna/tracking.co myna/search.co myna/registry.co myna/traces.co myna/mlapi.co myna/charts.co myna/experiments.co myna/serving.co myna/drawn.co tests/saves.co docs/book/site.co"
 for part in $parts; do
     echo "== $part"
     "$crow" test "$part"

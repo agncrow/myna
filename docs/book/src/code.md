@@ -12,6 +12,7 @@ Myna is a Crow program of parts, laid out as Magpie's repository is.
 | `myna/access.co` | The workspace's users, their grants and the sign-in |
 | `myna/tokens.co` | Who calls a route: a user's token made, checked and taken back |
 | `myna/tally.co` | A table's size and its columns, read off its files and never off its rows |
+| `myna/tables.co` | A table asked as it stands: its latest rows, a summary, a search, over the newest row of each key and none that was removed |
 | `myna/engine.co` | Makes a notebook into one program, runs it, and reads its output back cell by cell |
 | `myna/workbench.co` | The frame every page shares: the sidebar (open, or closed to its icons), the top bar, the search and the reader's theme |
 | `myna/queries.co` | Runs a query, writes it as a cell's Crow, and says it in a line; the dashboards read saved queries through it |

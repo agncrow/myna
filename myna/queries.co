@@ -7,11 +7,13 @@
 --- (workspace.put_query: queries/<name>.json); the page and the dashboards
 --- read them through here.
 ---
---- The verbs: `latest` (the newest row of each key, the columns named or
---- all), `summary` (grouped by columns and reduced, one aggregate over
---- each column named, the rows a predicate admits) and `search` (the k
---- rows whose text column best matches the words).
+--- The verbs: `latest` (the rows written last, the newest first, the
+--- columns named or all), `summary` (grouped by columns and reduced, one
+--- aggregate over each column named, the rows a predicate admits),
+--- `search` (the k rows whose text column best matches the words) and
+--- `run` (the rows a table's newest run wrote).
 use frame, magpie
+use myna.tables
 use myna.workspace
 
 --- a query's field, '' where the map lacks it
@@ -77,7 +79,7 @@ fn answer[q]
         if len[of] eq 0
             return error['Name a column to reduce (Of)', 'myna']
         p = _predicate[field_of[q, 'on'], field_of[q, 'op'], field_of[q, 'value']]
-        return magpie.summary[dir, by, of, _hows[field_of[q, 'how'], len[of]], on = p[0], ops = p[1], equal = p[2]]
+        return tables.summary[dir, by, of, _hows[field_of[q, 'how'], len[of]], on = p[0], ops = p[1], equal = p[2]]
     if verb eq 'search'
         column = field_of[q, 'column']
         if column eq ''
@@ -85,12 +87,9 @@ fn answer[q]
         words = _words_of[field_of[q, 'words']]
         if len[words] eq 0
             return error['Write the words to search for', 'myna']
-        return magpie.search[dir, column, words, k = rows_asked[field_of[q, 'k']], snippet = 60]
+        return tables.search[dir, column, words, k = rows_asked[field_of[q, 'k']], snippet = 60]
     if verb eq 'latest'
-        f = magpie.latest[dir, columns = listed[field_of[q, 'columns']]]
-        if not f.ok
-            return f
-        return head[f, rows_asked[field_of[q, 'k']]]
+        return tables.latest[dir, columns = listed[field_of[q, 'columns']], k = rows_asked[field_of[q, 'k']]]
     if verb eq 'run'
         return newest_rows[dir, table, listed[field_of[q, 'columns']], rows_asked[field_of[q, 'k']]]
     return error['A query is latest, summary, search or run, not `verb`', 'myna']
@@ -149,23 +148,25 @@ fn _list_code[xs]
     joined = join[pieces, ', ']
     return '[`joined`]'
 
---- the query as the Crow a notebook cell runs: the table by its name,
---- since a notebook's cells run in the project's data folder, and one
---- another project shares (`project:table`) by the folder the store finds
---- it in
+--- the query as the Crow a notebook cell runs, to the answer the page
+--- gives: the table by its name, since a notebook's cells run in the
+--- project's data folder, and one another project shares
+--- (`project:table`) by the folder the store finds it in
 fn code[q]
     verb = field_of[q, 'verb']
     t = quoted[field_of[q, 'table']]
-    uses = 'use magpie'
+    uses = 'use myna.tables'
+    if verb eq 'run'
+        uses = 'use magpie'
     if ':' in t
-        uses = 'use magpie\nuse myna.workspace'
+        uses = '`uses`\nuse myna.workspace'
         t = 'workspace.at[`t`]'
     if verb eq 'summary'
         of = listed[field_of[q, 'of']]
         by = _list_code[listed[field_of[q, 'by']]]
         ofs = _list_code[of]
         hows = _list_code[_hows[field_of[q, 'how'], len[of]]]
-        call = 'magpie.summary[`t`, `by`, `ofs`, `hows`'
+        call = 'tables.summary[`t`, `by`, `ofs`, `hows`'
         on = field_of[q, 'on']
         if on ne ''
             ons = _list_code[[on]]
@@ -177,7 +178,7 @@ fn code[q]
         col = quoted[field_of[q, 'column']]
         words = _list_code[_words_of[field_of[q, 'words']]]
         n = rows_asked[field_of[q, 'k']]
-        return '`uses`\nf = magpie.search[`t`, `col`, `words`, k = `n`, snippet = 60]\nlog[f]'
+        return '`uses`\nf = tables.search[`t`, `col`, `words`, k = `n`, snippet = 60]\nlog[f]'
     cols = listed[field_of[q, 'columns']]
     n = rows_asked[field_of[q, 'k']]
     if verb eq 'run'
@@ -186,9 +187,9 @@ fn code[q]
             return '`newest`\nlog[head[f, `n`]]'
         return '`newest`\nlog[head[select[f, `_list_code[cols]`], `n`]]'
     if len[cols] eq 0
-        return '`uses`\nf = magpie.latest[`t`]\nlog[head[f, `n`]]'
+        return '`uses`\nf = tables.latest[`t`, k = `n`]\nlog[f]'
     named = _list_code[cols]
-    return '`uses`\nf = magpie.latest[`t`, columns = `named`]\nlog[head[f, `n`]]'
+    return '`uses`\nf = tables.latest[`t`, columns = `named`, k = `n`]\nlog[f]'
 
 --- the query said in a line, for lists and titles
 fn named[q]
@@ -251,7 +252,7 @@ test a_summary_is_answered_and_written_as_code[]
     assert[f.ok]
     assert[len[f] eq 2]
     assert['qty_sum' in f.columns]
-    assert[code[q] eq 'use magpie\nf = magpie.summary[\'orders\', [\'shop\'], [\'qty\'], [\'sum\']]\nlog[f]']
+    assert[code[q] eq 'use myna.tables\nf = tables.summary[\'orders\', [\'shop\'], [\'qty\'], [\'sum\']]\nlog[f]', code[q]]
     assert[named[q] eq 'orders: sum of qty by shop']
     narrow = set[set[set[q, 'on', 'shop'], 'op', 'eq'], 'value', 'north']
     g = answer[narrow]
@@ -259,6 +260,13 @@ test a_summary_is_answered_and_written_as_code[]
     assert['on = [\'shop\'], ops = [\'eq\'], equal = [\'north\']' in code[narrow]]
     latest = answer[map[verb = 'latest', table = 'orders', columns = 'qty', k = '2']]
     assert[len[latest] eq 2]
+    assert['`latest.item[0]` `latest.item[1]`' eq 'plums pears', 'the ones written last, the newest first: `latest.item`']
+    --- a row written again is counted as it stands, and not as it was too
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples'], qty = [10], shop = ['south']]]
+    again = answer[q]
+    assert[len[again] eq 2 and '`again.shop[0]` `again.qty_sum[0]` `again.qty_sum[1]`' eq 'north 2 15', '`again`']
+    north = answer[narrow]
+    assert[len[north] eq 1 and '`north.qty_sum[0]`' eq '2', '`north`']
     gone = rm[workspace.code[]]
 
 --- a query that cannot be asked says why
@@ -328,10 +336,10 @@ test a_query_is_written_as_code_that_runs[]
     q = map[verb = 'summary', table = 'notes', by = 'shop', of = 'qty', how = 'sum', on = 'shop', op = 'eq', value = 'it\'s \`here\`']
     assert['equal = [\'it\\\'s \\\`here\\\`\']' in code[q], code[q]]
     shared = map[verb = 'latest', table = 'finch:trades', k = '5']
-    assert[code[shared] eq 'use magpie\nuse myna.workspace\nf = magpie.latest[workspace.at[\'finch:trades\']]\nlog[head[f, 5]]', code[shared]]
+    assert[code[shared] eq 'use myna.tables\nuse myna.workspace\nf = tables.latest[workspace.at[\'finch:trades\'], k = 5]\nlog[f]', code[shared]]
     for verb in ['summary', 'search', 'run']
         c = code[map[verb = verb, table = 'finch:trades', of = 'qty', how = 'sum', column = 'text', words = 'a']]
-        assert[starts[c, 'use magpie\nuse myna.workspace\n'] and 'workspace.at[\'finch:trades\']' in c, c]
+        assert['\nuse myna.workspace\n' in c and 'workspace.at[\'finch:trades\']' in c, c]
 
 --- a figure that is no number says so, and stops no page
 test a_figure_is_shown_whatever_it_is[]
