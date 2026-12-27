@@ -299,8 +299,8 @@ fn h_invocations[req]
 
 --- ------------------------------------------------------------ scoring
 
---- a list of numbers read from a JSON list's text (null and text that is
---- no number are NaN)
+--- a list of numbers read from a JSON list's text: true is 1 and false 0
+--- (null and text that is no number are NaN)
 fn numbers_of[given]
     found = []
     j = json[given]
@@ -311,6 +311,10 @@ fn numbers_of[given]
     return found
 
 fn _number_or_nan[t]
+    if t eq 'true'
+        return 1.0
+    if t eq 'false'
+        return 0.0
     v = float[trim[t]]
     if not v.ok
         return 0.0 / 0.0
@@ -395,6 +399,21 @@ fn classifier_scores[truth, predicted]
         Scored['f1_score', f1],
         Scored['example_count', float[n]]]
 
+--- why a model's answer cannot be scored, '' where it is a list of
+--- numbers: a row answered with a word or with nothing would count as a
+--- wrong one, or make every score NaN
+fn _unscored[given, predicted]
+    j = json[given]
+    if not j.ok
+        return 'the model\'s answer is no JSON: `j.reason`'
+    if type[j] ne 'array'
+        return 'the model answered no list of predictions, one for each row'
+    said = _texts_of[j]
+    for i in range[len[predicted]]
+        if predicted[i] ne predicted[i]
+            return 'the model answered `said[i]` for row `i + 1`: a score takes a number for every row, and 1 or true for one of the class a classifier looks for'
+    return ''
+
 --- a registered model's version scored on rows whose truth is known: the
 --- predictions asked, scored as a regressor or a classifier, each score
 --- logged as a metric of the run given; the scores, or why not
@@ -406,16 +425,21 @@ fn evaluate[name, ref, rows, truth, model_type, run_id]
     if not p.ok
         return p
     predicted = numbers_of[p]
+    no = _unscored[p, predicted]
+    if no ne ''
+        return error[no, 'invalid']
     scores = regressor_scores[truth, predicted]
     if model_type eq 'classifier'
         scores = classifier_scores[truth, predicted]
     if not scores.ok
         return scores
     if run_id ne ''
-        for s in scores
-            m = tracking.log_metric[run_id, s.key, s.value, 0]
-            if not m.ok
-                return m
+        at = tracking.clock[]
+        ms = for s in scores
+            tracking.Metric[s.key, s.value, 0, at]
+        m = tracking.log_metrics_of[run_id, ms, '']
+        if not m.ok
+            return m
     return scores
 
 test models_are_saved_served_and_scored[]
@@ -460,6 +484,17 @@ test models_are_saved_served_and_scored[]
     assert[abs[cs[3].value - 2.0 / 3.0] lt 0.000000000001]
     none_right = classifier_scores[[0.0], [0.0]]
     assert[none_right[1].value eq 0.0 and none_right[3].value eq 0.0]
+    --- a classifier may answer true and false (it was scored 0, however
+    --- right it was), and one that answers words is refused, not scored
+    assert[numbers_of['[true, false, 1, 0.5]'] eq [1.0, 0.0, 1.0, 0.5]]
+    assert['answered "yes" for row 2' in _unscored['[1, "yes"]', numbers_of['[1, "yes"]']]]
+    assert['answered null for row 1' in _unscored['[null, 1]', numbers_of['[null, 1]']]]
+    assert[_unscored['3', [3.0]] ne '' and _unscored['[1, true]', [1.0, 1.0]] eq '']
+    big = 'fn predict[rows]\n    out = []\n    i = 0\n    while i lt len[rows]\n        r = rows[i]\n        i = i + 1\n        x = float[\'\`r.x\`\']\n        out = push[out, x gt 1.0]\n    return out\n'
+    said = save_model[one, 'big', big, '', '', ['x:double'], [':boolean']]
+    w = registry.register[one, 'big', 'big']
+    right = evaluate['big', '1', '[{"x": 1}, {"x": 2}, {"x": 3}]', [0.0, 1.0, 1.0], 'classifier', one]
+    assert[right[0].value eq 1.0 and right[3].value eq 1.0 and tracking.history[one, 'f1_score'][0].value eq 1.0]
     ev = evaluate['doubler', '1', '[{"x": 1}, {"x": 2}]', [2.5, 4.0], 'regressor', one]
     assert[ev[0].value eq 0.125]
     assert[tracking.history[one, 'max_error'][0].value eq 0.5]

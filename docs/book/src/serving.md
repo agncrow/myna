@@ -27,6 +27,9 @@ definitions:
   absolute error, R² (1 for a perfect fit when the truth does not vary,
   0 otherwise), max error, and mean absolute percentage error.
 - For a binary classifier, with 1 as the positive class: accuracy,
-  precision, recall and F1, each 0 where its denominator is 0.
+  precision, recall and F1, each 0 where its denominator is 0. The model
+  may answer `true` for 1 and `false` for 0.
 
-Each score is logged as a metric on the run named.
+Each score is logged as a metric on the run named. A model that answers a
+row with a word, or with nothing, is refused with the row, and no score
+is logged.
