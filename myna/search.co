@@ -35,7 +35,11 @@ fn _bad[reason]
 
 --- --------------------------------------------------------- reading
 
+--- a character of a name written without quotes: a letter of any alphabet
+--- too, as MLflow reads one (`metrics.précision`)
 fn _word_char[c]
+    if c gt '~'
+        return trim[c] ne ''
     return c in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-'
 
 fn _digit[c]
@@ -260,6 +264,10 @@ fn read_filter[source, bare_ok, bare_names = []]
                     if ts[j].sort ne ','
                         return _bad['items of a list are parted by commas']
                     j = j + 1
+                    --- (a list of one, as Python writes a tuple: ('a',))
+                    if j lt n and ts[j].sort eq ')'
+                        going = false
+                        j = j + 1
             conds = push[conds, Cond[f.of, f.key, op, '', vals, 0.0, false]]
         else
             v = ts[j]
@@ -1029,6 +1037,18 @@ test a_number_is_in_a_list_however_it_is_written[]
     assert[not holds_all[read_filter['metrics.m NOT IN (\'1.0\')', false], one]]
     nan = [number_field['metric', 'm', 0.0 / 0.0]]
     assert[not holds_all[read_filter['metrics.m NOT IN (2)', false], nan] and not holds_all[read_filter['metrics.m IN (2)', false], nan]]
+
+test a_name_takes_a_letter_of_any_alphabet_and_a_list_one_item[]
+    c = read_filter['metrics.précision > 0.5 and tags.командa = \'a\' and run_id IN (\'a\',)', false, ['run_id']]
+    assert[c.ok, c.reason]
+    assert[c[0].key eq 'précision' and c[1].key eq 'командa' and c[2].values eq ['a']]
+    assert[read_order[['metrics.précision DESC'], false][0].key eq 'précision']
+    for said in ['run_id IN (,)', 'run_id IN (\'a\',,)', 'run_id IN (\'a\',']
+        assert[not read_filter[said, false, ['run_id']].ok, said]
+    --- a space that is no plain one is no part of a name: read as one, it
+    --- would name a metric nobody logged, and find no run
+    odd = json['"metrics.a\\u00a0> 1"']
+    assert[read_filter['`odd`', false].kind eq 'invalid']
 
 test what_no_search_can_answer_is_refused_not_answered_with_none[]
     no = check_attributes[read_filter['dataset.source = \'x\'', false], ['run_id'], []]
