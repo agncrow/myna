@@ -463,12 +463,15 @@ fn api_experiment_create[a]
     name = _need[_s[a, 'name'], 'name']
     if not name.ok
         return name
+    tags = _pairs_in[a, 'tags']
+    fit = tracking.tags_fit['experiment', _keys_of[tags], _values_of[tags]]
+    if not fit.ok
+        return fit
     id = tracking.create_experiment[name, _s[a, 'artifact_location']]
     if not id.ok
         if id.kind eq 'exists'
             return error['Experiment(name=`name`) already exists.', 'exists']
         return id
-    tags = _pairs_in[a, 'tags']
     t = tracking.put_tags['experiment', id, '', _keys_of[tags], _values_of[tags], true]
     if not t.ok
         return t
@@ -581,6 +584,9 @@ fn api_run_create[a]
                 name = t.value
         else
             rest = push[rest, t]
+    fit = tracking.tags_fit['run', _keys_of[rest], _values_of[rest]]
+    if not fit.ok
+        return fit
     r = tracking.create_run[exp, name, _s[a, 'user_id'], _int[a, 'start_time']]
     if not r.ok
         return r
@@ -698,7 +704,8 @@ fn api_log_batch[a]
     r = _run_held[a]
     if not r.ok
         return r
-    --- every metric is read before anything is written
+    --- the whole batch is read, and each part found fit, before anything
+    --- is written: of a batch refused nothing is kept
     ms = []
     models = []
     for t in _items[a, 'metrics']
@@ -707,22 +714,32 @@ fn api_log_batch[a]
             return one
         ms = push[ms, one]
         models = push[models, _s[t, 'model_id']]
+    fit = tracking.metrics_fit[ms]
+    if not fit.ok
+        return fit
     params = _each_pair[a, 'params']
+    params_fit = tracking.params_fit[_keys_of[params], _values_of[params]]
+    if not params_fit.ok
+        return params_fit
+    tags = _pairs_in[a, 'tags']
+    rest = []
+    for t in tags
+        if t.key ne 'mlflow.runName'
+            rest = push[rest, t]
+    tags_fit = tracking.tags_fit['run', _keys_of[rest], _values_of[rest]]
+    if not tags_fit.ok
+        return tags_fit
     p = tracking.log_params_of[r.id, _keys_of[params], _values_of[params]]
     if not p.ok
         return p
     m = tracking.log_metrics_of[r.id, ms, '', models]
     if not m.ok
         return m
-    tags = _pairs_in[a, 'tags']
-    rest = []
     for t in tags
         if t.key eq 'mlflow.runName'
             u = tracking.update_run[r.id, '', 0, t.value]
             if not u.ok
                 return u
-        else
-            rest = push[rest, t]
     w = tracking.put_tags['run', r.id, '', _keys_of[rest], _values_of[rest], true]
     if not w.ok
         return w
@@ -813,14 +830,20 @@ fn _logged_held[id]
 fn api_logged_create[a]
     tracking.ready[]
     exp = _s[a, 'experiment_id']
+    params = _each_pair[a, 'params']
+    fit = tracking.params_fit[_keys_of[params], _values_of[params]]
+    if not fit.ok
+        return fit
+    tags = _pairs_in[a, 'tags']
+    tags_fit = tracking.tags_fit['logged_model', _keys_of[tags], _values_of[tags]]
+    if not tags_fit.ok
+        return tags_fit
     m = tracking.create_logged[exp, _s[a, 'name'], _s[a, 'source_run_id'], _s[a, 'model_type']]
     if not m.ok
         return m
-    params = _each_pair[a, 'params']
     p = tracking.log_params_of[m.id, _keys_of[params], _values_of[params]]
     if not p.ok
         return p
-    tags = _pairs_in[a, 'tags']
     t = tracking.put_tags['logged_model', m.id, '', _keys_of[tags], _values_of[tags], true]
     if not t.ok
         return t
@@ -913,12 +936,15 @@ fn api_model_create[a]
     name = _need[_s[a, 'name'], 'name']
     if not name.ok
         return name
+    tags = _pairs_in[a, 'tags']
+    fit = tracking.tags_fit['registered_model', _keys_of[tags], _values_of[tags]]
+    if not fit.ok
+        return fit
     m = registry.create_model[name, _s[a, 'description']]
     if not m.ok
         if m.kind eq 'exists'
             return error['Registered Model (name=`name`) already exists.', 'exists']
         return m
-    tags = _pairs_in[a, 'tags']
     t = tracking.put_tags['registered_model', m.id, '', _keys_of[tags], _values_of[tags], true]
     if not t.ok
         return t
@@ -1016,10 +1042,13 @@ fn api_version_create[a]
     m = _model_held[name]
     if not m.ok
         return m
+    tags = _pairs_in[a, 'tags']
+    fit = tracking.tags_fit['model_version', _keys_of[tags], _values_of[tags]]
+    if not fit.ok
+        return fit
     v = registry.create_version[name, _s[a, 'source'], _s[a, 'run_id'], _s[a, 'model_id'], _s[a, 'description'], '']
     if not v.ok
         return v
-    tags = _pairs_in[a, 'tags']
     t = tracking.put_tags['model_version', m.id, '`v.version`', _keys_of[tags], _values_of[tags], true]
     if not t.ok
         return t
@@ -1120,16 +1149,19 @@ fn api_trace_start[a]
     for t in tags
         if t.key eq 'mlflow.traceName'
             name = t.value
+    rest = []
+    for p in tags
+        if p.key ne 'mlflow.artifactLocation' and p.key ne 'mlflow.trace.spansLocation'
+            rest = push[rest, p]
+    fit = tracking.tags_fit['trace', _keys_of[rest], _values_of[rest]]
+    if not fit.ok
+        return fit
     began = tracking.clock[]
     if _has[info, 'request_time']
         began = ms_of_iso[_s[info, 'request_time']]
     t = traces.record_trace[traces.TraceInfo[_s[info, 'trace_id'], exp, name, began, duration_ms[_s[info, 'execution_duration']], _s[info, 'state'], _s[info, 'request_preview'], _s[info, 'response_preview'], _s[info, 'client_request_id'], '{`joined`}', '', 'active']]
     if not t.ok
         return t
-    rest = []
-    for p in tags
-        if p.key ne 'mlflow.artifactLocation' and p.key ne 'mlflow.trace.spansLocation'
-            rest = push[rest, p]
     w = tracking.put_tags['trace', t.id, '', _keys_of[rest], _values_of[rest], true]
     if not w.ok
         return w
@@ -2048,6 +2080,36 @@ test a_batch_keeps_each_metric_s_model_and_gives_a_parameter_one_value[]
     assert[b eq '{}' and len[tracking.latest_of[r.id]] eq 2]
     of_model = tracking.model_metrics[lm.id]
     assert[len[of_model] eq 1 and of_model[0].key eq 'acc']
+    gone = rm[workspace.code[]]
+
+test what_is_refused_leaves_nothing_made[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    price = registry.create_model['price', '']
+    lm = tracking.create_logged['0', 'one', '', '']
+    nameless = '"tags": [{"key": " ", "value": "x"}]'
+    twice = '"params": [{"key": "a", "value": "1"}, {"key": "a", "value": "2"}]'
+    assert[api_experiment_create[json['{"name": "tagged", `nameless`}']].kind eq 'invalid']
+    assert[api_run_create[json['{"experiment_id": "0", `nameless`}']].kind eq 'invalid']
+    xs = for i in range[8001]
+        'x'
+    long = join[xs, '']
+    assert[api_run_create[json['{"experiment_id": "0", "run_name": "`long`"}']].kind eq 'invalid']
+    assert[api_model_create[json['{"name": "tagged", `nameless`}']].kind eq 'invalid']
+    assert[api_version_create[json['{"name": "price", "source": "models:/`lm.id`", `nameless`}']].kind eq 'invalid']
+    assert[api_logged_create[json['{"experiment_id": "0", `nameless`}']].kind eq 'invalid']
+    assert[api_logged_create[json['{"experiment_id": "0", `twice`}']].kind eq 'invalid']
+    assert[api_trace_start[json['{"trace": {"trace_info": {"trace_id": "tr-1", "trace_location": {"mlflow_experiment": {"experiment_id": "0"}}, "tags": {" ": "x"}}}}']].kind eq 'invalid']
+    assert[tracking.experiment_named['tagged'].id eq '' and len[tracking.all_runs[]] eq 0, 'no experiment and no run']
+    assert[len[registry.models_all[]] eq 1 and len[registry.versions_of['price']] eq 0, 'no model and no version']
+    assert[len[tracking.all_logged[]] eq 1 and traces.trace_of['tr-1'].id eq '', 'no logged model and no trace']
+    --- of a batch refused for its last part, no part is kept
+    r = tracking.create_run['0', 'first', 'ada', 1000]
+    for said in ['"metrics": [{"key": "loss", "value": 1}, {"key": " ", "value": 1}]', '"metrics": [{"key": "loss", "value": 1}], `nameless`']
+        many = api_log_batch[json['{"run_id": "`r.id`", "params": [{"key": "alpha", "value": "1"}], `said`}']]
+        assert[many.kind eq 'invalid', said]
+    assert[len[tracking.params_of[r.id]] eq 0 and len[tracking.latest_of[r.id]] eq 0, 'no parameter and no metric']
     gone = rm[workspace.code[]]
 
 test an_empty_tag_is_deleted_and_a_deleted_run_takes_none[]

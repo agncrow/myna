@@ -212,18 +212,25 @@ fn _tag_most[entity]
         return 20000
     return 8000
 
---- tags written: one batch, each key's value and whether it is live; a
---- version's tags name the version in `sub`, every other entity ''
-fn put_tags[entity, id, vid, tag_keys, tag_values, live]
-    n = len[tag_keys]
-    if n eq 0
-        return 0
-    for i in range[n]
+--- whether tags may be an entity's: how many, or why one may not. Asked
+--- before the entity is made, a tag refused leaves none behind
+fn tags_fit[entity, tag_keys, tag_values]
+    for i in range[len[tag_keys]]
         if trim[tag_keys[i]] eq ''
             return error['a tag needs a key', 'invalid']
         ok = _limited['tag', tag_keys[i], tag_values[i], _tag_most[entity]]
         if not ok.ok
             return ok
+    return len[tag_keys]
+
+--- tags written: one batch, each key's value and whether it is live; a
+--- version's tags name the version in `sub`, every other entity ''
+fn put_tags[entity, id, vid, tag_keys, tag_values, live]
+    n = tags_fit[entity, tag_keys, tag_values]
+    if not n.ok
+        return n
+    if n eq 0
+        return 0
     entities = for k in tag_keys
         entity
     ids = for k in tag_keys
@@ -613,16 +620,21 @@ fn create_run[experiment_id, name, user, started]
     began = started
     if began eq 0
         began = clock[]
-    r = Run[id, experiment_id, called, 'RUNNING', began, 0, 'active', user, '`e.location`/`id`/artifacts']
-    w = _put_run[r]
-    if not w.ok
-        return error[w.reason, 'invalid']
     keys_set = ['mlflow.runName']
     vals_set = [called]
     if user ne ''
         keys_set = push[keys_set, 'mlflow.user']
         vals_set = push[vals_set, user]
+    fit = tags_fit['run', keys_set, vals_set]
+    if not fit.ok
+        return fit
+    r = Run[id, experiment_id, called, 'RUNNING', began, 0, 'active', user, '`e.location`/`id`/artifacts']
+    w = _put_run[r]
+    if not w.ok
+        return error[w.reason, 'invalid']
     t = put_tags['run', id, '', keys_set, vals_set, true]
+    if not t.ok
+        return error[t.reason, 'invalid']
     return r
 
 --- a run changed: its status (RUNNING, SCHEDULED, FINISHED, FAILED,
@@ -764,12 +776,9 @@ fn _params_frame[]
         return _unread['the parameters', f.reason]
     return frame.new[run = texts_in[f.run], key = texts_in[f.key], value = texts_in[f.value]]
 
---- parameters logged: a key logged before keeps its value, as MLflow
---- refuses a parameter changed, and a key is given once
-fn log_params_of[id, param_keys, param_values]
-    ok = _writable[id]
-    if not ok.ok
-        return ok
+--- whether parameters may be logged together: how many, or why one may
+--- not. A key is given once
+fn params_fit[param_keys, param_values]
     for i in range[len[param_keys]]
         if trim[param_keys[i]] eq ''
             return error['a parameter needs a key', 'invalid']
@@ -778,7 +787,18 @@ fn log_params_of[id, param_keys, param_values]
             return ok_size
         if param_keys[i] in slice[param_keys, 0, i]
             return error['the parameter \'`param_keys[i]`\' is given twice: a parameter has one value', 'invalid']
-    if len[param_keys] eq 0
+    return len[param_keys]
+
+--- parameters logged: a key logged before keeps its value, as MLflow
+--- refuses a parameter changed
+fn log_params_of[id, param_keys, param_values]
+    ok = _writable[id]
+    if not ok.ok
+        return ok
+    fit = params_fit[param_keys, param_values]
+    if not fit.ok
+        return fit
+    if fit eq 0
         return 0
     n = revise[turn['_ml_params', id], Counted[0], _params_logged, '`id`', texts_in[param_keys], texts_in[param_values]]
     if not n.ok
@@ -871,6 +891,15 @@ fn newer[m, held]
         return m.at gt held.at
     return m.value gt held.value
 
+--- whether metrics may be logged: how many, or why one may not
+fn metrics_fit[ms]
+    for m in ms
+        if trim[m.key] eq ''
+            return error['a metric needs a key', 'invalid']
+        if len[m.key] gt 250
+            return error['a metric\'s key is at most 250 characters, not `len[m.key]`', 'invalid']
+    return len[ms]
+
 --- metrics logged to a run (or to a logged model, `model` its id, '' none):
 --- every value appended, and the latest of each key kept. `models` names
 --- the logged model each value measures, where they are not all one
@@ -878,13 +907,11 @@ fn log_metrics_of[id, ms, model, models = []]
     ok = _writable[id]
     if not ok.ok
         return ok
-    if len[ms] eq 0
+    fit = metrics_fit[ms]
+    if not fit.ok
+        return fit
+    if fit eq 0
         return 0
-    for m in ms
-        if trim[m.key] eq ''
-            return error['a metric needs a key', 'invalid']
-        if len[m.key] gt 250
-            return error['a metric\'s key is at most 250 characters, not `len[m.key]`', 'invalid']
     runs_col = for m in ms
         id
     ks = for m in ms
