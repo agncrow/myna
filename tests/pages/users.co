@@ -65,8 +65,9 @@ test users_are_added_and_changed[]
     click[a, users.usr_list_chose['ann']]
     click[a, users.usr_deactivate_pressed]
     assert[access.user_named['ann'].active, 'never oneself']
+    --- (bo, signed in with the new password: a member has no part of it)
     b = app[users.render, wide = true]
-    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member']]
+    change[b, 'reader', map[id = 'bo', name = 'Bo', role = 'member', mark = access.mark_of['bo']]]
     assert['Admins only' in html[b]]
     assert['id="usr-list"' not in html[b] and 'bo-was-here' not in html[b]]
     --- (a token is made for a user, shown once, listed, and taken back)

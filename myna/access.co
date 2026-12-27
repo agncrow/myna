@@ -226,6 +226,23 @@ fn mark_of[user]
         return ''
     return slice['`h`', 0, 16]
 
+--- whether a user has been given another password than their first: the
+--- log keeps every row a user has had, and each its hash
+fn _given_anew[user]
+    f = magpie.scan[_users_log[]]
+    if not f.ok
+        return true
+    mine = f[f.user eq user]
+    if not mine.ok
+        return true
+    first = ''
+    for h in mine.hash
+        if first eq ''
+            first = _text[h]
+        if _text[h] ne first
+            return true
+    return false
+
 --- ---- grants ----
 
 fn _write_grant[user, project, role, live]
@@ -305,7 +322,8 @@ derive needed
 --- (a user deactivated is signed out as far as the pages are concerned) and
 --- was given for the password they have now. (A cookie with no mark — the
 --- first user's, signed in as they are added, and those given before
---- cookies carried one — is good until it lapses.)
+--- cookies carried one — says nothing of the password it was given for: it
+--- is good while the user has had no other than their first.)
 derive signed_in
     tick = now[]
     if 'id' not in reader
@@ -316,6 +334,8 @@ derive signed_in
     if 'mark' in reader
         if reader.mark ne mark_of[reader.id]
             return false
+    else if _given_anew[reader.id]
+        return false
     return u.active
 
 --- who is reading: the signed-in user; on a machine with no users, the
@@ -664,8 +684,9 @@ test a_users_log_unread_lets_nobody_in[]
     gone = rm[workspace.base[]]
 
 --- a password given anew ends every sign-in made with the old one, and the
---- new one signs in; a cookie that carries no mark of a password is good
---- as it was. An empty password is refused, and leaves the one there is
+--- new one signs in; so does it end one whose cookie carries no mark of a
+--- password, as the first user's does, which is good until then. An empty
+--- password is refused, and leaves the one there is
 test a_new_password_ends_the_old_sign_ins[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[workspace.base[]]
@@ -695,6 +716,12 @@ test a_new_password_ends_the_old_sign_ins[]
     b = app[sign_in_form]
     change[b, 'reader', map[id = 'ann', name = 'Ann', role = 'admin']]
     assert[b.signed_in]
+    assert[set_role['ann', 'admin'].ok]
+    change[b, 'now', _later[4.0]]
+    assert[b.signed_in, 'a row written again with the same password is no new one']
+    assert[set_password['ann', 'another-one'].ok]
+    change[b, 'now', _later[5.0]]
+    assert[not b.signed_in and b.reader_id eq '', 'the first user\'s first sign-in goes on after a new password']
     gone = rm[workspace.base[]]
 
 --- a folder this program may not open, and opened again (an account that
