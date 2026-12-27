@@ -629,14 +629,16 @@ fn _left_open[tabs]
         return _state[kept[len[kept] - 1], kept, false]
     return _state['', kept, true]
 
---- a notebook made, empty, shown, its first cell open in the editor
+--- a notebook made, empty, shown, its first cell open in the editor. The
+--- file is what is asked for: where the disk reads `Report` and `report` as
+--- one name, a notebook that differs in its capitals alone is there already
 fn create[name_given, tabbed, current, closed, editing, draft, role, who, text_editing, text_draft]
     if not _may[role, who, 'write']
         return _editor_only[]
     name = trim[name_given]
     if name eq ''
         return error['name the notebook first']
-    if name in workspace.names[]
+    if name in workspace.names[] or exists[workspace.notebook_file[name]]
         return error['a notebook called `name` exists: open it from the tree']
     s = _text_settled[text_editing, text_draft]
     if not s.ok
@@ -658,7 +660,10 @@ fn creating[]
 fn put_away[]
     return true
 
---- a file made at a path of the project, empty, and shown
+--- a file made at a path of the project, empty, and shown. A path that
+--- holds anything already is refused: the tree lists the files the page
+--- edits, by their endings, and a Makefile, a program of another language
+--- or a data file is there without being in it
 fn create_file[path_given, tabbed, current, closed, editing, draft, role, who, text_editing, text_draft]
     if not _may[role, who, 'write']
         return _editor_only[]
@@ -667,6 +672,8 @@ fn create_file[path_given, tabbed, current, closed, editing, draft, role, who, t
         return error['a file is a path inside the project, as app/orders.co']
     if path in _files[]
         return error['`path` exists: open it from the tree']
+    if exists['`workspace.code[]`/`path`']
+        return error['there is a `path` in the project already']
     s = _text_settled[text_editing, text_draft]
     if not s.ok
         return s

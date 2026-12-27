@@ -620,6 +620,28 @@ test what_is_meant_for_a_file_that_is_gone_is_done_to_no_other[]
     assert[a.closed eq 'true', 'the tab of the file gone is the one closed']
     gone = rm[workspace.code[]]
 
+--- New notebook and New file make what is not there: a file the tree does
+--- not list, or one whose name differs in its capitals alone where the disk
+--- takes the two for one, is refused and left as it is
+test a_new_file_never_empties_one_that_is_there[]
+    f = _fresh[]
+    w = _put['notebooks/report.co', 'log[1]\n--- %%\nlog[2]\n']
+    w = _put['Makefile', 'all:\n']
+    one_name = exists['`workspace.code[]`/notebooks/REPORT.co']
+    a = app[code_page.render, wide = true]
+    click[a, code_page.code_new_notebook_pressed]
+    change[a, 'code_page.code_notebook_name', 'Report']
+    click[a, code_page.code_notebook_create_pressed]
+    assert[_read['notebooks/report.co'] eq 'log[1]\n--- %%\nlog[2]\n', _read['notebooks/report.co']]
+    assert[('a notebook called Report exists' in html[a]) eq one_name]
+    click[a, code_page.code_notebook_cancel_pressed]
+    click[a, code_page.code_new_file_pressed]
+    change[a, 'code_page.code_file_path', 'Makefile']
+    click[a, code_page.code_file_create_pressed]
+    assert[_read['Makefile'] eq 'all:\n', _read['Makefile']]
+    assert['there is a Makefile in the project already' in html[a]]
+    gone = rm[workspace.code[]]
+
 --- a file edited as text: one that is not text is not opened as an empty
 --- one; a text typed is not dropped as the reader opens or makes another
 --- file; it is saved to the file it was opened from, and not over what a

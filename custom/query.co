@@ -327,10 +327,12 @@ fn pin[picked, board, role, who]
 --- ---- a notebook ----
 
 --- a name no notebook has: the one asked, or it with a number after it
-fn _free_name[base, taken]
+--- (the disk is asked, which may take two names that differ in their
+--- capitals alone for one)
+fn _free_name[base]
     name = base
     n = 2
-    while name in taken
+    while exists[workspace.notebook_file[name]]
         name = '`base` `n`'
         n = n + 1
     return name
@@ -345,7 +347,7 @@ fn to_notebook[name, tbl, shown, by, of, how, on, op, value, column, words, colu
     base = trim[name]
     if base eq ''
         base = '`tbl` query'
-    made = _free_name[base, workspace.names[]]
+    made = _free_name[base]
     q = _query[tbl, shown, by, of, how, on, op, value, column, words, columns, k]
     w = workspace.put_cell[made, 0, queries.code[q], true, str[now[]]]
     if not w.ok
@@ -409,6 +411,18 @@ fn _asked_done[]
     c = projects.close_project[]
     gone = rm[workspace.base[]]
     return true
+
+--- a notebook made of a query is a new file, whatever the disk takes for
+--- one name: `Report` beside `report`, on a disk that does not tell
+--- capitals apart, would be the same file, its first cell written over
+test a_notebook_made_of_a_query_writes_over_no_file[]
+    begun = _asked_alone[]
+    assert[workspace.put_cell['report', 0, 'log[\'mine\']', true, 'now'].ok]
+    made = to_notebook['Report', 'orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'admin', '']
+    assert[made.ok, '`made`']
+    assert[workspace.sources['report'] eq ['log[\'mine\']'], 'the notebook that was there is whole']
+    assert['magpie.latest' in workspace.sources['`made.name[0]`'][0], 'the query is in one of its own']
+    ended = _asked_done[]
 
 --- a query is pinned to a dashboard that is there, and under a title that
 --- asks nothing else on it: a tile's answer is kept by its title
