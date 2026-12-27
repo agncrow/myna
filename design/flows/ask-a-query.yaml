@@ -8,11 +8,12 @@
 # rows counted, and for a summary bars of its first aggregate; a query
 # that cannot be asked says why as the page's notice. A query is saved by
 # name (over another of the name only where the reader opened it or saved
-# it), and a saved one picked is put back in the form (Open), pinned to
-# a dashboard, or removed; Open as notebook writes it as the first cell
-# of a new notebook, which the link opens. Every guard is the custom
-# code's, on the server: a grant to read the open project to ask or
-# open, an editor's grant to save, remove, pin or make a notebook.
+# it, and no other reader changed it since), and a saved one picked is put
+# back in the form (Open), pinned to a dashboard, or removed; Open as
+# notebook writes it as the first cell of a new notebook, which the link
+# opens. Every guard is the custom code's, on the server: a grant to read
+# the open project to ask or open, an editor's grant to save, remove, pin
+# or make a notebook.
 flow:
   id: ask-a-query
   label: A query is asked of a table, saved, pinned and made a notebook
@@ -103,8 +104,8 @@ flow:
     - { id: no-boards, shape: rows, reach: flow }
     - { id: answered, shape: rows, reach: flow }
     - { id: notebook-made, shape: row, reach: flow, columns: [name, path] }
-    - { id: opening, shape: row, reach: flow, columns: [table, verb, by, of, how, on, op, value, words, column, k, shown, name] }
-    - { id: kept, shape: row, reach: flow, columns: [name] }
+    - { id: opening, shape: row, reach: flow, columns: [table, verb, by, of, how, on, op, value, words, column, k, shown, name, asks] }
+    - { id: kept, shape: row, reach: flow, columns: [name, asks] }
   shows:
     - { element: qry-table, reads: tables, column: option }
     - { element: qry-verb, reads: verbs, column: option }

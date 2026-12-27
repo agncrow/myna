@@ -29,6 +29,8 @@ The answer is a table and, for a summary, bars. The table asked is one
 of the project's own or one shared with it.
 
 A query is saved by name as a file of the project, `queries/<name>.json`,
-and opened again from the list. **Open as notebook** writes it as the first cell
+and opened again from the list. One is saved over only by the reader who
+opened it or saved it, and not where another reader has changed it since.
+**Open as notebook** writes it as the first cell
 of a new notebook, so a question asked as a form can grow into a
 program. **Pin to** puts it on a dashboard.

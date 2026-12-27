@@ -132,6 +132,38 @@ test a_query_is_saved_over_no_other[]
     assert['Removed' in html[a] and '_queries' not in html[a], 'a query is a file: no versions of it are kept by Myna']
     gone = rm[workspace.code[]]
 
+--- two readers open one query: what the first of them saves is not written
+--- over by the other, who has not seen it; opened again, it is there to
+--- change, and what one reader saves again and again is saved
+test a_query_another_reader_changed_is_not_written_over[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    w = magpie.batch[workspace.at['orders'], frame.new[item = ['apples', 'pears'], qty = [3, 5], shop = ['north', 'south']], by = ['item']]
+    assert[workspace.put_query['weekly', map[verb = 'summary', table = 'orders', by = 'shop', of = 'qty', how = 'max'], 'now', true].ok]
+    a = app[query_page.render, wide = true]
+    b = app[query_page.render, wide = true]
+    for s in [a, b]
+        click[s, query_page.qry_saved_chose['weekly']]
+        click[s, query_page.qry_open_pressed]
+    change[b, 'query_page.qry_how', 'mean']
+    click[b, query_page.qry_save_pressed]
+    assert[queries.field_of[workspace.saved_query['weekly'], 'how'] eq 'mean']
+    change[a, 'query_page.qry_how', 'min']
+    click[a, query_page.qry_save_pressed]
+    assert[queries.field_of[workspace.saved_query['weekly'], 'how'] eq 'mean', 'the other reader\'s query is written over']
+    assert['another reader has changed weekly since you opened it' in html[a]]
+    assert[a.qry_how eq 'min', 'what the reader asked is still in the form']
+    click[a, query_page.qry_open_pressed]
+    for how in ['std', 'var']
+        change[a, 'query_page.qry_how', how]
+        click[a, query_page.qry_save_pressed]
+        assert[queries.field_of[workspace.saved_query['weekly'], 'how'] eq how]
+    --- (and the first, who saved it before that, does not write over it)
+    click[b, query_page.qry_save_pressed]
+    assert[queries.field_of[workspace.saved_query['weekly'], 'how'] eq 'var']
+    gone = rm[workspace.code[]]
+
 --- Open puts every field of a saved query back, the columns it names too
 test a_saved_querys_columns_are_put_back[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']

@@ -225,10 +225,18 @@ fn _named_in[f]
         return ''
     return '`f.name[0]`'
 
+--- whether a row of the page is of the query of a name as its file holds
+--- it now: another reader may have saved it since it was opened
+fn _knows[f, name, asks]
+    if _named_in[f] ne name
+        return false
+    return '`f.asks[0]`' eq asks
+
 --- a query saved by name: an editor's grant on the open project. One of
---- the name is replaced where the reader opened it (`opening`: what Open
---- gave) or saved it (`kept`: what this gave last), and is refused as
---- another's otherwise: a query is a file, and what it asked would be gone
+--- the name is replaced where it asks what it did when the reader opened it
+--- (`opening`: what Open gave) or saved it (`kept`: what this gave last),
+--- and is refused as another's otherwise: a query is a file, and what it
+--- asked would be gone
 fn keep[name, tbl, shown, by, of, how, on, op, value, column, words, columns, k, role, who, opening, kept]
     if not _may[role, who, 'write']
         return error['this needs an editor\'s grant on the open project']
@@ -237,13 +245,17 @@ fn keep[name, tbl, shown, by, of, how, on, op, value, column, words, columns, k,
         return error['name the query to save it']
     if trim[tbl] eq ''
         return error['pick a table first']
-    if exists[workspace.query_file[named]] and named ne _named_in[opening] and named ne _named_in[kept]
-        return error['there is a saved query called `named` already: Open it to change it, or save this one under another name']
+    if exists[workspace.query_file[named]]
+        asks = workspace.query_json[workspace.saved_query[named]]
+        if not _knows[opening, named, asks] and not _knows[kept, named, asks]
+            if named eq _named_in[opening] or named eq _named_in[kept]
+                return error['the query was not saved: another reader has changed `named` since you opened it. Save this one under another name, or Open `named` again']
+            return error['there is a saved query called `named` already: Open it to change it, or save this one under another name']
     q = _query[tbl, shown, by, of, how, on, op, value, column, words, columns, k]
     w = workspace.put_query[named, q, str[now[]], true]
     if not w.ok
         return error['the query was not saved: `w.reason`']
-    return frame.new[name = [named]]
+    return frame.new[name = [named], asks = [workspace.query_json[q]]]
 
 --- a query's field, or what the form begins with where the query lacks it
 --- (a file written by hand names only what it asks)
@@ -253,7 +265,8 @@ fn _field_or[q, key, first]
         return first
     return v
 
---- a saved query's fields, to put back in the form: a grant to read. (Its
+--- a saved query's fields, to put back in the form, its name and all it
+--- asks as one text (what Save holds its file to): a grant to read. (Its
 --- columns are `shown`: `columns` of a frame is the list of the frame's own)
 fn opened[picked, role, who]
     if not _may[role, who, 'read']
@@ -263,7 +276,7 @@ fn opened[picked, role, who]
     q = workspace.saved_query[picked]
     if queries.field_of[q, 'verb'] eq ''
         return error['there is no saved query called `picked`']
-    return frame.new[table = [queries.field_of[q, 'table']], verb = [shown_verb[queries.field_of[q, 'verb']]], by = [queries.field_of[q, 'by']], of = [queries.field_of[q, 'of']], how = [_field_or[q, 'how', 'sum']], on = [queries.field_of[q, 'on']], op = [_field_or[q, 'op', 'eq']], value = [queries.field_of[q, 'value']], words = [queries.field_of[q, 'words']], column = [queries.field_of[q, 'column']], k = [_field_or[q, 'k', '10']], shown = [queries.field_of[q, 'columns']], name = [picked]]
+    return frame.new[table = [queries.field_of[q, 'table']], verb = [shown_verb[queries.field_of[q, 'verb']]], by = [queries.field_of[q, 'by']], of = [queries.field_of[q, 'of']], how = [_field_or[q, 'how', 'sum']], on = [queries.field_of[q, 'on']], op = [_field_or[q, 'op', 'eq']], value = [queries.field_of[q, 'value']], words = [queries.field_of[q, 'words']], column = [queries.field_of[q, 'column']], k = [_field_or[q, 'k', '10']], shown = [queries.field_of[q, 'columns']], name = [picked], asks = [workspace.query_json[q]]]
 
 --- a saved query removed, its file with it (what git holds of it stays):
 --- an editor's grant
@@ -375,7 +388,7 @@ test every_guard_of_a_query_holds[]
     assert[access.grant['vi', name, 'viewer'].ok]
     got = run['orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi']
     assert[got.ok and len[got] eq 2, '`got`']
-    none_yet = frame.new[name = slice[[''], 0, 0]]
+    none_yet = frame.new[name = slice[[''], 0, 0], asks = slice[[''], 0, 0]]
     assert[not keep['kept', 'orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10', 'member', 'vi', none_yet, none_yet].ok]
     assert[len[saved[]] eq 0, 'a viewer saves nothing']
     assert[keep['kept', 'orders', 'Summary', 'shop', 'qty', 'sum', '', 'eq', '', '', '', '', '10', 'admin', 'ann', none_yet, none_yet].ok]
