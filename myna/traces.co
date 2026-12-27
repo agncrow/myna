@@ -20,7 +20,7 @@
 --- parent, never from the order the file holds them in, and text is kept
 --- as it was given, NUL bytes included. A trace's tags are tracking's
 --- tags of entity 'trace'.
-use frame, magpie
+use frame, magpie, memory
 use sys as sx
 use myna.workspace
 use myna.tracking

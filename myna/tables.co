@@ -13,7 +13,7 @@
 --- that a notebook's cell which reads a table is ready in a second. A
 --- table is the folder of its log: by its name where a cell runs, which is
 --- the project's data folder.
-use frame, magpie
+use frame, magpie, memory
 use magpie.executor
 use magpie.merger
 use sys as sx
