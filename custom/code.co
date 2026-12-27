@@ -736,7 +736,9 @@ fn delete_shown[tabbed, current, shown, role, who]
     w = workspace.remove_at[path]
     if not w.ok
         return error['the file was not deleted: `w.reason`']
-    s = workspace.put_schedule[key, 0, str[now[]]]
+    --- (the manifest is written again, whole, only where it names the file)
+    if workspace.every[key] gt 0
+        s = workspace.put_schedule[key, 0, str[now[]]]
     return _left_open[_without[_tabs_of[tabbed], path]]
 
 --- a Crow file shown as one text, or as its cells again (the cell being
@@ -1505,4 +1507,24 @@ test a_cell_moved_takes_its_title_and_adds_no_mark[]
     assert[titled eq '--- %% Two\nlog[2]\n--- %%\nlog[1]\n', '`titled`']
     back = _moved_text[m, titled, '1']
     assert[back eq 'log[1]\n--- %% Two\nlog[2]\n', '`back`']
+    gone = rm[workspace.code[]]
+
+--- a file deleted leaves the manifest as it was written, unless it has the
+--- file's schedule to lose
+test a_file_deleted_leaves_the_manifest_as_it_is[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    by_hand = '{"name": "shop", "jobs": [{"notebook": "app/b.co", "every": 900, "since": "2026-11-05T10:00:00Z"}]}\n'
+    assert[workspace.put_text_at['myna.json', by_hand].ok]
+    for path in ['docs/a.md', 'app/b.co']
+        assert[workspace.put_text_at[path, 'log[1]\n'].ok]
+    no_tabs = _no_words[]
+    d = delete_shown[no_tabs, 'docs/a.md', frame.new[path = ['docs/a.md'], title = ['a.md']], 'admin', '']
+    assert[d.ok, '`d`']
+    assert[workspace.text_at['myna.json'] eq by_hand, workspace.text_at['myna.json']]
+    d = delete_shown[no_tabs, 'app/b.co', frame.new[path = ['app/b.co'], title = ['b.co']], 'admin', '']
+    assert[d.ok and workspace.scheduled[] eq [], '`d`']
     gone = rm[workspace.code[]]
