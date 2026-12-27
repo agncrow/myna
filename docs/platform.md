@@ -450,9 +450,11 @@ the editor's colours. The editor selects (Shift with the arrows, a drag,
 a double press), copies and cuts (answering the browser's own copy and
 cut events inside the reader's gesture), undoes and redoes (each edit a
 replaced range, typing joined by the word) and searches (a bar drawn in
-the canvas), and is drawn light or dark as the page is. The open files
-are tabs the page's address keeps; with the last one closed no file is
-open.
+the canvas), and is drawn light or dark as the page is. A finger scrolls
+it, puts the caret where it taps and selects where it rests; over a cell
+that shows all its lines the wheel and the finger scroll the page. The
+open files are tabs the page's address keeps; with the last one closed no
+file is open.
 
 ## Myna's pages, each project's own
 

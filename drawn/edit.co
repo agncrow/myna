@@ -98,7 +98,7 @@ fn _sorted[a, c, evs]
         if e.on eq 'blur'
             a.focus = false
             continue
-        if e.on eq 'down'
+        if e.on eq 'down' and e.device ne 'touch'
             a.focus = true
             --- (the page's hidden text field takes what is typed, as a
             --- keyboard's, a phone's or a paste's; opened on every press,
@@ -118,6 +118,11 @@ fn step[c, a]
     before = a.ed.lines
     got = editor.typed[c, a.ed, sorted.kept, box, a.focus]
     a.ed = got.ed
+    if got.tapped
+        --- (a finger takes the keyboard by a tap, not as it comes down: a
+        --- phone's own came up, over half the text, at every scroll)
+        a.focus = true
+        c = lory.keyboard[c, true]
     if got.saved
         lines = push[lines, '@save `_json[a.ed]`']
     if got.ran eq 'run'
@@ -145,7 +150,7 @@ fn step[c, a]
     --- (drawn when something happened: input, an answer such as the font's
     --- atlas, a new size, or the caret's blink while it has the keyboard)
     blink = int[lory.time[c] / 530.0] % 2
-    must = not a.drew or len[lory.events[c]] gt 0 or len[lory.said[c]] gt 0 or a.w ne lory.width[c] or a.h ne lory.height[c] or (a.focus and blink ne a.blink)
+    must = not a.drew or got.tapped or len[lory.events[c]] gt 0 or len[lory.said[c]] gt 0 or a.w ne lory.width[c] or a.h ne lory.height[c] or (a.focus and blink ne a.blink)
     a.blink = blink
     a.w = lory.width[c]
     a.h = lory.height[c]
@@ -207,6 +212,27 @@ test a_press_takes_the_keyboard_and_typing_edits[]
     b.a.focus eq false
     b.a.ed.lines eq ['abc']
     '@focus 0' in b.lines
+
+test a_finger_that_scrolls_leaves_the_keyboard_and_a_tap_takes_it[]
+    a = fresh[]
+    lines = for i in range[60]
+        'line `i`'
+    a.ed = editor.of_text[join[lines, '\n']]
+    a.rows = 60
+    a.drew = true
+    drawn_up = '{"type": "down", "device": "touch", "id": 7, "x": 200, "y": 180, "button": 0}, {"type": "move", "device": "touch", "id": 7, "x": 200, "y": 170, "button": 0}, {"type": "move", "device": "touch", "id": 7, "x": 200, "y": 75, "button": 0}, {"type": "up", "device": "touch", "id": 7, "x": 200, "y": 75, "button": 0}'
+    s = step[lory.begin[_frame[0, drawn_up, '']], a]
+    s.a.ed.top eq 5
+    s.a.focus eq false
+    len[_keyboard[s.c]] eq 0
+    len[s.lines] eq 0
+    s.painted eq true
+    tap = '{"type": "down", "device": "touch", "id": 7, "x": 200, "y": 30, "button": 0}, {"type": "up", "device": "touch", "id": 7, "x": 200, "y": 30, "button": 0}'
+    t = step[lory.begin[_frame[100, tap, '']], s.a]
+    t.a.focus eq true
+    t.a.ed.row eq 6
+    _keyboard[t.c] eq ['=open']
+    '@focus 1' in t.lines
 
 test ctrl_s_and_ctrl_enter_print_the_text_to_save_and_run[]
     a = fresh[]

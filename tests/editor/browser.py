@@ -17,6 +17,8 @@ waiting. It then checks:
 - Cells edited one after another use two WebGL contexts at most (a browser
   keeps about sixteen), and an editor whose element left the page sends
   nothing more.
+- The wheel and a finger over a cell that shows all its lines are left to
+  the page; a longer one is scrolled by a finger, and a tap types there.
 
 The page says what it found in its title, which this script reads.
 
@@ -167,6 +169,35 @@ try {
   type('?', 96, 96);
   step(2000);
   found.after = { gone: windows.sent.length - sent, shown: last(before) };
+  // the wheel and a finger: the page's, or the text's
+  const kept = (page) => {
+    const canvas = page.el.querySelector('canvas');
+    const turn = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true });
+    canvas.dispatchEvent(turn);
+    return [turn.defaultPrevented, canvas.style.touchAction];
+  };
+  const finger = (page, places) => {
+    const canvas = page.el.querySelector('canvas');
+    const box = canvas.getBoundingClientRect();
+    places.forEach(([x, y], i) => {
+      const at = { clientX: box.left + x, clientY: box.top + y, bubbles: true, pointerId: 7, pointerType: 'touch', button: 0, buttons: 1 };
+      if (i === 0) canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+      else canvas.dispatchEvent(new PointerEvent('pointermove', at));
+      if (i === places.length - 1) canvas.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, at, { buttons: 0 })));
+      step(32);
+    });
+  };
+  found.short = kept(before);
+  before.el.remove();
+  step(64);
+  const long = await opened(Array.from({ length: 60 }, (_, i) => 'line ' + i).join('\n'), 30);
+  finger(long, [[300, 400], [300, 390], [300, 200]]);
+  const quiet = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
+  finger(long, [[600, 14]]);
+  type('!', 96, 96);
+  step(2000);
+  found.finger = { typed_before: quiet, line: (last(long) || '').split('\n').findIndex((l) => l.endsWith('!')) };
+  found.long = kept(long);
   finish({ found });
 } catch (e) {
   finish({ found, error: String(e && e.stack || e) });
@@ -214,7 +245,13 @@ def checked(got):
     if 'after' in f:
         if f['after'] != {'gone': 0, 'shown': 'log[7]?'}:
             failures.append(f"typing in the last editor: {f['after']}")
-    for name in ['typed', 'pressed', 'given', 'windows', 'contexts', 'after']:
+    if 'finger' in f:
+        print('a cell of all its lines and one of sixty:', f.get('short'), f.get('long'), f['finger'])
+        if f.get('short') != [False, 'pan-y'] or f.get('long') != [True, 'none']:
+            failures.append(f"whether the wheel is kept from the page, and what a finger may do: {f.get('short')} over a short cell, {f.get('long')} over a long one")
+        if f['finger'] != {'typed_before': False, 'line': 10}:
+            failures.append(f"a finger drawn up by ten lines, then a tap on the first and a letter typed: {f['finger']}")
+    for name in ['typed', 'pressed', 'given', 'windows', 'contexts', 'after', 'short', 'finger', 'long']:
         if name not in f:
             failures.append(f'the page did not come to say: {name}')
     return failures

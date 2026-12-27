@@ -1,11 +1,12 @@
 --- A text editor drawn by Lory: a file's lines in a box, monospaced, with
 --- line numbers, a caret placed by the keys and the pointer, a selection
 --- (Shift with the keys, a drag, a double press for a word), every change
---- undone and redone, a search drawn in the box, the wheel to scroll by
---- the pixel, and Crow's comments, text, numbers and keywords coloured —
---- in a dark look or a light one. The same drawing shows an output
---- read-only (a console that follows its end). It began as Lory Studio's
---- editor (lory/studio/, 2026-11-07) and is the Code page's, in edit.co.
+--- undone and redone, a search drawn in the box, the wheel or a finger to
+--- scroll by the pixel, and Crow's comments, text, numbers and keywords
+--- coloured — in a dark look or a light one. The same drawing shows an
+--- output read-only (a console that follows its end). It began as Lory
+--- Studio's editor (lory/studio/, 2026-11-07) and is the Code page's, in
+--- edit.co.
 ---
 ---     ed = editor.of_text[source]
 ---     got = editor.typed[c, ed, evs, box, true]    --- the frame's keys and presses
@@ -24,6 +25,11 @@
 --- Ctrl/Cmd+Shift+Z and Ctrl+Y redo; Ctrl/Cmd+F opens the search (Enter
 --- and Down: the next match, Shift+Enter and Up: the one before, Escape:
 --- closed); Tab and Shift+Tab move a selection's lines in and out.
+---
+--- A finger drawn over the text scrolls it, up and down or across; a tap
+--- puts the caret there (`got.tapped`: the page brings its keyboard up);
+--- one that rests half a second selects the word under it, and as many
+--- more as it is drawn over then.
 use lory
 
 --- what an editor holds: its lines, the caret's line and column (columns
@@ -39,8 +45,18 @@ use lory
 --- (`dark` or `light`), what ends its lines in the text it is of (`\n`,
 --- or `\r\n` as Windows writes them), and what that text ends in after its
 --- last line (`\r` for a cell of a file with `\r\n`: a cell is cut before
---- the `\n` of its last line)
-struct Ed [lines, row, col, top, left, want, dirty, spin, ar, ac, drag, past, ahead, finding, needle, look, ends, cut]
+--- the `\n` of its last line), the part of a character the view has been
+--- moved across and does not show yet, and the finger on the text
+struct Ed [lines, row, col, top, left, want, dirty, spin, ar, ac, drag, past, ahead, finding, needle, look, ends, cut, aside, hand]
+
+--- a finger on the text: its name ('' for none), where it was put down
+--- and then where the text last followed it to (the drawing's pixels), when
+--- it was put down, and what it does: '' while it may still be a tap,
+--- `down` or `across` once it scrolls, `words` where it rested and selects
+struct Hand [id, x, y, since, does]
+
+fn _no_hand[]
+    Hand['', 0.0, 0.0, 0.0, '']
 
 --- a change made, kept for undo: where it began, what it took out and
 --- what it put in, the caret and the anchor before it and after it, and
@@ -56,8 +72,9 @@ struct Hit [row, col]
 --- what a frame's input made of the editor, whether it asked to save
 --- (Ctrl+S or Cmd+S), what it asked to run: 'run' (Ctrl+Enter), 'all'
 --- (Ctrl+Shift+Enter) or '', and — where the page asked for a copy or a
---- cut (`asked`) — the text it takes
-struct Typed [ed, saved, ran, copied, asked]
+--- cut (`asked`) — the text it takes, and whether a finger asked for the
+--- caret (`tapped`: a tap, or one that rested on a word)
+struct Typed [ed, saved, ran, copied, asked, tapped]
 
 fn _no_changes[]
     slice[[Change[0, 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, '']], 0, 0]
@@ -77,7 +94,7 @@ fn of_text[words]
     lines = split[t, '\n']
     if len[lines] eq 0
         lines = ['']
-    Ed[lines, 0, 0, 0, 0, 0, false, 0.0, 0, 0, false, _no_changes[], _no_changes[], false, '', 'dark', _ends_of[whole, len[lines] - 1 + len[cut]], cut]
+    Ed[lines, 0, 0, 0, 0, 0, false, 0.0, 0, 0, false, _no_changes[], _no_changes[], false, '', 'dark', _ends_of[whole, len[lines] - 1 + len[cut]], cut, 0.0, _no_hand[]]
 
 --- what ends the lines of a text with `breaks` line breaks: `\r\n` where
 --- more than half of them are (a text with both is given back with the
@@ -168,7 +185,11 @@ fn _between[lines, r1, c1, r2, c2]
     if r1 eq r2
         return slice[lines[r1], c1, c2]
     first = lines[r1]
-    parts = [slice[first, c1, len[first]]]
+    --- (the cut is named before it goes into the list: written there, Crow
+    --- 0.9.0's interpreter counts its bytes for letters once a program's own
+    --- loop has called this with plain letters first)
+    from = slice[first, c1, len[first]]
+    parts = [from]
     for i in range[r1 + 1, r2]
         parts = push[parts, lines[i]]
     parts = push[parts, slice[lines[r2], 0, c2]]
@@ -327,7 +348,9 @@ fn _replaced[ed, r1, c1, r2, c2, words, how]
     ch = Change[r1, c1, removed, words, ed.row, ed.col, ed.ar, ed.ac, 0, 0, 0, 0, how]
     if r1 eq r2 and '\n' not in words
         line = ed.lines[r1]
-        ed.lines[r1] = join[[slice[line, 0, c1], words, slice[line, c2, len[line]]], '']
+        before = slice[line, 0, c1]
+        after = slice[line, c2, len[line]]
+        ed.lines[r1] = join[[before, words, after], '']
     else
         ed.lines = _spliced[ed.lines, r1, c1, r2, c2, words]
     ed.row = _end_row[r1, words]
@@ -614,6 +637,27 @@ fn wheeled[ed, dy, rows]
     ed.top = int[ed.spin]
     ed
 
+--- the view moved across by `dx` CSS pixels, `cw` being a character's
+--- width: by whole characters (what is left of one is kept for the next
+--- turn), as far as the longest line's end
+fn slid[ed, dx, cw, cols]
+    longest = 0
+    for line in ed.lines
+        longest = max[longest, len[line]]
+    most = max[0, longest + 1 - cols]
+    place = max[0.0, min[0.0 + max[most, ed.left], ed.left + ed.aside + dx / cw]]
+    ed.left = int[place]
+    ed.aside = place - ed.left
+    ed
+
+--- the wheel turned over the text: up and down, or across where it is
+--- turned more across than down (a trackpad's swipe is never quite
+--- straight), or with Shift
+fn _turned[c, ed, box, e, rows]
+    if abs[e.dx] gt abs[e.dy]
+        return slid[ed, e.dx, cell[c] / lory.px[c], cols_in[c, ed, box, true]]
+    wheeled[ed, e.dy, rows]
+
 --- the first line shown kept where the wheel could have put it: in a box
 --- that grew, or over a text that got shorter, the lines above come back
 --- into sight before the box shows none
@@ -752,6 +796,88 @@ fn _in_box[c, box, x, y]
     s = lory.px[c]
     x gte box[0] * s and y gte box[1] * s and x lt (box[0] + box[2]) * s and y lt (box[1] + box[3]) * s
 
+--- the caret moved to a press's place `p` (its line and column), what lay
+--- between it and the anchor kept selected where `on`
+fn _pressed_at[ed, p, on]
+    if on
+        ed.row = p[0]
+        ed.col = p[1]
+    else
+        ed = at[ed, p[0], p[1]]
+    ed.want = ed.col
+    ed.finding = false
+    ed
+
+--- ---- a finger ----
+
+--- how far a finger may stray and still be a tap, in CSS pixels, and how
+--- long it rests, in milliseconds, before it selects
+fn _stray[]
+    8.0
+
+fn _rest[]
+    500.0
+
+--- what a finger's event made of the editor, whether the caret is to be
+--- shown, and whether the finger asked for it
+struct Fingered [ed, moved, tapped]
+
+--- a finger's press, move or release over the text, which has the box: one
+--- drawn on scrolls it the way it set out, one lifted where it was put
+--- down puts the caret there, one that rested (`_rested`) selects as it is
+--- drawn on. Two are a pinch, which does nothing here
+fn _fingered[c, ed, box, e, rows]
+    s = lory.px[c]
+    h = ed.hand
+    if e.on eq 'down'
+        if not _in_box[c, box, e.x, e.y]
+            return Fingered[ed, false, false]
+        if h.id eq '' or h.id eq e.id
+            ed.hand = Hand[e.id, e.x, e.y, lory.time[c], '']
+        else
+            ed.hand = _no_hand[]
+        return Fingered[ed, false, false]
+    if h.id eq '' or h.id ne e.id
+        return Fingered[ed, false, false]
+    dx = h.x - e.x
+    dy = h.y - e.y
+    near = abs[dx] lte _stray[] * s and abs[dy] lte _stray[] * s
+    if e.on eq 'up'
+        ed.hand = _no_hand[]
+        if h.does eq '' and near
+            return Fingered[_pressed_at[ed, _place_at[c, ed, box, true, e.x, e.y], false], true, true]
+        return Fingered[ed, false, false]
+    if h.does eq 'words'
+        ed = _pressed_at[ed, _place_at[c, ed, box, true, e.x, e.y], true]
+        return Fingered[ed, true, false]
+    if h.does eq ''
+        if near
+            return Fingered[ed, false, false]
+        h.does = 'down'
+        if abs[dx] gt abs[dy]
+            h.does = 'across'
+    else
+        if h.does eq 'down'
+            ed = wheeled[ed, dy / s, rows]
+        else
+            ed = slid[ed, dx / s, cell[c] / s, cols_in[c, ed, box, true]]
+    h.x = e.x
+    h.y = e.y
+    ed.hand = h
+    Fingered[ed, false, false]
+
+--- a finger that has rested where it was put down selects the word there
+fn _rested[c, ed, box]
+    h = ed.hand
+    if h.id eq '' or h.does ne '' or lory.time[c] - h.since lt _rest[]
+        return Fingered[ed, false, false]
+    p = _place_at[c, ed, box, true, h.x, h.y]
+    ed = word_at[ed, p[0], p[1]]
+    ed.finding = false
+    h.does = 'words'
+    ed.hand = h
+    Fingered[ed, true, true]
+
 --- ---- the search ----
 
 --- every place the search's words are found, in the text's order: the
@@ -830,7 +956,8 @@ fn sought[ed, onward]
 --- selection begins is selected (so a match stays while the words typed
 --- still fit it), nothing where there is none
 fn needle_set[ed, words]
-    ed.needle = replace[words, '\n', ' ']
+    --- (a paste of several lines: a space where each ended, by `\r\n` too)
+    ed.needle = replace[replace[replace[words, '\r\n', '\n'], '\r', '\n'], '\n', ' ']
     sp = _span[ed]
     ed = at[ed, sp[0], sp[1]]
     ed.want = ed.col
@@ -883,11 +1010,11 @@ fn find_keyed[ed, key, shift]
 
 --- the frame's input applied to the editor, which has the keyboard where
 --- `focused`: what is typed, the keys, a press in the box (the caret
---- placed; with Shift, or dragged, a selection; twice, a word) and the
---- wheel over it. Ctrl or Cmd with S asks to save, with Enter to run
---- (Shift too: to run all), with A selects all, with Z undoes (Shift
---- too, or Y: redoes), with F opens the search. The page's `copy` and
---- `cut` answer the selected text, and `cut` takes it out
+--- placed; with Shift, or dragged, a selection; twice, a word), a finger
+--- on it and the wheel over it. Ctrl or Cmd with S asks to save, with
+--- Enter to run (Shift too: to run all), with A selects all, with Z
+--- undoes (Shift too, or Y: redoes), with F opens the search. The page's
+--- `copy` and `cut` answer the selected text, and `cut` takes it out
 fn typed[c, ed, evs, box, focused]
     saved = false
     ran = ''
@@ -895,28 +1022,27 @@ fn typed[c, ed, evs, box, focused]
     asked = false
     rows = rows_in[box]
     moved = false
+    tapped = false
     ed = kept_inside[ed]
     for e in evs
         if e.on eq 'wheel' and _in_box[c, box, e.x, e.y]
-            ed = wheeled[ed, e.dy, rows]
-        if e.on eq 'down' and _in_box[c, box, e.x, e.y]
-            p = _place_at[c, ed, box, true, e.x, e.y]
-            if e.shift
-                ed.row = p[0]
-                ed.col = p[1]
-            else
-                ed = at[ed, p[0], p[1]]
-            ed.want = ed.col
+            ed = _turned[c, ed, box, e, rows]
+        by_finger = e.device eq 'touch' and (e.on eq 'down' or e.on eq 'move' or e.on eq 'up')
+        if by_finger
+            got = _fingered[c, ed, box, e, rows]
+            ed = got.ed
+            moved = moved or got.moved
+            tapped = tapped or got.tapped
+        if e.on eq 'down' and e.button eq 0 and not by_finger and _in_box[c, box, e.x, e.y]
+            ed = _pressed_at[ed, _place_at[c, ed, box, true, e.x, e.y], e.shift]
             ed.drag = true
-            ed.finding = false
-        if (e.on eq 'move' or e.on eq 'up') and ed.drag
-            p = _place_at[c, ed, box, true, e.x, e.y]
-            ed.row = p[0]
-            ed.col = p[1]
-            ed.want = ed.col
+        if (e.on eq 'move' or e.on eq 'up') and ed.drag and not by_finger
+            ed = _pressed_at[ed, _place_at[c, ed, box, true, e.x, e.y], true]
             moved = true
         if e.on eq 'up' or e.on eq 'leave' or e.on eq 'blur'
             ed.drag = false
+        if e.on eq 'blur'
+            ed.hand = _no_hand[]
         if e.on eq 'double' and _in_box[c, box, e.x, e.y]
             p = _place_at[c, ed, box, true, e.x, e.y]
             ed = word_at[ed, p[0], p[1]]
@@ -982,9 +1108,11 @@ fn typed[c, ed, evs, box, focused]
     --- (a drag ends with its press, whether or not the release was seen)
     if ed.drag and not lory.pressed[c]
         ed.drag = false
-    if moved
+    rest = _rested[c, ed, box]
+    ed = rest.ed
+    if moved or rest.moved
         ed = clear_of_bar[shown_caret[ed, rows, cols_in[c, ed, box, true]]]
-    Typed[_in_reach[ed, rows], saved, ran, copied, asked]
+    Typed[_in_reach[ed, rows], saved, ran, copied, asked, tapped or rest.tapped]
 
 --- the console's last line shown: the lines scrolled to the end
 fn follow[ed, box]
@@ -1742,6 +1870,13 @@ test the_search_is_opened_typed_into_and_closed[]
     selecting[ed] eq false
     ed = find_keyed[ed, 'Backspace', false]
     ed.needle eq ''
+    --- (several lines pasted in, as a Mac and as Windows end them)
+    ed = needle_set[ed, 'One\ntwo']
+    selection[ed] eq 'One two'
+    ed = needle_set[ed, 'three\r\none']
+    selection[ed] eq 'three one'
+    ed.row eq 1
+    ed = needle_set[ed, '']
     ed = find_keyed[ed, 'Escape', false]
     ed.finding eq false
     --- (what is selected on a line is what the search opens with)
@@ -1772,6 +1907,100 @@ test a_drag_selects_from_the_press_to_the_release[]
     got.ed.drag eq false
     d = drawn[c, got.ed, box, true, true]
     len[d.verts] gt 0
+
+--- a frame of one finger's events over the text (`down move up`), each at
+--- its place
+fn _finger[kinds, places]
+    evs = slice[[''], 0, 0]
+    at_i = 0
+    for kind in split[kinds, ' ']
+        evs = push[evs, '{"type": "`kind`", "device": "touch", "id": 7, "x": `places[at_i][0]`, "y": `places[at_i][1]`, "button": 0}']
+        at_i = at_i + 1
+    lory.begin[_frame[join[evs, ', ']]]
+
+fn _many_lines[n]
+    lines = for i in range[n]
+        'line `i`'
+    join[lines, '\n']
+
+test a_finger_drawn_over_the_text_scrolls_it_and_a_tap_puts_the_caret[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    --- (two lines' height once it has set out: the caret stays, nothing is
+    --- selected, and the page is not asked for its keyboard)
+    c = _finger['down move move up', [[100.0, 200.0], [100.0, 190.0], [101.0, 152.0], [101.0, 152.0]]]
+    got = typed[c, of_text[_many_lines[60]], lory.events[c], box, false]
+    got.ed.top eq 2
+    got.ed.row eq 0
+    selecting[got.ed] eq false
+    got.tapped eq false
+    got.ed.hand.id eq ''
+    --- (a tap, a little off where it was put down)
+    t = _finger['down move up', [[300.0, 66.0], [302.0, 68.0], [302.0, 68.0]]]
+    put_at = typed[t, of_text[_many_lines[60]], lory.events[t], box, false]
+    put_at.tapped eq true
+    put_at.ed.row eq 2
+    put_at.ed.col eq 6
+    put_at.ed.top eq 0
+    --- (the browser that takes the finger to scroll the page ends its press
+    --- at no place of the text's)
+    b = _finger['down up', [[300.0, 66.0], [-12.0, -240.0]]]
+    taken = typed[b, of_text[_many_lines[60]], lory.events[b], box, false]
+    taken.tapped eq false
+    taken.ed.row eq 0
+
+test a_long_line_is_moved_across_by_a_finger_and_by_a_trackpad[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    xs = for i in range[200]
+        'x'
+    long = join[xs, '']
+    cw = 13.0 * 0.6
+    c = _finger['down move move', [[300.0, 100.0], [290.0, 101.0], [290.0 - 5.5 * cw, 130.0]]]
+    got = typed[c, of_text[long], lory.events[c], box, false]
+    got.ed.left eq 5
+    got.ed.top eq 0
+    abs[got.ed.aside - 0.5] lt 0.001
+    --- (a swipe that is more across than down, then the line's end: no
+    --- further)
+    w = lory.begin[_frame['{"type": "wheel", "device": "trackpad", "x": 100, "y": 100, "dx": 39, "dy": 3}']]
+    turned = typed[w, of_text[long], lory.events[w], box, false]
+    turned.ed.left eq 5
+    far = lory.begin[_frame['{"type": "wheel", "device": "trackpad", "x": 100, "y": 100, "dx": 90000, "dy": 3}']]
+    ended = typed[far, of_text[long], lory.events[far], box, false]
+    ended.ed.left eq 201 - cols_in[far, ended.ed, box, true]
+    --- (and one more down than across moves nothing aside)
+    d = lory.begin[_frame['{"type": "wheel", "device": "trackpad", "x": 100, "y": 100, "dx": 9, "dy": 38}']]
+    down = typed[d, of_text['`long`\n`_many_lines[60]`'], lory.events[d], box, false]
+    down.ed.left eq 0
+    down.ed.top eq 2
+
+test a_finger_that_rests_selects_the_word_and_more_as_it_is_drawn[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    ed = of_text['hello world\nagain']
+    ed.hand = Hand['7', 63.0, 24.0, -600.0, '']
+    c = lory.begin[_frame['']]
+    got = typed[c, ed, lory.events[c], box, false]
+    selection[got.ed] eq 'hello'
+    got.ed.hand.does eq 'words'
+    got.tapped eq true
+    --- (drawn on, down and across: what lies between is selected)
+    held = word_at[ed, 0, 2]
+    held.hand = Hand['7', 63.0, 24.0, -600.0, 'words']
+    m = _finger['move', [[63.0, 43.0]]]
+    more = typed[m, held, lory.events[m], box, true]
+    selection[more.ed] eq 'hello world\naga'
+    more.ed.hand.id eq '7'
+
+test two_fingers_and_the_mouses_other_buttons_do_nothing_to_the_text[]
+    box = [10.0, 10.0, 400.0, 300.0]
+    c = lory.begin[_frame['{"type": "down", "device": "touch", "id": 7, "x": 100, "y": 60, "button": 0}, {"type": "down", "device": "touch", "id": 8, "x": 200, "y": 60, "button": 0}, {"type": "move", "device": "touch", "id": 7, "x": 100, "y": 20, "button": 0}, {"type": "up", "device": "touch", "id": 7, "x": 100, "y": 60, "button": 0}, {"type": "up", "device": "touch", "id": 8, "x": 200, "y": 60, "button": 0}']]
+    got = typed[c, of_text[_many_lines[60]], lory.events[c], box, false]
+    got.ed.top eq 0
+    got.ed.row eq 0
+    got.tapped eq false
+    chosen = all_chosen[of_text['hello\nworld']]
+    r = lory.begin[_frame['{"type": "down", "device": "mouse", "id": 1, "x": 63, "y": 40, "button": 2}, {"type": "move", "device": "mouse", "id": 1, "x": 90, "y": 20, "button": -1}, {"type": "up", "device": "mouse", "id": 1, "x": 90, "y": 20, "button": 2}']]
+    still = typed[r, chosen, lory.events[r], box, true]
+    selection[still.ed] eq 'hello\nworld'
 
 test a_press_with_shift_selects_from_the_caret[]
     box = [10.0, 10.0, 400.0, 300.0]

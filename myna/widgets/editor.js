@@ -32,7 +32,7 @@
 // and would run this module against the older program. This module is
 // always fetched fresh, so a new stamp here reaches every browser at
 // once: move it on whenever drawn/edit_web is built again.
-const BUILD = '2026-12-26';
+const BUILD = '2026-12-27';
 const LOADER = '/edit/crow.js?v=' + BUILD;
 const MODULE = '/edit/edit.wasm?v=' + BUILD;
 const LINE = 19;   // a line's height in CSS pixels, as editor.co draws it
@@ -103,8 +103,16 @@ function flush(inst) {
   if (inst.answer !== null) tell(inst, 'change', inst.answer);
 }
 
+// whether a cell's editor shows every line it has: nothing in it goes up
+// or down, so the wheel, and a finger drawn up or down over it, are the
+// page's (what goes across a long line is the program's still)
+function whole(inst) {
+  return inst.mode === 'cell' && inst.rows <= MOST;
+}
+
 function sized(inst, rows) {
   inst.rows = rows;
+  inst.canvas.style.touchAction = whole(inst) ? 'pan-y' : 'none';
   if (inst.mode === 'cell') {
     const shown = Math.max(FEWEST, Math.min(MOST, rows));
     inst.canvas.style.height = (shown * LINE + 2 * PAD) + 'px';
@@ -273,7 +281,12 @@ function release(inst) {
   inst.active = false;
   clearTimeout(inst.timer);
   inst.pending = false;
-  if (focused === inst) focused = null;
+  if (focused === inst) {
+    focused = null;
+    // (crow.js's hidden text field had the browser's focus: a phone's
+    // keyboard stayed up, and what was typed on went nowhere)
+    if (ours(document.activeElement)) document.activeElement.blur();
+  }
   inst.page.give({ type: 'blur' });
   inst.canvas.remove();
   inst.el = null;
@@ -288,6 +301,14 @@ function release(inst) {
 
 export function mount(el, props, send) {
   const holder = { el, props, send };
+  // (crow.js keeps every turn of the wheel over its canvas, and the page
+  // stood still while the pointer was over a cell being edited)
+  if (!el.__editor) {
+    el.addEventListener('wheel', (e) => {
+      const inst = el.__editor.inst;
+      if (inst && whole(inst) && !e.shiftKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.stopPropagation();
+    }, { capture: true });
+  }
   el.__editor = holder;
   instance().then((inst) => {
     if (!el.isConnected) {
