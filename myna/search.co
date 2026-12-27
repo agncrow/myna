@@ -1020,6 +1020,9 @@ test finders_over_a_workspace[]
     order = for r in all_by.runs
         r.name
     assert[order eq ['r0', 'r1', 'r3', 'r4', 'r2']]
+    --- the parameters and the tags are read where an order alone names one
+    assert[find_runs[[e], '', 'active', ['params.alpha ASC'], 1, ''].runs[0].name eq 'r0']
+    assert[find_runs[[e], '', 'active', ['tags.keep ASC'], 1, ''].runs[0].name eq 'r1']
     first = find_runs[[e], '', 'active', [], 2, '']
     assert[len[first.runs] eq 2 and first.runs[0].name eq 'r4']
     second = find_runs[[e], '', 'active', [], 2, first.next]
