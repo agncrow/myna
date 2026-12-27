@@ -158,9 +158,11 @@ fn board_program[current]
     said = _params_line[_params_now[name]]
     return frame.new[program = [prog], mode = [mode], params = [said]]
 
---- the dashboard's runs, newest first
+--- the runs of the dashboard's program, newest first (a notebook of the
+--- dashboard's name keeps its own under that name too)
 fn _runs_of[name]
-    return workspace.runs[name]
+    r = workspace.runs[name]
+    return r[r.by eq 'dashboard']
 
 --- the last run in words, one row while the dashboard names a program
 fn last_run[current]
@@ -794,6 +796,28 @@ test two_tiles_of_one_title_ask_one_query[]
     figures = for v in shown.figure
         '`v`'
     assert[figures eq ['10', '10', '4'], join[figures, ' ']]
+    done = _boards_gone[]
+
+--- a notebook of the dashboard's name keeps its runs under that name too:
+--- they are not the program's
+test a_notebooks_run_is_not_the_programs[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    folder = projects.test_project['proj']
+    assert[projects.open_folder['`folder`'].ok]
+    kept = workspace.put_run['Hello', '2026-11-05T10:00:00Z', 'you', 1, 'ok', 12, 'the notebook printed this']
+    said = last_run['Hello']
+    assert['Not run from Myna yet' in '`said.line[0]`', '`said`']
+    assert[len[has_run['Hello']] eq 0 and len[run_output['Hello', _one['open']]] eq 0]
+    kept = workspace.put_run['Hello', '2026-11-05T09:00:00Z', 'dashboard', 0, 'ok', 3, 'the program printed this']
+    kept = workspace.put_run['Hello', '2026-11-05T11:00:00Z', 'you', 1, 'error', 12, 'the notebook stopped']
+    said = last_run['Hello']
+    assert[starts['`said.line[0]`', 'ok'], '`said`']
+    said = run_output['Hello', _one['open']]
+    assert['`said.said[0]`' eq 'the program printed this', '`said`']
     done = _boards_gone[]
 
 --- a value that is missing, or is no number, is not drawn as a 0: it has

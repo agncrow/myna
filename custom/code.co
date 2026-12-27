@@ -1177,6 +1177,12 @@ fn _commits[history]
         i = i + 1
     return n
 
+--- the file's runs, newest first. A dashboard of a notebook's name keeps
+--- its program's runs under that name too: those are not the notebook's
+fn _runs_of[path]
+    r = workspace.runs[workspace.key_of[path]]
+    return r[r.by ne 'dashboard']
+
 --- what the file is: its path, its cells, its commits (once History read
 --- them), the tables its cells read and write, its schedule, its last run
 fn about[shown, history, ran]
@@ -1190,7 +1196,7 @@ fn about[shown, history, ran]
         saved = _counted[_commits[history], 'commit']
     key = workspace.key_of[path]
     when = _schedule_words[workspace.every[key], workspace.due[key]]
-    r = workspace.runs[key]
+    r = _runs_of[path]
     last = 'never'
     if len[r] gt 0
         last = 'run `r.run[0]` · `r.status[0]` · `r.ms[0]` ms · `r.at[0]` · by `r.by[0]`'
@@ -1201,7 +1207,7 @@ fn about[shown, history, ran]
 --- the file's runs, newest first (asked again after each run)
 fn runs[shown, ran]
     path = _path_of[shown]
-    r = workspace.runs[workspace.key_of[path]]
+    r = _runs_of[path]
     if path eq '' or len[r] eq 0
         return frame.new[run = _no_words[], at = _no_words[], by = _no_words[], cells = _no_words[], status = _no_words[], ms = _no_words[]]
     return frame.new[run = _strs[r.run], at = _strs[r.at], by = _strs[r.by], cells = _strs[r.cells], status = _strs[r.status], ms = _strs[r.ms]]
@@ -1380,6 +1386,25 @@ test a_runs_lists_are_kept_for_the_cells_it_did_not_run[]
     assert[_took[-1] eq '']
     assert[_took[12] eq '12 ms']
     assert[_took[2500] eq '2.5 s']
+
+--- a dashboard of the notebook's name runs its program: the notebook's
+--- History and About say nothing of it
+test a_dashboards_runs_are_not_the_notebooks_of_its_name[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    assert[workspace.put_cell['sales', 0, 'log[1]', true, '2026-11-05T10:00:00Z'].ok]
+    open_now = frame.new[path = ['notebooks/sales.co'], title = ['sales.co']]
+    kept = workspace.put_run['sales', '2026-11-05T10:00:00Z', 'dashboard', 0, 'ok', 5, 'theirs']
+    assert[len[runs[open_now, frame.new[]]] eq 0, 'a run of another\'s is listed']
+    commits = frame.new[version = ['none'], at = [''], change = [''], path = ['']]
+    said = about[open_now, commits, frame.new[]]
+    assert['`said.last_run[0]`' eq 'never', '`said`']
+    kept = workspace.put_run['sales', '2026-11-05T11:00:00Z', 'you', 1, 'ok', 7, 'mine']
+    assert[len[runs[open_now, frame.new[]]] eq 1]
+    gone = rm[workspace.code[]]
 
 test a_cells_last_run_word_says_whether_it_changed_since[]
     assert[_word_of[0, ['ok'], ['a'], ['a']] eq 'ok']
