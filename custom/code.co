@@ -697,7 +697,8 @@ fn put_away[]
 --- a file made at a path of the project, empty, and shown. A path that
 --- holds anything already is refused: the tree lists the files the page
 --- edits, by their endings, and a Makefile, a program of another language
---- or a data file is there without being in it
+--- or a data file is there without being in it. So is a name the tree
+--- would not list: another file would be shown in the new one's place
 fn create_file[path_given, tabbed, current, closed, editing, draft, role, who, text_editing, text_draft]
     if not _may[role, who, 'write']
         return _editor_only[]
@@ -708,6 +709,9 @@ fn create_file[path_given, tabbed, current, closed, editing, draft, role, who, t
         return error['`path` exists: open it from the tree']
     if exists['`workspace.code[]`/`path`']
         return error['there is a `path` in the project already']
+    named = _base_of[path]
+    if not workspace._listed_file[named]
+        return error['the tree does not list a file named `named`, so it could not be shown: give it an ending the page edits, as .co, .md, .json or .txt']
     s = _text_settled[text_editing, text_draft]
     if not s.ok
         return s

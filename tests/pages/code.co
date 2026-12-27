@@ -640,6 +640,16 @@ test a_new_file_never_empties_one_that_is_there[]
     click[a, code_page.code_file_create_pressed]
     assert[_read['Makefile'] eq 'all:\n', _read['Makefile']]
     assert['there is a Makefile in the project already' in html[a]]
+    --- (nor is one made that the tree would not list: another file would be
+    --- shown in its place, and nothing could be written in it)
+    change[a, 'code_page.code_file_path', 'docs/LICENSE']
+    click[a, code_page.code_file_create_pressed]
+    assert[_read['docs/LICENSE'] eq '(none)', 'a file is made that the page does not show']
+    assert['the tree does not list a file named LICENSE' in html[a]]
+    assert[a.current ne 'docs/LICENSE', a.current]
+    change[a, 'code_page.code_file_path', 'docs/license.txt']
+    click[a, code_page.code_file_create_pressed]
+    assert[_read['docs/license.txt'] eq '' and a.current eq 'docs/license.txt']
     gone = rm[workspace.code[]]
 
 --- a file edited as text: one that is not text is not opened as an empty
