@@ -2,13 +2,13 @@
 --- the scheduler, the notebooks it runs and every run. The scheduler is a
 --- process of its own (myna/scheduler.co): Start starts it, handing it the
 --- page's port so it ends when the page stops answering, and Stop asks it
---- to stop by a file it looks for; it says it is alive by writing the
---- moment of its last round (_scheduler.beat in the open project's data
---- folder), and until its first the moment it was started stands there
---- (_scheduler.starting), so a second press starts no second one. Starting
---- and stopping it is an admin's alone, refused here on the server whatever
---- the page sends. Build writes the page (generated/jobs.co); this is what
---- no query says.
+--- to stop by a file it looks for; it says it is alive by the moment in
+--- _scheduler.beat in the open project's data folder, written every few
+--- seconds, while a notebook runs for long too, and until the first the
+--- moment it was started stands there (_scheduler.starting), so a second
+--- press starts no second one. Starting and stopping it is an admin's
+--- alone, refused here on the server whatever the page sends. Build writes
+--- the page (generated/jobs.co); this is what no query says.
 use frame
 use myna.workspace
 use myna.projects
@@ -34,13 +34,13 @@ fn _said_in[file]
         return ''
     return said
 
---- how long since the scheduler's last round, in seconds; -1 where it
---- never ran or has stopped
+--- how long since the scheduler last said it is alive, in seconds; -1
+--- where it never ran or has stopped
 fn beat_age[]
     return _beat_age[_said_in['_scheduler.beat'], now[]]
 
 --- whether the scheduler was started within the last minute and has not
---- written its first round yet: it is a program that is read, checked and
+--- said yet that it is alive: it is a program that is read, checked and
 --- then run, which takes some seconds
 fn _starting[]
     since = _beat_age[_said_in['_scheduler.starting'], now[]]
@@ -49,7 +49,8 @@ fn _starting[]
     age = beat_age[]
     return age lt 0.0 or age gt since
 
---- the scheduler's state, one line under its label
+--- the scheduler's state, one line under its label (when it was last heard
+--- from is no moment of a round: a notebook may run for an hour)
 fn state[]
     if _starting[]
         return frame.new[line = ['starting: its first round follows in a moment']]
@@ -58,10 +59,10 @@ fn state[]
         return frame.new[line = ['not running: scheduled notebooks wait until it runs']]
     if age gt 60.0
         return frame.new[line = ['silent for `round[age]` s: it stopped without saying so']]
-    return frame.new[line = ['running · last round `round[age]` s ago · every 15 s']]
+    return frame.new[line = ['running · heard from `round[age]` s ago · a round every 15 s']]
 
---- one row while the scheduler runs (its last round within a minute),
---- none while it does not: Stop is drawn then, else Start
+--- one row while the scheduler runs (heard from within a minute), none
+--- while it does not: Stop is drawn then, else Start
 fn scheduler_on[]
     age = beat_age[]
     if age lt 0.0 or age gt 60.0
@@ -218,10 +219,11 @@ test the_scheduler_is_started_once[]
     second = start['admin']
     assert[not second.ok, 'a second press starts a second scheduler']
     assert['starting already' in second.reason, second.reason]
-    --- (its first round written, or a minute gone by with none)
+    --- (heard from since, or a minute gone by with no word)
     w = write['`home`/_scheduler.starting', str[now[] - 10.0]]
     w2 = write['`home`/_scheduler.beat', str[now[]]]
     assert['running' in state[].line[0] and len[scheduler_on[]] eq 1]
+    assert['heard from' in state[].line[0], 'it is alive, which says nothing of its last round: `state[].line[0]`']
     gone = rm['`home`/_scheduler.beat']
     w = write['`home`/_scheduler.starting', str[now[] - 90.0]]
     assert['not running' in state[].line[0]]
