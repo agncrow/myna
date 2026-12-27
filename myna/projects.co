@@ -48,9 +48,6 @@ struct Compiling [running, code, log]
 
 --- ---- the registry and the open project ----
 
-fn _registry[]
-    return '`workspace.ws_dir[]`/_projects'
-
 fn _pointer[name]
     return '`workspace.base[]`/`name`'
 
