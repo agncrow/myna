@@ -1493,7 +1493,10 @@ fn git_push[]
 --- ---- runs: a log of the data folder ----
 
 --- a moment written as ISO text, shown short: its date and time, in UTC
+--- (Crow writes one at midnight as its date alone)
 fn short_at[at]
+    if len[at] eq 10
+        return '`at` 00:00:00 UTC'
     if len[at] lt 19
         return at
     return '`slice[at, 0, 10]` `slice[at, 11, 19]` UTC'
@@ -1907,14 +1910,15 @@ fn tile_file[key]
     return '`tiles_dir[]`/`digest`.parquet'
 
 --- a tile's last refresh written to the _answers log: when, why it has
---- no answer ('' where it has one) and how many rows the answer had
-fn put_tile_answer[key, at, problem, rows]
-    return magpie.batch[_at['_answers'], frame.new[tile = [key], at = [at], problem = [problem], rows = [rows]], by = ['tile']]
+--- no answer ('' where it has one), how many rows the answer had, and
+--- when the run that wrote them began ('' where they are no run's)
+fn put_tile_answer[key, at, problem, rows, ran = '']
+    return magpie.batch[_at['_answers'], frame.new[tile = [key], at = [at], problem = [problem], rows = [rows], ran = [ran]], by = ['tile']]
 
---- every tile's last refresh: its key, when, why it has no answer, and
---- how many rows the answer had
+--- every tile's last refresh: its key, when, why it has no answer, how
+--- many rows the answer had, and when the run that wrote them began
 fn tile_answers[]
-    empty = frame.new[tile = [''], at = [''], problem = [''], rows = [0]]
+    empty = frame.new[tile = [''], at = [''], problem = [''], rows = [0], ran = ['']]
     none = empty[empty.tile eq 'none']
     v = _tile_answers[]
     if not v.ok
@@ -1922,7 +1926,7 @@ fn tile_answers[]
     return v
 
 fn _tile_answers[]
-    empty = frame.new[tile = [''], at = [''], problem = [''], rows = [0]]
+    empty = frame.new[tile = [''], at = [''], problem = [''], rows = [0], ran = ['']]
     none = empty[empty.tile eq 'none']
     if _empty[_at['_answers']]
         return none
@@ -1937,7 +1941,13 @@ fn _tile_answers[]
         text_of[c]
     counts = for c in f.rows
         small[c]
-    return frame.new[tile = keys_, at = ats, problem = problems, rows = counts]
+    --- (answers kept before 2026-12-27 do not say)
+    began = for c in f.tile
+        ''
+    if 'ran' in f.columns
+        began = for c in f.ran
+            text_of[c]
+    return frame.new[tile = keys_, at = ats, problem = problems, rows = counts, ran = began]
 
 --- ---- the tables ----
 
@@ -2125,6 +2135,16 @@ test dashboards_are_the_manifests[]
     answers = tile_answers[]
     assert[len[answers] eq 1]
     assert[str[answers.tile[0]] eq 'Sales # Rows']
+    --- (answers kept before they said whose run's rows they are)
+    gone = rm[_at['_answers']]
+    for k in ['Sales # Rows', 'Sales # By shop']
+        a = magpie.batch[_at['_answers'], frame.new[tile = [k], at = ['2026-11-06T10:00:00Z'], problem = [''], rows = [4]], by = ['tile']]
+    assert[len[tile_answers[]] eq 2 and str[tile_answers[].ran[0]] eq '']
+    a = put_tile_answer['Sales # Rows', '2026-11-07T10:00:00Z', '', 3, ran = '2026-11-07T09:00:00Z']
+    answers = tile_answers[]
+    said = for i in range[len[answers]]
+        '`answers.tile[i]` `answers.rows[i]` `answers.ran[i]`'
+    assert[sort[said] eq ['Sales # By shop 4 ', 'Sales # Rows 3 2026-11-07T09:00:00Z'], join[said, '|']]
     assert[ends[tile_file['Sales # Rows'], '.parquet']]
     w = put_board['Sales', 0, false]
     assert[dashboards[] eq []]

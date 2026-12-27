@@ -22,6 +22,7 @@ fn refresh_tile[key, q]
     at = str[now[]]
     if queries.field_of[q, 'verb'] eq ''
         return workspace.put_tile_answer[key, at, 'The tile has no query', 0]
+    ran = queries.run_began[q]
     f = queries.answer[q]
     if not f.ok
         return workspace.put_tile_answer[key, at, f.reason, 0]
@@ -41,7 +42,7 @@ fn refresh_tile[key, q]
     if not placed.ok
         gone = rm[draft]
         return workspace.put_tile_answer[key, at, 'The answer was not kept: `placed.reason`', 0]
-    return workspace.put_tile_answer[key, at, '', len[f]]
+    return workspace.put_tile_answer[key, at, '', len[f], ran = ran]
 
 --- every tile of a dashboard refreshed; answers how many
 fn refresh[dash]

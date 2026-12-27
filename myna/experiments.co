@@ -154,6 +154,7 @@ fn charts_x[m, first, axis]
 --- status's tone and the series of a metric across two runs by each axis
 test the_library_says_times_values_and_series[]
     assert[when_ms[0] eq '' and took_words[1000, 500] eq '']
+    assert[when_ms[1762300800000] eq '2025-11-05 00:00:00 UTC', 'midnight is said: `when_ms[1762300800000]`']
     assert[took_words[0, 950] eq '950 ms' and took_words[0, 12400] eq '12.4 s' and took_words[0, 192000] eq '3.2 min' and took_words[0, 5400000] eq '1.5 h']
     assert[status_tone['FINISHED'] eq 'up' and status_tone['FAILED'] eq 'down' and status_tone['RUNNING'] eq 'plain']
     said = for v in [0.5, 0.98765, 1234.5, 1235.4, 1234567.0, 0.0000123, -0.0, 0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0, 10.0 ^ 20.0, 10.0 ^ -310.0, 0.00009999]

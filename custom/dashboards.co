@@ -267,14 +267,17 @@ fn _texts_in[f, name]
 fn _drawable[v]
     return v eq v and v lt inf and v gt -inf
 
---- when the tile's answer was made, and from which saved query
+--- which saved query the tile's answer is from, and the time it is of
 fn _caption[query, at]
     if at eq ''
         return 'from `query`'
     return 'from `query` · `workspace.short_at[at]`'
 
 --- one tile read back from its kept answer: its labels (its first text
---- column), its amounts (its first column of numbers), why it has none
+--- column), its amounts (its first column of numbers), why it has none;
+--- and the time it is of (`at`): when it was asked, or, of the rows a run
+--- wrote, when that run began, for a program that failed leaves the rows
+--- of the run before it, and asked again they are no newer
 struct Kept [problem, at, rows, labels, amounts, value_col, answer, query]
 
 fn _kept_of[key, asked, answers]
@@ -283,6 +286,7 @@ fn _kept_of[key, asked, answers]
     q_table = queries.field_of[q, 'table']
     query = '`q_verb` of `q_table`'
     at = ''
+    ran = ''
     problem = ''
     rows = 0
     mine = answers[answers.tile eq key]
@@ -293,11 +297,15 @@ fn _kept_of[key, asked, answers]
             problem = workspace.text_of[c]
         for c in mine.rows
             rows = workspace.small[c]
+        for c in mine.ran
+            ran = workspace.text_of[c]
     nothing = frame.new[]
     if at eq ''
         return Kept['Not refreshed yet', at, 0, [''], [0.0], '', nothing, query]
     if problem ne ''
         return Kept[problem, at, 0, [''], [0.0], '', nothing, query]
+    if ran ne ''
+        at = ran
     f = frame.load[workspace.tile_file[key]]
     if not f.ok
         return Kept['The answer is not kept: Refresh asks again', at, 0, [''], [0.0], '', nothing, query]
@@ -846,4 +854,38 @@ test a_missing_value_is_not_shown_as_nothing[]
     cells = for v in tile_cells['A'].cell
         '`v`'
     assert['' in cells, join[cells, ' ']]
+    done = _boards_gone[]
+
+--- a table each run of a dashboard's program writes its rows to, `run`
+--- its start in milliseconds
+fn _days_written[run, pnl]
+    return magpie.batch[workspace.at['days'], frame.new[run = [run, run], day = ['Mon', 'Tue'], pnl = pnl], by = ['run', 'day']]
+
+--- a tile over the rows of a program's newest run is of that run's time,
+--- whenever it was asked: after a run that failed the figures of the one
+--- before it had been shown under the time of the failed one
+test figures_left_from_an_earlier_run_show_its_time[]
+    b = _two_boards[]
+    w = _days_written[1762300800000, [5.0, -3.0]]
+    q = workspace.put_query['by day', map[verb = 'run', table = 'days', columns = 'day,pnl', k = '12'], '2026-11-05T10:00:02Z', true]
+    assert[add_one['A', 'by day', 'bars', '', 'admin', ''].ok]
+    said = str[board_tiles['A'].caption[1]]
+    assert[said eq 'from run of days · 2025-11-05 00:00:00 UTC', said]
+    --- (asked again with nothing new written)
+    assert[refresh_now['A'].ok]
+    said = str[board_tiles['A'].caption[1]]
+    assert[said eq 'from run of days · 2025-11-05 00:00:00 UTC', said]
+    w = _days_written[1762387200000, [1.0, 2.0]]
+    assert[refresh_now['A'].ok]
+    said = str[board_tiles['A'].caption[1]]
+    assert[said eq 'from run of days · 2025-11-06 00:00:00 UTC', said]
+    --- (another verb's answer is of the time it was asked, and so is a run
+    --- numbered by something else)
+    today = slice[str[now[]], 0, 10]
+    said = str[board_tiles['A'].caption[0]]
+    assert[starts[said, 'from summary of orders · `today`'] or starts[said, 'from summary of orders · 20'], said]
+    assert[queries.run_began[map[verb = 'summary', table = 'days', of = 'pnl', how = 'sum']] eq '']
+    w = magpie.batch[workspace.at['counted'], frame.new[run = [1, 2], n = [10, 20]], by = ['run']]
+    assert[queries.run_began[map[verb = 'run', table = 'counted', columns = 'n']] eq '']
+    assert[queries.run_began[map[verb = 'run', table = 'nothing', columns = 'n']] eq '']
     done = _boards_gone[]

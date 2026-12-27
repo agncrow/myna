@@ -113,6 +113,19 @@ fn newest_run[dir]
         return -1
     return n
 
+--- when the run began whose rows the query answers, '' where it asks for
+--- no run's, or its runs are numbered by something other than their time
+fn run_began[q]
+    if field_of[q, 'verb'] ne 'run'
+        return ''
+    r = newest_run[workspace.at[field_of[q, 'table']]]
+    if r lt 1000000000000
+        return ''
+    t = moment[float[r] / 1000.0]
+    if not t.ok
+        return ''
+    return str[t]
+
 --- the rows a table's newest run wrote, in the order written: the
 --- columns named (every column but `run` where none are), as many rows as
 --- asked
