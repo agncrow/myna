@@ -160,6 +160,20 @@ fn _joined[]
         return ''
     return trim[t]
 
+--- why it is not known which workspace this program joined: its pointer is
+--- there and cannot be read, or says nothing. '' where it is known, and
+--- where MYNA_WORKSPACE names the workspace
+fn _joined_unknown[]
+    place = '`base[]`/.workspace'
+    if env['MYNA_WORKSPACE', ''] ne '' or not exists[place]
+        return ''
+    t = read[place]
+    if not t.ok
+        return t.reason
+    if trim[t] eq ''
+        return '`place` is empty'
+    return ''
+
 --- the workspace's folder, where its records are: MYNA_WORKSPACE where it
 --- is set; else the workspace this program joined; else the program's own
 --- folder — a workspace of its own, as one person's one project is
@@ -172,18 +186,33 @@ fn ws_dir[]
         return j
     return base[]
 
+--- whether a folder holds a workspace's records
+fn _holds_records[path]
+    return exists['`path`/workspace.json'] or exists['`path`/_projects'] or exists['`path`/_users'] or exists['`path`/scratch']
+
+--- whether the workspace this program joined is not at its place: its
+--- folder is gone (moved, say), or opens and holds no record of one, as
+--- the folder a disk is mounted on does while it is not. (A workspace
+--- joined holds one from then on: the project in its registry)
+fn _joined_away[]
+    d = ws_dir[]
+    if d ne _joined[] or _holds_records[d]
+        return false
+    if not exists[d]
+        return true
+    return ls[d].ok
+
 --- the workspace's folder, made where it is not there yet: the program's
 --- own, or the one MYNA_WORKSPACE names. The folder of a workspace the
 --- program joined is not made: another program keeps it, and where it is
---- not at its place (a disk not mounted, a folder moved) an empty one made
---- there would be a workspace with no users, which takes whoever comes
---- for its admin
+--- not at its place an empty one made there, or written into, would be a
+--- workspace with no users, which takes whoever comes for its admin
 fn ws_made[]
     d = ws_dir[]
+    if _joined_away[]
+        return error['the workspace this program joined is not at `d`', 'myna']
     if exists[d]
         return d
-    if d eq _joined[]
-        return error['the workspace this program joined is not at `d`', 'myna']
     made = mkdir[d]
     if not made.ok
         return error['the workspace\'s folder was not made: `made.reason`', 'myna']
@@ -2509,8 +2538,9 @@ test git_says_what_changed_file_by_file[]
 
 --- the folder of a workspace this program joined is another program's:
 --- with it gone nothing is kept there and none is made in its place (one
---- made empty would be a workspace with no users). A program's own folder
---- is made
+--- made empty would be a workspace with no users), and an empty one, which
+--- a disk that is not mounted leaves, is not written into. A program's own
+--- folder is made
 test a_joined_workspace_that_is_gone_is_not_made[]
     assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[base[]]
@@ -2526,6 +2556,9 @@ test a_joined_workspace_that_is_gone_is_not_made[]
     assert[not put_share['One', 'orders', '*', 'ann', true].ok]
     assert[not exists[away]]
     made = mkdir[away]
+    assert[not put_pref['ann', 'theme', 'dark'].ok]
+    assert[ls[away] eq [], 'its place is not the workspace']
+    w = write['`away`/workspace.json', '{"name": "Team"}\n']
     assert[put_pref['ann', 'theme', 'dark'].ok, 'once it is back it is written in']
     gone = rm[base[]]
 

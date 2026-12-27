@@ -151,7 +151,9 @@ fn _write_row[ws, p, live]
 --- refused while that folder is still a project, and taken over where it
 --- is not (a project moved keeps its name, and so its grants and shares)
 fn _register_in[ws, p, live]
-    if not exists[ws]
+    --- (nothing is taken off where no workspace is: a row written in the
+    --- place of one that is away would be its first record)
+    if not exists[ws] or (not live and not is_workspace[ws])
         return error['There is no workspace at `ws`', 'myna']
     if live
         for q in _projects_in[ws]
@@ -280,7 +282,7 @@ fn register_member[folder]
 
 --- whether a folder is a workspace's: it holds a workspace's records
 fn is_workspace[path]
-    return exists['`path`/workspace.json'] or exists['`path`/_projects'] or exists['`path`/_users'] or exists['`path`/scratch']
+    return workspace._holds_records[path]
 
 fn _own_port[]
     t = read['`workspace.base[]`/.port']
@@ -312,7 +314,9 @@ fn join_workspace[path]
         return r
     if not exists[workspace.base[]]
         made = mkdir[workspace.base[]]
-    wrote = write['`workspace.base[]`/.workspace', '`w`\n']
+    --- (put in its place whole: a disk that is full leaves the one before,
+    --- and no empty one)
+    wrote = workspace._put_whole['`workspace.base[]`/.workspace', '`w`\n']
     if not wrote.ok
         return error['The workspace was not noted: `wrote.reason`', 'myna']
     if before ne '' and _bare[before] ne w
@@ -1053,9 +1057,12 @@ test a_workspace_that_is_gone_is_not_made_by_its_app[]
     assert['is not at `hub`' in r.reason, r.reason]
     assert[not note_server[one, 3900].ok]
     assert[not exists[hub], 'no workspace is made where the one joined was']
+    --- (its disk is not mounted: the folder is there, and empty)
+    made = mkdir[hub]
+    assert[not open_folder[one].ok and not note_server[one, 3900].ok]
     left = leave_workspace[]
     assert[left.ok]
-    assert[not exists[hub]]
+    assert[ls[hub] eq [], 'nor is one begun in its empty place']
     assert[len[projects[]] eq 1, 'the project is a workspace of its own again']
     assert[note_server[one, 3900].ok]
     gone = rm[workspace.base[]]
@@ -1075,7 +1082,10 @@ test a_project_is_in_one_workspace[]
     assert[join_workspace['`at`/hub'].ok]
     assert[join_workspace['`at`/hub'].ok, 'joined again, it is in it still']
     assert[len[_projects_in['`at`/hub']] eq 1]
+    before = '`at`/before.txt'
+    assert[sx.link['`workspace.base[]`/.workspace', before].ok]
     assert[join_workspace['`at`/other'].ok]
+    assert[trim[read[before]] eq '`at`/hub', 'the pointer to the workspace is not written into']
     assert[len[_projects_in['`at`/hub']] eq 0]
     assert[len[_projects_in['`at`/other']] eq 1]
     gone = rm[workspace.base[]]

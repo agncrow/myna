@@ -69,16 +69,19 @@ fn good_name[user]
 --- failure where there is one that is not read — a file of it cut short, a
 --- folder this program may not open (the log's, or the workspace's, in
 --- which it then sees no log at all), the folder of the workspace it joined
---- gone. Never none then: a workspace with no users takes whoever comes
---- for its admin
+--- gone, or a pointer that does not say which that is. Never none then: a
+--- workspace with no users takes whoever comes for its admin
 fn _users_read[]
     found = []
+    unknown = workspace._joined_unknown[]
+    if unknown ne ''
+        return error['which workspace this program joined is not known: `unknown`', 'myna']
     dir = _users_log[]
     if not exists[dir]
         place = workspace.ws_dir[]
+        if workspace._joined_away[]
+            return error['the workspace this program joined is not at `place`', 'myna']
         if not exists[place]
-            if place eq workspace._joined[]
-                return error['the workspace this program joined is not at `place`', 'myna']
             return found
         looked = ls[place]
         if not looked.ok
@@ -618,6 +621,7 @@ test users_and_grants_are_the_workspaces[]
     assert[has_users[]]
     other = '`workspace.base[]`/other'
     made = mkdir[other]
+    w = write['`other`/workspace.json', '{"name": "Other"}\n']
     w = write['`workspace.base[]`/.workspace', other]
     assert[not has_users[], 'another workspace has its own users']
     assert[add_user['bo', 'Bo', '', 'longenough', 'member'].ok]
@@ -672,15 +676,19 @@ test a_users_log_unread_lets_nobody_in[]
     assert[check['ann', 'longenough']]
     change[a, 'now', _later[2.0]]
     assert[a.is_admin, 'read again, the sign-in holds']
-    --- (a workspace joined, and its folder gone)
+    --- (a workspace joined, its folder gone, and an empty one in its
+    --- place, as a disk that is not mounted leaves)
     other = '`workspace.base[]`/other'
     made = mkdir[other]
+    w = write['`other`/workspace.json', '{"name": "Other"}\n']
     w = write['`workspace.base[]`/.workspace', other]
     assert[not has_users[], 'a workspace joined, with no users']
     empty = mkdir['`other`/_users']
     assert[not has_users[], 'a log with nothing in it yet is no users']
     moved = rm[other]
     assert[has_users[], 'its folder gone, nobody is let in']
+    made = mkdir[other]
+    assert[has_users[], 'its place empty, nobody is let in']
     gone = rm[workspace.base[]]
 
 --- a password given anew ends every sign-in made with the old one, and the
@@ -752,6 +760,7 @@ test a_workspace_that_does_not_open_lets_nobody_in[]
     assert[check['ann', 'longenough']]
     team = '`workspace.base[]`/team'
     made = mkdir[team]
+    w = write['`team`/workspace.json', '{"name": "Team"}\n']
     w = write['`workspace.base[]`/.workspace', team]
     assert[add_user['bo', 'Bo', '', 'longenough', 'admin'].ok]
     shut = _shut[team]
@@ -762,4 +771,34 @@ test a_workspace_that_does_not_open_lets_nobody_in[]
     if shut
         assert[asked and not admin, 'the workspace it joined shut, whoever comes is the admin']
     assert[check['bo', 'longenough']]
+    gone = rm[workspace.base[]]
+
+--- a program whose pointer to the workspace it joined cannot be read, or is
+--- empty, does not take its own folder for its workspace: there are no users
+--- in it, and whoever comes would be its admin
+test a_workspace_that_is_not_known_lets_nobody_in[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    workspace.ready[]
+    team = '`workspace.base[]`/team'
+    made = mkdir[team]
+    w = write['`team`/workspace.json', '{"name": "Team"}\n']
+    pointer = '`workspace.base[]`/.workspace'
+    w = write[pointer, team]
+    assert[add_user['bo', 'Bo', '', 'longenough', 'admin'].ok]
+    s = shell['chmod 000 \'`pointer`\'']
+    shut = not read[pointer].ok
+    asked = has_users[]
+    a = app[sign_in_form]
+    admin = a.is_admin
+    s = shell['chmod 644 \'`pointer`\'']
+    if shut
+        assert[asked and not admin, 'its pointer shut, whoever comes is the admin']
+    assert[check['bo', 'longenough']]
+    w = write[pointer, '']
+    b = app[sign_in_form]
+    assert[has_users[] and not b.is_admin, 'its pointer empty, whoever comes is the admin']
+    assert[not add_user['eve', 'Eve', '', 'longenough', 'admin'].ok]
+    gone = rm[pointer]
+    assert[not has_users[], 'it joined none: its own folder is its workspace']
     gone = rm[workspace.base[]]

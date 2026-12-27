@@ -117,10 +117,11 @@ workspace's users, grants, registry and shares, and Leave
 app's environment names the workspace too, and wins: that is how a
 server that starts apps will tell each one where it belongs. The pointer
 is about this machine, and is not committed. Where the folder it names
-is not at its place (a disk not mounted, a folder moved) the app makes
-none there, and keeps nothing of the workspace's until it is back: an
-empty folder would be a workspace with no users, which takes whoever
-comes for its admin.
+is not at its place (a folder moved, a disk not mounted, which leaves an
+empty folder or none) the app makes none there, and keeps nothing of the
+workspace's until it is back: an empty folder would be a workspace with
+no users, which takes whoever comes for its admin. Nobody is let in
+meanwhile, nor where the pointer cannot be read or says nothing.
 
 **A project is known by its name.** The manifest's `name` (the folder's
 own where it gives none) is the project's name in its workspace, and the
