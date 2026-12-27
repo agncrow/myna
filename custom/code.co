@@ -345,8 +345,30 @@ fn _put_cells[path, text, at, count, made, marked]
     now_cells = concat[concat[slice[cells, 0, at], made], slice[cells, at + count, n]]
     now_marks = concat[concat[slice[marks, 0, at], new_marks], slice[marks, at + count, n]]
     if len[now_cells] eq 0
+        return _over[path, text, '', true]
+    return _over[path, text, _text_under[now_marks, now_cells], false]
+
+--- a file's new text put in the place of the one it was made from (or,
+--- `gone`, the file removed), in its turn (workspace._turn): where another
+--- program wrote the file since it was read, nothing is written
+fn _over[path, text, made, gone]
+    file = '`workspace.code[]`/`path`'
+    turn = workspace._turn[file]
+    if not turn.ok
+        return turn
+    w = _over_in_turn[path, text, made, gone]
+    given = workspace._let_go[file, turn]
+    return w
+
+fn _over_in_turn[path, text, made, gone]
+    there = _text_read[path]
+    if not there.ok
+        return there
+    if there ne text
+        return error['`path` has just been written by another program: try again']
+    if gone
         return workspace.remove_at[path]
-    return workspace.put_text_at[path, _text_under[now_marks, now_cells]]
+    return workspace.put_text_at[path, made]
 
 --- the cell being edited, by its place from 0 (-1 for none)
 fn _editing_at[editing]
@@ -832,7 +854,7 @@ fn _swapped[path, a]
     n = len[cells]
     now_cells = concat[concat[slice[cells, 0, a], [cells[a + 1], cells[a]]], slice[cells, a + 2, n]]
     now_marks = concat[concat[slice[marks, 0, a], [marks[a + 1], marks[a]]], slice[marks, a + 2, n]]
-    w = workspace.put_text_at[path, _text_under[now_marks, now_cells]]
+    w = _over[path, text, _text_under[now_marks, now_cells], false]
     if not w.ok
         return error['the cell was not moved: `w.reason`']
     return true
@@ -1028,7 +1050,7 @@ fn _kept_text[text_editing, text_draft, role, who]
         return true
     if text ne had
         return error['the file was not saved: `path` has changed since it was opened (another reader, or a program, wrote it). Copy your text, press Cancel, then open it again']
-    w = workspace.put_text_at[path, text_draft]
+    w = _over[path, text, text_draft, false]
     if not w.ok
         return error['the file was not saved: `w.reason`']
     return true
@@ -1410,3 +1432,21 @@ test a_cells_last_run_word_says_whether_it_changed_since[]
     assert[_word_of[0, ['ok'], ['a'], ['a']] eq 'ok']
     assert[_word_of[0, ['ok'], ['a'], ['b']] eq 'changed since it ran']
     assert[_word_of[1, ['ok'], ['a'], ['a', 'b']] eq 'not run']
+
+--- two programs write one file: what the other wrote after the page read it
+--- stays, and the turn is given back either way
+test a_file_written_since_it_was_read_is_not_written_over[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    assert[workspace.put_text_at['notes/a.md', 'theirs\n'].ok]
+    said = _over['notes/a.md', 'as it was read\n', 'mine\n', false]
+    assert[not said.ok and 'just been written by another program' in said.reason, '`said`']
+    assert[workspace.text_at['notes/a.md'] eq 'theirs\n']
+    assert[_over['notes/a.md', 'theirs\n', 'mine\n', false].ok]
+    assert[workspace.text_at['notes/a.md'] eq 'mine\n']
+    beside = ls['`workspace.code[]`/notes']
+    assert[len[beside] eq 1, 'a turn is left beside the file']
+    gone = rm[workspace.code[]]
