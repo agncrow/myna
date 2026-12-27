@@ -828,10 +828,10 @@ test a_table_picked_says_what_is_shown_of_it[]
         k.words
     'First rows of orders' in said
     'reading…' in said
-    read = for k in catalog_view[answered[a, 'rows:orders', 200, '[{"item": "pears"}]']].kids
+    there = for k in catalog_view[answered[a, 'rows:orders', 200, '[{"item": "pears"}]']].kids
         k.words
-    'First rows of orders' in read
-    'reading…' not in read
+    'First rows of orders' in there
+    'reading…' not in there
     bare = for k in catalog_view[answered[a, 'rows:orders', 200, '[]']].kids
         k.words
     'This table has no rows.' in bare
