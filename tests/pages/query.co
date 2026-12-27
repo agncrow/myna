@@ -189,7 +189,7 @@ test a_saved_querys_columns_are_put_back[]
 --- with no grant asks nothing, a viewer asks but saves, removes, pins and
 --- writes no notebook
 test a_viewer_asks_and_changes_nothing[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

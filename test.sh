@@ -7,11 +7,14 @@
 # The tests make and remove a workspace of their own, test_data/ (MYNA_DATA),
 # and refuse to run in myna_data/, the workspace people work in. It lies
 # inside the checkout so that the programs a notebook runs find the packages
-# in crow_modules/.
+# in crow_modules/. What an earlier run or a server left there is removed
+# first; a workspace named in the shell this is run from is no part of them.
 set -euo pipefail
 crow="${1:-crow}"
 cd "$(dirname "$0")"
 export MYNA_DATA=test_data
+unset MYNA_WORKSPACE
+rm -rf test_data
 parts="myna/tally.co myna/workspace.co myna/engine.co myna/queries.co myna/tiles.co myna/projects.co myna/access.co myna/tokens.co myna/schedules.co myna/host.co myna/workbench.co myna/design.co myna/tracking.co myna/search.co myna/registry.co myna/traces.co myna/mlapi.co myna/charts.co myna/experiments.co myna/serving.co myna/drawn.co tests/saves.co docs/book/site.co"
 for part in $parts; do
     echo "== $part"
@@ -138,8 +141,13 @@ for d, dirs, files in os.walk(dst):
     sed "s/\[3800\]/[$port]/; s/serve\[3800,/serve[$port,/" main.co > "$app/main.co"
     mkdir -p "$scratch/data"
     # (an experiment and a run of it, made up, for the pages that show runs)
-    # (the drawn page's web folder named from this checkout, before the copy is entered)
+    # (the drawn page's web folder named from this checkout, before the copy is entered. The program that
+    # draws there is a build of Lory's, which a clone has none of: every page would stand black in a headset)
     drawn_web="$(cd "${LORY:-$PWD/../lory}/packages/drawn/web" && pwd -P)"
+    if [ ! -f "$drawn_web/build/crow.js" ]; then
+        echo "== Lory's drawn page (examples/drawn), built for the web: what a headset is shown of each page"
+        (cd "$drawn_web/../../../examples/drawn" && "$crow" build --target web main.co)
+    fi
     (cd "$app" && MYNA_DATA="$scratch/data" "$crow" run -i tests/play_runs.co)
     (cd "$app" && MYNA_DATA="$scratch/data" CROW_DRAWN="$drawn_web" exec "$crow" run -i main.co > "$scratch/serve.log" 2>&1) &
     served=$!

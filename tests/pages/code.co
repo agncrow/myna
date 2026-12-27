@@ -328,7 +328,7 @@ test a_cell_logs_a_run_to_the_projects_experiments[]
 --- restores and commits nothing (the 21 guards of the hand page); an
 --- editor may
 test a_viewer_changes_nothing[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

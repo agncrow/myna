@@ -73,7 +73,7 @@ test a_run_shows_what_was_logged[]
 --- server to a viewer, whatever the page sends, and to one who must sign
 --- in first; an editor writes it, and so does an admin
 test a_viewer_writes_no_description[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

@@ -36,7 +36,7 @@ test a_table_is_listed_and_opened[]
 --- in an open project's workspace a table is the project's, and Myna's
 --- own logs are Myna's
 test a_projects_tables_are_its_own[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.code[]]
@@ -68,7 +68,7 @@ test a_projects_tables_are_its_own[]
 --- the project's own, and opened to its rows; one row is picked between
 --- the two lists
 test a_shared_table_is_listed_and_opened[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -112,7 +112,7 @@ fn _faults_in[desk, phone]
 --- the page is its design on every display: with no tables, then with a
 --- table of its own, one shared and one picked
 test the_page_is_its_design_in_each_state[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

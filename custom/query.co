@@ -372,7 +372,7 @@ fn to_notebook[name, tbl, shown, by, of, how, on, op, value, column, words, colu
 --- nothing, a viewer asks and opens but saves, removes, pins and makes no
 --- notebook; an editor does each
 test every_guard_of_a_query_holds[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -411,7 +411,7 @@ test every_guard_of_a_query_holds[]
 
 --- a project of its own for a test, its reader an administrator
 fn _asked_alone[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

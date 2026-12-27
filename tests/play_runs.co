@@ -23,7 +23,7 @@ use myna.tracking
 use myna.registry
 
 fn main[]
-    if not workspace.scratch[]
+    if workspace.mynas_own[] or workspace.project[] ne ''
         log['refused: MYNA_DATA names no scratch workspace (`workspace.base[]`): the made-up runs are a scratch workspace\'s alone']
         exit[1]
     workspace.ready[]

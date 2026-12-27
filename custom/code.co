@@ -1437,7 +1437,7 @@ test a_runs_lists_are_kept_for_the_cells_it_did_not_run[]
 --- a dashboard of the notebook's name runs its program: the notebook's
 --- History and About say nothing of it
 test a_dashboards_runs_are_not_the_notebooks_of_its_name[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.code[]]
@@ -1461,7 +1461,7 @@ test a_cells_last_run_word_says_whether_it_changed_since[]
 --- two programs write one file: what the other wrote after the page read it
 --- stays, and the turn is given back either way
 test a_file_written_since_it_was_read_is_not_written_over[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.code[]]
@@ -1493,7 +1493,7 @@ fn _moved_text[path, words, picked]
 --- a cell moved takes its title with it, and the file no line it did not
 --- have: the first cell of most has no mark, and gets none
 test a_cell_moved_takes_its_title_and_adds_no_mark[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.code[]]
@@ -1512,7 +1512,7 @@ test a_cell_moved_takes_its_title_and_adds_no_mark[]
 --- a file deleted leaves the manifest as it was written, unless it has the
 --- file's schedule to lose
 test a_file_deleted_leaves_the_manifest_as_it_is[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.code[]]

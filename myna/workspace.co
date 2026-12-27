@@ -437,11 +437,34 @@ fn project_packages[c]
         return 0
     return _package_linked[mods, 'myna', target]
 
---- whether the folder is a test's own: a test removes the workspace it
---- made, and must never remove the one people work in, nor a project's
---- (while a project is open the workspace is never a test's)
+--- whether a folder is called `myna_data`, the name Myna's own has
+--- beside its program, however it is written (`./myna_data`, or its whole
+--- path, as a program Myna starts is told it)
+fn _named_mynas_own[folder]
+    last = ''
+    for piece in split[folder, '/']
+        if piece ne '' and piece ne '.'
+            last = piece
+    return last eq 'myna_data'
+
+--- whether the program's own folder is Myna's own
+fn mynas_own[]
+    return _named_mynas_own[base[]]
+
+--- whether a test may remove the program's own folder: the tests make and
+--- remove a workspace of their own, and the one people work in is never
+--- theirs. It is people's where it is Myna's own; where a server has run
+--- on it (each notes its port there as it starts), since MYNA_DATA names
+--- another folder for people to work in as well as one for a test; and
+--- where MYNA_WORKSPACE names the workspace, which the test's users and
+--- grants would go into
+fn removable[]
+    return not mynas_own[] and not exists['`base[]`/.port'] and env['MYNA_WORKSPACE', ''] eq ''
+
+--- whether the folder is a test's own: one it may remove, with no project
+--- open (while one is, the workspace is never a test's)
 fn scratch[]
-    return base[] ne 'myna_data' and project[] eq ''
+    return removable[] and project[] eq ''
 
 --- a number the logs hold (an id, a position, seconds) as an int held in
 --- 64 bits: each lies far below 2^62, and `int` of a cell answers an int
@@ -2151,6 +2174,22 @@ test files_of_the_code_are_edited_and_committed[]
     assert[version_text_at['app/orders.co', str[v.version[0]]] eq 'log[1]\n--- %%\nlog[2]\n']
     assert[remove_at['app/orders.co'].ok]
     assert[not text_at['app/orders.co'].ok]
+    gone = rm[base[]]
+
+--- the workspace people work in is no test's to remove: Myna's own,
+--- however its folder is written, and one a server has run on
+test a_workspace_people_work_in_is_no_tests[]
+    assert[scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    for own in ['myna_data', './myna_data', 'myna_data/', '/a/b/myna_data', '/a/b/myna_data/.']
+        assert[_named_mynas_own[own], own]
+    for another in ['test_data', '/a/myna_data/test_data', 'my_myna_data', '/', '']
+        assert[not _named_mynas_own[another], another]
+    gone = rm[base[]]
+    ready[]
+    w = write['`base[]`/.port', '3800']
+    assert[not removable[] and not scratch[], 'a server has run on it']
+    gone = rm['`base[]`/.port']
+    assert[removable[] and scratch[]]
     gone = rm[base[]]
 
 --- the workspace's folder is the program's own unless it joined another;

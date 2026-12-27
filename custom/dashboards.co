@@ -715,7 +715,7 @@ fn drop_tile[current, tile, role, who]
 --- sums its orders and Z with none, a query saved, and a table with a
 --- missing value and one without end
 fn _two_boards[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -805,7 +805,7 @@ test two_tiles_of_one_title_ask_one_query[]
 --- a notebook of the dashboard's name keeps its runs under that name too:
 --- they are not the program's
 test a_notebooks_run_is_not_the_programs[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

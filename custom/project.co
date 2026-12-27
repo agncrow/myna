@@ -358,7 +358,7 @@ fn leave_joined[role]
 --- project out, joins and leaves nothing, and nobody makes a project
 --- before signing in; an admin does each
 test every_guard_of_the_projects_holds[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

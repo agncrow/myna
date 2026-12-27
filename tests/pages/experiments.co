@@ -186,7 +186,7 @@ test experiments_trace_without_spans[]
 --- the experiment 375, feedback 400 of the hand page); an editor makes
 --- each
 test a_viewer_changes_no_experiment[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]

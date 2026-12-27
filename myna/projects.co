@@ -641,7 +641,9 @@ fn run_program[folder, program, given, limit]
     return Ran[mode, r.status, _whole_of[said[1]], said[0]]
 
 --- a tool run on a file from the project's folder, stopped after `limit`
---- seconds: `test` (crow test) or `build` (crow build --ir, the type check)
+--- seconds: `test` (crow test) or `build` (crow build --ir, the type check).
+--- It is told nothing of the workspace this server keeps, whatever this
+--- server was told of it: a test makes and removes a workspace of its own
 fn run_tool[folder, tool, path, limit]
     f = _bare[folder]
     if not inside[path]
@@ -651,7 +653,7 @@ fn run_tool[folder, tool, path, limit]
     cmd = 'crow test `sq[path]`'
     if tool eq 'build'
         cmd = 'crow build --ir `sq[path]` > /dev/null'
-    r = shell['cd `sq[f]` && `_timed[limit]` sh -c `sq[cmd]` 2>&1']
+    r = shell['cd `sq[f]` && unset MYNA_DATA MYNA_WORKSPACE && `_timed[limit]` sh -c `sq[cmd]` 2>&1']
     if not r.ok
         return Ran[tool, 1, 0, 'the tool could not be started']
     said = _output_of[r.stdout]
@@ -739,6 +741,14 @@ fn _compile_log[f]
         return slice[log_text, len[log_text] - 4000, len[log_text]]
     return log_text
 
+--- the exit code the newest compile wrote as it ended; '' where it wrote
+--- none yet (the file is there a moment before the code is in it)
+fn _compile_code[f]
+    code = read['`f`/.myna/compile.code']
+    if not code.ok
+        return ''
+    return trim[code]
+
 --- the newest compile: under way while it has a log and no exit code yet,
 --- and its process is there
 fn compile_state[folder]
@@ -746,19 +756,19 @@ fn compile_state[folder]
     shown = _compile_log[f]
     if not shown.ok
         return Compiling[false, -1, '']
-    code = read['`f`/.myna/compile.code']
-    if not code.ok
+    code = _compile_code[f]
+    if code eq ''
         if not _compile_gone[f]
             return Compiling[true, -1, shown]
         --- (it writes its code and then ends: one that ended since the code
         --- was looked for has it now, and the end of its log)
-        code = read['`f`/.myna/compile.code']
-        if not code.ok
+        code = _compile_code[f]
+        if code eq ''
             return Compiling[false, 1, '`shown`\nthe compile was ended before it was done: compile again']
         shown = _compile_log[f]
         if not shown.ok
             return Compiling[false, -1, '']
-    n = int[trim[code]]
+    n = int[code]
     if not n.ok
         return Compiling[false, 1, shown]
     return Compiling[false, n, shown]
@@ -797,7 +807,7 @@ test the_names_and_the_fingerprint_follow_the_project_format[]
 --- then from a binary whose stamp is the fingerprint, and closing it
 --- gives Myna its own folder back
 test a_project_is_opened_run_and_closed[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[workspace.code[]]
@@ -869,7 +879,7 @@ test a_project_is_opened_run_and_closed[]
 --- manifest and a program of the same name stay; its crowfile is Crow
 --- whatever the project is called
 test a_new_project_keeps_what_its_folder_holds[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[workspace.base[]]
@@ -903,11 +913,25 @@ test a_new_project_keeps_what_its_folder_holds[]
     assert['could not reach the registry' in c.log and 'run crow install in' in c.log, c.log]
     gone = rm[workspace.base[]]
 
+--- a file's tests are told nothing of the workspace this server keeps,
+--- though the server was told of it: a test removes the workspace it is in
+test a_files_tests_know_of_no_workspace_but_their_own[]
+    if workspace.removable[]
+        c = close_project[]
+    assert[workspace.scratch[] and env['MYNA_DATA', ''] ne '', 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.base[]]
+    here = '`workspace.base_path[]`/told'
+    made = mkdir[here]
+    w = write['`here`/told.co', 'test of_none[]\n    assert[env[\'MYNA_DATA\', \'\'] eq \'\' and env[\'MYNA_WORKSPACE\', \'\'] eq \'\']\n']
+    r = run_tool[here, 'test', 'told.co', 60]
+    assert[r.status eq 0 and '1 block pass' in r.output, r.output]
+    gone = rm[workspace.base[]]
+
 --- a compile is under way while its process is there: one cut short (the
 --- computer switched off half way) is over, says so, and does not stand in
 --- the way of the next
 test a_compile_cut_short_is_over[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[workspace.base[]]
@@ -935,6 +959,12 @@ test a_compile_cut_short_is_over[]
     c = compile_state[here]
     assert[c.code eq 0 and 'every program is compiled' in c.log, '`c.code` `c.log`']
     assert['crow build main.co' not in c.log, 'its log is its own']
+    --- (its code's file is there a moment before the code is in it)
+    w = write['`here`/.myna/compile.pid', '`sx.process[]`\n']
+    w = write['`here`/.myna/compile.code', '']
+    assert[compile_state[here].running, 'one that is writing its code has not failed']
+    w = write['`here`/.myna/compile.pid', ended.stdout]
+    assert[not compile_state[here].running and compile_state[here].code eq 1, 'one that ended and wrote none has']
     --- (one that ends while it is asked about was not cut short)
     line = 'sleep 0.02; echo done >> .myna/compile.log; echo 0 > .myna/compile.code'
     rounds = 0
@@ -957,7 +987,7 @@ test a_compile_cut_short_is_over[]
 --- other; an app's server holds its own project and opens no other; an
 --- app joins a workspace, whose records it then reads, and leaves it
 test projects_belong_to_a_workspace[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[workspace.base[]]

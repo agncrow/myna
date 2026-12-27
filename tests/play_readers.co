@@ -9,8 +9,9 @@
 --- alone), which stays in the scratch folder: never a real user's, never
 --- printed. Beside them, a made-up project of the workspace with one table
 --- (`play-project`, in MYNA_DATA's folder), so the Access page has a
---- project to grant on and a table to share. It refuses Myna's own folder (myna_data/) and a workspace
---- that has users already, so nobody's users are ever added to.
+--- project to grant on and a table to share. It refuses Myna's own folder
+--- (myna_data/) and a workspace that has users already, so nobody's users
+--- are ever added to.
 use sys, frame, magpie
 use myna.workspace
 use myna.projects
@@ -22,26 +23,19 @@ fn _password[]
 --- a project of the workspace: a crowfile, a manifest naming it, and a
 --- table in its data folder; registered in the workspace
 fn _project[]
-    folder = '`_here[]`/`workspace.base[]`/play-project'
+    folder = '`workspace.base_path[]`/play-project'
     made = shell['mkdir -p \'`folder`/data\'']
     w1 = write['`folder`/crowfile', 'name = \'play-project\'\n']
     w2 = write['`folder`/myna.json', '{\n  "name": "play-project",\n  "about": "a made-up project of a scratch workspace, for a play",\n  "data": "data"\n}\n']
     t = magpie.batch['`folder`/data/prices', frame.new[thing = ['tea', 'cake'], price = [2.5, 3.0]], by = ['thing']]
     return projects.register_member[folder]
 
---- this program's folder, by its whole path (MYNA_DATA may be named from it)
-fn _here[]
-    r = shell['pwd -P']
-    if not r.ok
-        return '.'
-    return trim[r.stdout]
-
 fn main[]
     given = args[]
     if len[given] lt 1
         log['MYNA_DATA=<scratch folder> crow run -i tests/play_readers.co <readers file>']
         exit[2]
-    if not workspace.scratch[]
+    if workspace.mynas_own[] or workspace.project[] ne ''
         log['refused: MYNA_DATA names no scratch workspace (`workspace.base[]`): the made-up readers are a scratch workspace\'s alone']
         exit[1]
     workspace.ready[]

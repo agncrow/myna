@@ -20,7 +20,7 @@ use generated.projects as projects_page
 --- dashboards, compiles it and closes it; a project picked is opened and
 --- taken out of the workspace
 test the_projects_page_opens_and_closes_a_project[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -66,7 +66,7 @@ test the_projects_page_opens_and_closes_a_project[]
 --- a new project is made at a folder with a Hello dashboard, and is
 --- listed; on a workspace with users its maker is its owner
 test a_new_project_is_made_and_its_maker_owns_it[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -92,7 +92,7 @@ test a_new_project_is_made_and_its_maker_owns_it[]
 --- workspace of its own until it joins one by the workspace's folder, and
 --- is one again when it leaves
 test an_apps_page_joins_a_workspace_and_leaves_it[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -130,7 +130,7 @@ test an_apps_page_joins_a_workspace_and_leaves_it[]
 --- takes nothing out and joins or leaves nothing, a reader who must sign
 --- in makes nothing; a member sees no Users or Access link
 test a_member_is_refused_on_the_server[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -181,7 +181,7 @@ test a_member_is_refused_on_the_server[]
 --- is shown no folder, no program, no dashboard and not the compile's log,
 --- which quotes the source; a grant given shows them, an admin needs none
 test what_the_open_project_holds_is_for_who_may_read_it[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
@@ -240,7 +240,7 @@ fn _gone[desk]
 --- of its own (Join), then joined to one whose own server is noted (its
 --- link, Leave)
 test the_page_is_its_design_on_every_display[]
-    if workspace.base[] ne 'myna_data'
+    if workspace.removable[]
         c = projects.close_project[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
     gone = rm[workspace.base[]]
