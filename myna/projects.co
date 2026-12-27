@@ -729,21 +729,34 @@ fn _compile_gone[f]
         return false
     return float[now[]] - float[at] gt 3600.0
 
+--- the newest compile's log, its last four thousand characters
+fn _compile_log[f]
+    log_text = read['`f`/.myna/compile.log']
+    if not log_text.ok
+        return log_text
+    if len[log_text] gt 4000
+        return slice[log_text, len[log_text] - 4000, len[log_text]]
+    return log_text
+
 --- the newest compile: under way while it has a log and no exit code yet,
 --- and its process is there
 fn compile_state[folder]
     f = _bare[folder]
-    log_text = read['`f`/.myna/compile.log']
-    if not log_text.ok
+    shown = _compile_log[f]
+    if not shown.ok
         return Compiling[false, -1, '']
-    shown = log_text
-    if len[shown] gt 4000
-        shown = slice[shown, len[shown] - 4000, len[shown]]
     code = read['`f`/.myna/compile.code']
     if not code.ok
-        if _compile_gone[f]
+        if not _compile_gone[f]
+            return Compiling[true, -1, shown]
+        --- (it writes its code and then ends: one that ended since the code
+        --- was looked for has it now, and the end of its log)
+        code = read['`f`/.myna/compile.code']
+        if not code.ok
             return Compiling[false, 1, '`shown`\nthe compile was ended before it was done: compile again']
-        return Compiling[true, -1, shown]
+        shown = _compile_log[f]
+        if not shown.ok
+            return Compiling[false, -1, '']
     n = int[trim[code]]
     if not n.ok
         return Compiling[false, 1, shown]
@@ -921,6 +934,20 @@ test a_compile_cut_short_is_over[]
     c = compile_state[here]
     assert[c.code eq 0 and 'every program is compiled' in c.log, '`c.code` `c.log`']
     assert['crow build main.co' not in c.log, 'its log is its own']
+    --- (one that ends while it is asked about was not cut short)
+    line = 'sleep 0.02; echo done >> .myna/compile.log; echo 0 > .myna/compile.code'
+    rounds = 0
+    while rounds lt 12
+        gone = rm['`here`/.myna/compile.code']
+        w = write['`here`/.myna/compile.log', 'crow build main.co\n']
+        began = shell['cd `sq[here]` && (nohup sh -c `sq[line]` > /dev/null 2>&1 < /dev/null & echo $! > .myna/compile.pid)']
+        c = compile_state[here]
+        tries = 0
+        while c.running and tries lt 500
+            c = compile_state[here]
+            tries = tries + 1
+        assert[c.code eq 0 and 'done' in c.log, 'round `rounds`: `c.code` `c.log`']
+        rounds = rounds + 1
     gone = rm[workspace.base[]]
 
 --- a workspace holds several projects, each known by its name: a second
