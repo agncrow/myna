@@ -112,11 +112,12 @@ themselves, and the sign-in is Crow's signed cookie, good for thirty
 days, until Sign out, or until an admin gives the user a new password: a
 new password ends every sign-in made with the old one. Should the
 workspace's users not be readable (a file of their log damaged, the
-folder of a joined workspace gone), every page asks for a sign-in and
-nobody passes it until they are. Crow seals the cookie with
-`CROW_SECRET` or, where none is set, with a key of the server's own
-folder: servers on one machine started with the same `CROW_SECRET` share
-a reader's sign-in, and otherwise each asks for its own.
+folder of a joined workspace gone, a folder the server may not open),
+every page asks for a sign-in and nobody passes it until they are. Crow
+seals the cookie with `CROW_SECRET` or, where none is set, with a key of
+the server's own folder: servers on one machine started with the same
+`CROW_SECRET` share a reader's sign-in, and otherwise each asks for its
+own.
 
 ## Tokens
 
