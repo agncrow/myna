@@ -132,8 +132,10 @@ fn program[sources, upto]
         parts = push[parts, 'log[\'@@cell `i` \`float[now[]]\`\']']
         parts = push[parts, sources[i]]
     parts = push[parts, 'log[\'@@end \`float[now[]]\`\']']
+    --- (put together from its parts: Crow 0.9.0 reads a piece beside a
+    --- backtick of the text's own wrongly, in a program with a variable `n`)
     for n in names[sources, upto]
-        parts = push[parts, 'log[\'@@name `n` \`type[`n`]\`\']']
+        parts = push[parts, join[['log[\'@@name ', n, ' \`type[', n, ']\`\']'], '']]
     return join[parts, '\n']
 
 --- how much of what a cell prints is kept, in bytes: far more than a page

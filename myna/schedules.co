@@ -270,9 +270,9 @@ fn round[folder_given, data_given, since, at]
         last = last_run[data, s.flow]
         after = since
         if last ne ''
-            t = moment[last]
-            if t.ok
-                after = float[t]
+            began = moment[last]
+            if began.ok
+                after = float[began]
         name = 'myna/schedules/`data`/`s.flow`'
         ran = recall[name, Made[0.0]]
         if ran.at gt after

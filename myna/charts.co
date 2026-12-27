@@ -186,8 +186,10 @@ fn scatter_svg[names, xs, ys, x_name, y_name, width, height]
         f = float[k] / 4.0
         gy = top + plot_h - f * plot_h
         pieces = push[pieces, '<line x1="`_fixed[left]`" y1="`_fixed[gy]`" x2="`_fixed[w - right]`" y2="`_fixed[gy]`" stroke="#8884" stroke-width="1"/>']
-        pieces = push[pieces, '<text x="`_fixed[left - 6.0]`" y="`_fixed[gy + 4.0]`" text-anchor="end" fill="#888">`tick_text[ysp.lo + f * (ysp.hi - ysp.lo)]`</text>']
-        pieces = push[pieces, '<text x="`_fixed[left + f * plot_w]`" y="`_fixed[h - bottom + 16.0]`" text-anchor="middle" fill="#888">`tick_text[xsp.lo + f * (xsp.hi - xsp.lo)]`</text>']
+        up = tick_text[ysp.lo + f * (ysp.hi - ysp.lo)]
+        across = tick_text[xsp.lo + f * (xsp.hi - xsp.lo)]
+        pieces = push[pieces, '<text x="`_fixed[left - 6.0]`" y="`_fixed[gy + 4.0]`" text-anchor="end" fill="#888">`up`</text>']
+        pieces = push[pieces, '<text x="`_fixed[left + f * plot_w]`" y="`_fixed[h - bottom + 16.0]`" text-anchor="middle" fill="#888">`across`</text>']
     pieces = push[pieces, '<text x="`_fixed[w - right]`" y="`_fixed[h - 2.0]`" text-anchor="end" fill="#888">`_said[x_name]` →</text>']
     pieces = push[pieces, '<text x="`_fixed[left]`" y="10" fill="#888">↑ `_said[y_name]`</text>']
     for i in range[len[xs]]

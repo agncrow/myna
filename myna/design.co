@@ -762,13 +762,13 @@ fn faults_of[page, html, surface, tab, widgets = 'widgets']
     found = _no_texts[]
     if not (surface in surfaces[])
         return ['`surface` is no display: web, mobile, vr or ar']
-    d = parsed[html]
-    tags = d.tags
-    heads = d.heads
-    texts = d.texts
-    closes = d.closes
-    ups = d.ups
-    ids = d.ids
+    laid = parsed[html]
+    tags = laid.tags
+    heads = laid.heads
+    texts = laid.texts
+    closes = laid.closes
+    ups = laid.ups
+    ids = laid.ids
     at = _places[ids]
     gids = _no_texts[]
     for g in page.groups

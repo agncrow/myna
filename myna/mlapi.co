@@ -975,7 +975,7 @@ fn _order_clause[field, rising]
     said = field
     if len[pieces] gt 1
         rest = join[slice[pieces, 1, len[pieces]], '.']
-        said = '`pieces[0]`.\``rest`\`'
+        said = join[[pieces[0], '.\`', rest, '\`'], '']
     if rising
         return '`said` ASC'
     return '`said` DESC'
