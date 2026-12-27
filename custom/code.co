@@ -860,7 +860,9 @@ fn delete_cell[picked, current, shown, editing, draft, role, who, drawn]
 
 --- a cell and the one after it swapped, each with its mark, in one write: a
 --- cell moves by taking its neighbour's place, and stays picked at its new
---- place
+--- place. A plain mark is not brought to the file's first line, where it
+--- marks nothing: most files have none there, and a cell moved up and down
+--- again would leave one
 fn _swapped[path, a]
     text = _text_read[path]
     if not text.ok
@@ -870,6 +872,8 @@ fn _swapped[path, a]
     n = len[cells]
     now_cells = concat[concat[slice[cells, 0, a], [cells[a + 1], cells[a]]], slice[cells, a + 2, n]]
     now_marks = concat[concat[slice[marks, 0, a], [marks[a + 1], marks[a]]], slice[marks, a + 2, n]]
+    if a eq 0 and marks[0] ne workspace.cell_mark[] and marks[1] eq workspace.cell_mark[]
+        now_marks[0] = ''
     w = _over[path, text, _text_under[now_marks, now_cells], false]
     if not w.ok
         return error['the cell was not moved: `w.reason`']
@@ -1468,4 +1472,37 @@ test a_file_written_since_it_was_read_is_not_written_over[]
     assert[workspace.text_at['notes/a.md'] eq 'mine\n']
     beside = ls['`workspace.code[]`/notes']
     assert[len[beside] eq 1, 'a turn is left beside the file']
+    gone = rm[workspace.code[]]
+
+--- an empty row of each kind the page hands these: no cell and no text is
+--- being edited
+fn _no_editing[]
+    one = frame.new[cell = [''], at = [''], source = [''], current = [''], tabbed = [''], closed = [''], naming = [''], opening = ['']]
+    return one[one.cell eq 'none']
+
+fn _moved_text[path, words, picked]
+    assert[workspace.put_text_at[path, words].ok]
+    open_now = frame.new[path = [path], title = [path]]
+    drawn = frame.new[source = workspace.cells_at[path]]
+    r = moved_down[picked, path, open_now, _no_editing[], '', 'admin', '', drawn]
+    assert[r.ok, '`r`']
+    return workspace.text_at[path]
+
+--- a cell moved takes its title with it, and the file no line it did not
+--- have: the first cell of most has no mark, and gets none
+test a_cell_moved_takes_its_title_and_adds_no_mark[]
+    if workspace.base[] ne 'myna_data'
+        c = projects.close_project[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with MYNA_DATA set']
+    gone = rm[workspace.code[]]
+    workspace.ready[]
+    m = 'notebooks/m.co'
+    plain = _moved_text[m, 'log[1]\n--- %%\nlog[2]\n', '1']
+    assert[plain eq 'log[2]\n--- %%\nlog[1]\n', '`plain`']
+    marked = _moved_text[m, '--- %%\nlog[1]\n--- %%\nlog[2]\n', '1']
+    assert[marked eq '--- %%\nlog[2]\n--- %%\nlog[1]\n', '`marked`']
+    titled = _moved_text[m, 'log[1]\n--- %% Two\nlog[2]\n', '1']
+    assert[titled eq '--- %% Two\nlog[2]\n--- %%\nlog[1]\n', '`titled`']
+    back = _moved_text[m, titled, '1']
+    assert[back eq 'log[1]\n--- %% Two\nlog[2]\n', '`back`']
     gone = rm[workspace.code[]]
