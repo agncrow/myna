@@ -613,8 +613,9 @@ fn api_run_restore[a]
         return w
     return '{}'
 
---- a metric as it was sent: one whose value is no number, or whose step
---- or time is no whole number, is refused, never kept as NaN or at step 0
+--- a metric as it was sent: one whose value is no number, whose step or
+--- time is no whole number, or whose time is before 1970 is refused, never
+--- kept as NaN, at step 0 or at another time
 fn _metric_of[t]
     said = _s[t, 'value']
     value = float_text[said]
@@ -629,6 +630,9 @@ fn _metric_of[t]
         sent = _whole[t, 'timestamp']
         if not sent.ok
             return sent
+        if sent lt 0
+            key = _s[t, 'key']
+            return error['the time of the metric \'`key`\' is in milliseconds since 1970, not `sent`', 'invalid']
         at = workspace.small[sent]
     return tracking.Metric[_s[t, 'key'], value, step, at]
 
@@ -2002,7 +2006,7 @@ test a_metric_that_is_no_number_is_refused_and_a_step_below_zero_kept[]
     gone = rm[workspace.code[]]
     tracking.ready[]
     r = tracking.create_run['0', 'first', 'ada', 1000]
-    for said in ['"value": null', '"value": "abc"', '"step": 1', '"value": 1, "step": "abc"', '"value": 1, "step": 1.5', '"value": 1, "timestamp": "soon"']
+    for said in ['"value": null', '"value": "abc"', '"step": 1', '"value": 1, "step": "abc"', '"value": 1, "step": 1.5', '"value": 1, "timestamp": "soon"', '"value": 1, "timestamp": -5']
         one = api_log_metric[json['{"run_id": "`r.id`", "key": "loss", `said`}']]
         assert[one.kind eq 'invalid', said]
         many = api_log_batch[json['{"run_id": "`r.id`", "params": [{"key": "alpha", "value": "1"}], "metrics": [{"key": "loss", `said`}]}']]
