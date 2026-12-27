@@ -52,4 +52,5 @@ primary buttons, and a modal for every create or rename.
     form fills them.
 
 The charts are the kit's: drawn by Kite in the browser, and by Lory in a
-headset.
+headset. A value that is NaN or infinite has no place on them and is left
+out; the tables say it.

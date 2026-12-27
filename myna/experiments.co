@@ -111,7 +111,14 @@ fn run_names[run_ids]
 fn series_of[run_ids, key, axis]
     return series_in[tracking.histories[run_ids], run_ids, run_names[run_ids], key, axis]
 
---- the same among rows and names read once for every metric charted
+--- whether a value has a place on a chart: not one that is no number, nor
+--- one without end. A chart's numbers have no word for either, and drawn
+--- as 0 a loss that ran off would look like the best there is
+fn has_place[v]
+    return v - v eq 0.0
+
+--- the same among rows and names read once for every metric charted; a
+--- value with no place on a chart is on no line
 fn series_in[rows, run_ids, names, key, axis]
     out = for i in range[0]
         charts.Series['', [0.0], [0.0]]
@@ -123,11 +130,16 @@ fn series_in[rows, run_ids, names, key, axis]
             for m in h
                 if m.at lt first
                     first = m.at
-            xs = for m in h
+            placed = slice[h, 0, 0]
+            for m in h
+                if has_place[m.value]
+                    placed = push[placed, m]
+            xs = for m in placed
                 charts_x[m, first, axis]
-            ys = for m in h
+            ys = for m in placed
                 m.value
-            out = push[out, charts.Series[names[n], xs, ys]]
+            if len[placed] gt 0
+                out = push[out, charts.Series[names[n], xs, ys]]
         n = n + 1
     return out
 
@@ -168,4 +180,11 @@ test the_library_says_times_values_and_series[]
     lg = tracking.log_metric[two, 'loss', 9.0, 0]
     both = series_of[[one, two, 'no-such'], 'loss', 'step']
     assert[len[both] eq 2 and both[0].name eq 'small' and both[1].name eq 'small (`two`)' and both[1].ys eq [9.0]]
+    --- a loss that ran off is on the line up to where it did, and one that
+    --- never was a number has none
+    off = tracking.log_metrics_of[two, [tracking.Metric['loss', 0.0 / 0.0, 1, 0], tracking.Metric['loss', 1.0 / 0.0, 2, 0], tracking.Metric['loss', 3.0, 4, 0], tracking.Metric['lost', 0.0 / 0.0, 0, 0]], '']
+    assert[off.ok]
+    left = series_of[[two], 'loss', 'step']
+    assert[left[0].xs eq [0.0, 4.0] and left[0].ys eq [9.0, 3.0], '`left`']
+    assert[len[series_of[[two], 'lost', 'step']] eq 0]
     gone = rm[workspace.code[]]

@@ -578,7 +578,8 @@ fn _chart_keys[ids]
     return found
 
 --- each metric's lines across the runs charted, a line a run, its x by
---- the axis chosen (`axis`, the choice's words)
+--- the axis chosen (`axis`, the choice's words); a value with no place on
+--- a chart (a loss that ran off) is on no line
 fn metric_lines[exp, tab, runs, axis]
     ks = _no_texts[]
     names = _no_texts[]
@@ -600,8 +601,24 @@ fn metric_lines[exp, tab, runs, axis]
                     i = i + 1
     return frame.new[metric = ks, run = names, time = xs, value = vs]
 
+--- whether any metric of these runs has a value to draw. The latest ones
+--- tell it, but for metrics that ran off, whose earlier ones are read
+fn _drawable[ids]
+    ran_off = false
+    for ms in tracking.latest_each[ids]
+        for m in ms
+            if library.has_place[m.value]
+                return true
+            ran_off = true
+    if not ran_off
+        return false
+    for v in tracking.floats_in[tracking.histories[ids].value]
+        if library.has_place[v]
+            return true
+    return false
+
 fn no_charts[exp, tab, runs]
-    if not _tab_is[tab, 'Charts'] or shown_id[exp] eq '' or len[_chart_keys[_charted_ids[exp, runs]]] gt 0
+    if not _tab_is[tab, 'Charts'] or shown_id[exp] eq '' or _drawable[_charted_ids[exp, runs]]
         return _none[]
     return _one['No metrics to chart in the runs shown.']
 
@@ -797,4 +814,19 @@ test runs_of_one_name_are_charted_apart[]
     e = tracking.experiment_named['charted'].id
     f = metric_lines[e, 'Charts', '`one`,`two`', 'Step']
     assert[f.run eq ['train', 'train', 'train (`two`)', 'train (`two`)'] and f.time eq [0.0, 1.0, 0.0, 1.0], '`f`']
+    gone = rm[workspace.code[]]
+
+--- a loss that ran off is drawn up to where it did, never as 0 from there
+--- on; a run with no number at all to draw is said to have none
+test a_loss_that_ran_off_is_not_drawn_as_the_best[]
+    _scratch_space[]
+    one = tracking.start_run['charted', 'ran off']
+    for v in [0.5, 1.0 / 0.0, 0.0 / 0.0]
+        m = tracking.log_metric[one, 'loss', v, len[tracking.history[one, 'loss']]]
+    two = tracking.start_run['charted', 'never a number']
+    n = tracking.log_metric[two, 'loss', 0.0 / 0.0, 0]
+    e = tracking.experiment_named['charted'].id
+    assert[metric_lines[e, 'Charts', one, 'Step'].value eq [0.5] and len[no_charts[e, 'Charts', one]] eq 0]
+    assert[len[metric_lines[e, 'Charts', two, 'Step']] eq 0]
+    assert[no_charts[e, 'Charts', two].line eq ['No metrics to chart in the runs shown.']]
     gone = rm[workspace.code[]]

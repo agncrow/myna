@@ -269,7 +269,8 @@ fn charted[run, tab]
     return _one['charted']
 
 --- every value logged of each metric, by the axis chosen: a chart a
---- metric (the chart's series), in the order the metrics first come
+--- metric (the chart's series), in the order the metrics first come. A
+--- value with no place on a chart (a loss that ran off) is left out
 fn points[run, chosen, tab]
     ks = slice[[''], 0, 0]
     xs = slice[[''], 0, 0]
@@ -430,13 +431,13 @@ test a_chart_s_points_say_each_its_own_step[]
     workspace.ready[]
     tracking.ready[]
     one = tracking.start_run['long', 'steps']
-    m = tracking.log_metrics_of[one, [tracking.Metric['loss', 0.5, 1000, 1766780000000], tracking.Metric['loss', 1.0 / 0.0, 1001, 1766780001500]], '']
+    m = tracking.log_metrics_of[one, [tracking.Metric['loss', 0.5, 1000, 1766780000000], tracking.Metric['loss', 0.75, 1001, 1766780001500], tracking.Metric['loss', 1.0 / 0.0, 1002, 1766780003000]], '']
     by_step = points[one, 'Step', 'Metrics']
     assert[by_step.x eq ['1000', '1001'], '`by_step.x`']
     by_time = points[one, 'Time (s)', 'Metrics']
     assert[by_time.x eq ['1766780000', '1766780001.5'], '`by_time.x`']
-    --- a loss that grew without end is said, and stops nothing
-    assert[latest[one].latest[0] eq 'Infinity']
+    --- a loss that grew without end is said, and is no point at 0
+    assert[latest[one].latest[0] eq 'Infinity' and by_step.value eq [0.5, 0.75]]
     --- a model deleted since is no row of the run's models
     kept = tracking.create_logged['0', 'kept', one, '']
     lost = tracking.create_logged['0', 'lost', one, '']

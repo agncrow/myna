@@ -243,7 +243,7 @@ fn _number_named[name, params, metrics]
     return v
 
 --- each run as a point, its x and y the axes picked; a run with no number
---- on either left out; `axes` says which they are
+--- on either, or one without end, left out; `axes` says which they are
 fn scatter[runs, x, y]
     ids = _ids[runs]
     xs = _no_numbers[]
@@ -259,7 +259,7 @@ fn scatter[runs, x, y]
             for i in range[len[ids]]
                 a = _number_named[xn, held.params[i], held.metrics[i]]
                 b = _number_named[yn, held.params[i], held.metrics[i]]
-                if a eq a and b eq b
+                if experiments.has_place[a] and experiments.has_place[b]
                     xs = push[xs, a]
                     ys = push[ys, b]
                     names = push[names, shared[i]]
@@ -275,7 +275,7 @@ fn unplotted[runs, x, y]
 --- ---- the metric charts ----
 
 --- every value of each metric logged by the runs, by its step: a chart a
---- metric, a line a run
+--- metric, a line a run; a value with no place on a chart is on no line
 fn metric_lines[runs]
     ids = _ids[runs]
     ks = slice[[''], 0, 0]
@@ -288,10 +288,11 @@ fn metric_lines[runs]
         for k in _metric_names[_logged[ids]]
             for i in range[len[ids]]
                 for m in tracking.history_in[rows, ids[i], k]
-                    ks = push[ks, k]
-                    names = push[names, shared[i]]
-                    steps = push[steps, float[m.step]]
-                    vs = push[vs, m.value]
+                    if experiments.has_place[m.value]
+                        ks = push[ks, k]
+                        names = push[names, shared[i]]
+                        steps = push[steps, float[m.step]]
+                        vs = push[vs, m.value]
     return frame.new[metric = ks, run = names, step = steps, value = vs]
 
 --- ---- tests ----
@@ -345,6 +346,16 @@ test runs_are_compared_side_by_side[]
     assert[metric_lines['`bare`,`bare2`'].run eq ['bare', 'bare', 'bare (`bare2`)', 'bare (`bare2`)']]
     assert[scatter['`bare`,`bare2`', 'metrics.loss', 'metrics.loss'].run eq ['bare', 'bare (`bare2`)']]
     assert[listed['`bare`,`bare2`'].run eq ['bare', 'bare (`bare2`)']]
+    --- one whose loss ran off says so in the table, and is no point and no
+    --- line at 0
+    m5 = tracking.log_metric[bare2, 'loss', 1.0 / 0.0, 2]
+    m6 = tracking.log_metric[bare2, 'loss', 0.0 / 0.0, 3]
+    assert[metric_lines['`bare`,`bare2`'].value eq [1.0, 0.5, 1.0, 0.5]]
+    told = side_by_side['`bare`,`bare2`']
+    second = told.columns[2]
+    assert['NaN' in join[told.`second`, ' '], '`told`']
+    m7 = tracking.log_metric[bare2, 'loss', 1.0 / 0.0, 4]
+    assert[scatter['`bare`,`bare2`', 'metrics.loss', 'metrics.loss'].run eq ['bare']]
     gone = rm[workspace.code[]]
 
 --- the axis nobody has chosen is one with numbers on it, though words
