@@ -302,11 +302,12 @@ fn no_boards[]
 
 --- whether the dashboard has a tile of the title that asks another query:
 --- a tile's answer is kept by its dashboard and its title, so two of one
---- title would show one answer
+--- title would show one answer. (Two ask the same where they run the same:
+--- a query written by hand names fewer fields than one the page saves)
 fn _titled_otherwise[dash, title, q]
-    asked = workspace.query_json[q]
+    asked = queries.code[q]
     for t in workspace.board_named[dash].tiles
-        if t.title eq title and workspace.query_json[t.query] ne asked
+        if t.title eq title and queries.code[t.query] ne asked
             return true
     return false
 
@@ -456,6 +457,10 @@ test a_query_is_pinned_to_no_dashboard_that_is_gone_and_over_no_tile[]
     otherwise = pin['stock', 'Sales', 'admin', '']
     assert[not otherwise.ok, 'two tiles of one title ask two queries']
     assert[len[workspace.board_tiles['Sales']] eq n]
+    --- (the tiles' query as the page saves it, every field of the form in it)
+    assert[workspace.put_query['stock', _query['orders', 'Latest', '', '', 'sum', '', 'eq', '', '', '', '', '10'], 'now', true].ok]
+    again = pin['stock', 'Sales', 'admin', '']
+    assert[again.ok, '`again`']
     ended = _asked_done[]
 
 --- a query's file written by hand names only what it asks: the form's

@@ -616,10 +616,12 @@ fn adding[]
     return frame.new[query = [first]]
 
 --- whether the dashboard has a tile of the title that asks another query
+--- (two ask the same where they run the same: a query written by hand
+--- names fewer fields than one the Query page saves)
 fn _titled_otherwise[dash, title, q]
-    asked = workspace.query_json[q]
+    asked = queries.code[q]
     for t in workspace.board_named[dash].tiles
-        if t.title eq title and workspace.query_json[t.query] ne asked
+        if t.title eq title and queries.code[t.query] ne asked
             return true
     return false
 
@@ -790,6 +792,8 @@ test the_tile_picked_is_the_one_moved_or_removed[]
 test two_tiles_of_one_title_ask_one_query[]
     b = _two_boards[]
     assert[not add_one['A', 'gaps', 'number', 'sum', 'admin', ''].ok]
+    --- (saved by the Query page, which writes every field of its form)
+    q = workspace.put_query['sum', map[verb = 'summary', table = 'orders', of = 'qty', how = 'sum', op = 'eq', k = '10'], '2026-11-05T10:00:02Z', true]
     assert[add_one['A', 'sum', 'bars', '', 'admin', ''].ok]
     assert[add_one['A', 'gaps', 'number', 'gaps', 'admin', ''].ok]
     shown = board_tiles['A']
