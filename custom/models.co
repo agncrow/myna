@@ -296,7 +296,7 @@ fn opened[model, picked]
     v = _opened[model, picked]
     if v.version eq 0
         return frame.new[version = slice[[''], 0, 0], stage = slice[[''], 0, 0], source = slice[[''], 0, 0], run = slice[[''], 0, 0]]
-    return frame.new[version = ['`v.version`'], stage = [v.stage], source = [v.source], run = [v.run]]
+    return frame.new[version = ['`v.version`'], stage = [v.stage], source = [registry.from_where[v]], run = [v.run]]
 
 --- one row while the version picked came from a run (its link)
 fn from_run[model, picked]

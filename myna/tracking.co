@@ -7,7 +7,8 @@
 ---   _ml_runs         a row per run, keyed by its id
 ---   _ml_params       a row per run and key
 ---   _ml_metrics      every value logged, appended: run, key, value, step,
----                    when, and the logged model it measures ('' none)
+---                    when, the logged model it measures ('' none) and the
+---                    dataset it was measured on, its name and digest
 ---   _ml_latest       a run's latest value of each metric, keyed by run
 ---                    and key: the greatest step, then time, then value
 ---   _ml_tags         a row per entity, id, version and key (a run's, an
@@ -32,9 +33,9 @@ struct Experiment [id, name, location, stage, created, updated]
 struct Run [id, experiment, name, status, start, finish, stage, user, artifacts]
 struct Pair [key, value]
 struct Metric [key, value, step, at]
-struct Dataset [name, digest, source_type, source, schema, profile, context]
+struct Dataset [name, digest, source_type, source, schema, profile, context, tags]
 struct LoggedModel [id, experiment, name, run, status, model_type, created, updated, location]
-struct ModelMetric [metric, run]
+struct ModelMetric [metric, run, dataset, digest]
 struct Output [model, step]
 struct Entry [path, is_dir, size]
 struct Counted [n]
@@ -144,6 +145,23 @@ fn _step_of[c]
 fn _steps_in[col]
     found = for c in col
         _step_of[c]
+    return found
+
+--- a log's column by its name, as text: '' in the rows written before the
+--- log had it
+fn column_texts[f, name]
+    found = slice[[''], 0, 0]
+    if name not in f.columns
+        for i in range[len[f]]
+            found = push[found, '']
+        return found
+    column = f.`name`
+    for i in range[len[f]]
+        said = ''
+        c = column[i]
+        if c.ok
+            said = '`c`'
+        found = push[found, said]
     return found
 
 --- the numbers of a log's column, 0 where a cell holds none. The column is
@@ -455,6 +473,12 @@ fn _moved_experiment[last, id, name, stage]
                 taken = true
     if held.id eq ''
         return error['no experiment with id \'`id`\'', 'missing']
+    if name ne '' and held.stage eq 'deleted'
+        return error['the experiment \'`held.name`\' is deleted', 'invalid']
+    --- (its runs go with it: one that is not deleted, restored, would bring
+    --- back every run of it that was deleted by itself)
+    if stage eq held.stage
+        return error['the experiment \'`held.name`\' is `stage` already', 'missing']
     if taken
         return error['an experiment named \'`name`\' exists', 'exists']
     if name ne ''
@@ -606,8 +630,13 @@ fn run_name_made[]
     birds = ['myna', 'crow', 'heron', 'finch', 'robin', 'wren', 'kite', 'owl', 'swan', 'lark', 'stork', 'crane', 'egret', 'ibis', 'jay', 'tern']
     return '`moods[rand[16]]`-`birds[rand[16]]`-`rand[1000]`'
 
---- a run started in an experiment: its record, or why not
+--- a run started in an experiment: its record, or why not. It is made in
+--- its log's turn, as the runs of an experiment deleted are: one made
+--- while its experiment is being deleted is refused or deleted with it
 fn create_run[experiment_id, name, user, started]
+    return revise[turn['_ml_runs', ''], _no_run[], _made_run, '`experiment_id`', '`name`', '`user`', workspace.small[started]]
+
+fn _made_run[last, experiment_id, name, user, started]
     e = experiment[experiment_id]
     if e.id eq ''
         return error['no experiment with id \'`experiment_id`\'', 'missing']
@@ -902,8 +931,9 @@ fn metrics_fit[ms]
 
 --- metrics logged to a run (or to a logged model, `model` its id, '' none):
 --- every value appended, and the latest of each key kept. `models` names
---- the logged model each value measures, where they are not all one
-fn log_metrics_of[id, ms, model, models = []]
+--- the logged model each value measures, where they are not all one, and
+--- `sets` and `digests` the dataset each was measured on, where one is told
+fn log_metrics_of[id, ms, model, models = [], sets = [], digests = []]
     ok = _writable[id]
     if not ok.ok
         return ok
@@ -912,6 +942,9 @@ fn log_metrics_of[id, ms, model, models = []]
         return fit
     if fit eq 0
         return 0
+    known = _models_known[concat[[[model], models]]]
+    if not known.ok
+        return known
     runs_col = for m in ms
         id
     ks = for m in ms
@@ -923,8 +956,12 @@ fn log_metrics_of[id, ms, model, models = []]
     ats = for m in ms
         m.at
     measured = for i in range[len[ms]]
-        _model_at[models, i, model]
-    w = magpie.batch[opened['_ml_metrics', slice[[''], 0, 0]], frame.new[run = runs_col, key = ks, value = vs, step = ss, at = ats, model = measured]]
+        _text_at[models, i, model]
+    on_sets = for i in range[len[ms]]
+        _text_at[sets, i, '']
+    on_digests = for i in range[len[ms]]
+        _text_at[digests, i, '']
+    w = magpie.batch[opened['_ml_metrics', slice[[''], 0, 0]], frame.new[run = runs_col, key = ks, value = vs, step = ss, at = ats, model = measured, dataset = on_sets, digest = on_digests]]
     if not w.ok
         return error[w.reason, 'invalid']
     logged = for m in ms
@@ -934,11 +971,28 @@ fn log_metrics_of[id, ms, model, models = []]
         return l
     return len[ms]
 
---- the logged model a value measures: its own where one is named
-fn _model_at[models, i, model]
-    if i lt len[models]
-        return models[i]
-    return model
+--- whether the logged models values are said to measure are there: how
+--- many are named, or why one is not
+fn _models_known[ids]
+    named = slice[[''], 0, 0]
+    for id in ids
+        if id ne '' and id not in named
+            named = push[named, id]
+    if len[named] eq 0
+        return 0
+    held = for m in all_logged[]
+        m.id
+    for id in named
+        if id not in held
+            return error['no logged model with id \'`id`\'', 'missing']
+    return len[named]
+
+--- what a list says of the value at a place, and `rest` where it says
+--- nothing of it
+fn _text_at[said, i, rest]
+    if i lt len[said]
+        return said[i]
+    return rest
 
 --- the latest value of each key kept in the run's turn, from those held
 --- then and the values just logged; how many changed
@@ -1093,10 +1147,11 @@ fn model_metric_runs[model_id]
     return found
 
 --- the metrics logged against each logged model named, each with the run
---- that logged it, their log read once for all of them
+--- that logged it and the dataset it was measured on, their log read once
+--- for all of them
 fn model_metrics_each[model_ids]
     nothing = for id in model_ids
-        slice[[ModelMetric[Metric['', 0.0, 0, 0], '']], 0, 0]
+        slice[[ModelMetric[Metric['', 0.0, 0, 0], '', '', '']], 0, 0]
     if _none_in[_log['_ml_metrics']]
         return nothing
     f = magpie.scan[_log['_ml_metrics']]
@@ -1107,7 +1162,7 @@ fn model_metrics_each[model_ids]
     return found
 
 fn _model_metrics_in[f, id]
-    found = slice[[ModelMetric[Metric['', 0.0, 0, 0], '']], 0, 0]
+    found = slice[[ModelMetric[Metric['', 0.0, 0, 0], '', '', '']], 0, 0]
     mine = f[f.model eq id]
     if not mine.ok
         return found
@@ -1116,8 +1171,15 @@ fn _model_metrics_in[f, id]
     ss = _steps_in[mine.step]
     ats = ints_in[mine.at]
     runs_col = texts_in[mine.run]
+    sets = column_texts[mine, 'dataset']
+    digests = column_texts[mine, 'digest']
+    --- (one logged twice alike is one, as in a run's history)
+    seen = map[]
     for i in range[len[ks]]
-        found = push[found, ModelMetric[Metric[ks[i], vs[i], ss[i], ats[i]], runs_col[i]]]
+        mark = '`runs_col[i]` `ats[i]` `ss[i]` `vs[i]` `digests[i]`\n`ks[i]`\n`sets[i]`'
+        if mark not in seen
+            seen[mark] = true
+            found = push[found, ModelMetric[Metric[ks[i], vs[i], ss[i], ats[i]], runs_col[i], sets[i], digests[i]]]
     return found
 
 --- --------------------------------------------------------------- datasets
@@ -1144,7 +1206,9 @@ fn log_inputs_of[id, sets]
         d.profile
     contexts = for d in sets
         d.context
-    w = magpie.batch[opened['_ml_inputs', ['run', 'name', 'digest', 'context']], frame.new[run = runs_col, name = names, digest = digests, source_type = types, source = sources_col, schema = schemas, profile = profiles, context = contexts]]
+    tags = for d in sets
+        d.tags
+    w = magpie.batch[opened['_ml_inputs', ['run', 'name', 'digest', 'context']], frame.new[run = runs_col, name = names, digest = digests, source_type = types, source = sources_col, schema = schemas, profile = profiles, context = contexts, tags = tags]]
     if not w.ok
         return error[w.reason, 'invalid']
     return len[sets]
@@ -1156,7 +1220,7 @@ fn inputs_of[id]
 --- the datasets of each run named, their log read once for all of them
 fn inputs_each[run_ids]
     nothing = for id in run_ids
-        slice[[Dataset['', '', '', '', '', '', '']], 0, 0]
+        slice[[Dataset['', '', '', '', '', '', '', '']], 0, 0]
     if _none_in[_log['_ml_inputs']]
         return nothing
     f = magpie.latest[_log['_ml_inputs']]
@@ -1167,7 +1231,7 @@ fn inputs_each[run_ids]
     return found
 
 fn _inputs_in[f, id]
-    found = slice[[Dataset['', '', '', '', '', '', '']], 0, 0]
+    found = slice[[Dataset['', '', '', '', '', '', '', '']], 0, 0]
     mine = f[f.run eq id]
     if not mine.ok
         return found
@@ -1178,8 +1242,9 @@ fn _inputs_in[f, id]
     schemas = texts_in[mine.schema]
     profiles = texts_in[mine.profile]
     contexts = texts_in[mine.context]
+    tags = column_texts[mine, 'tags']
     for i in range[len[names]]
-        found = push[found, Dataset[names[i], digests[i], types[i], sources_col[i], schemas[i], profiles[i], contexts[i]]]
+        found = push[found, Dataset[names[i], digests[i], types[i], sources_col[i], schemas[i], profiles[i], contexts[i], tags[i]]]
     return found
 
 --- a frame read as a dataset of a run, as MLflow's log_input writes one:
@@ -1217,7 +1282,7 @@ fn log_input[id, f, name, context]
         if c ne '_pos'
             cols = cols + 1
     profile = '{"num_rows": `len[f]`, "num_elements": `len[f] * cols`}'
-    d = Dataset[name, sum_of, 'code', '{"tags": {"mlflow.source.name": "myna"}}', _schema_of[f], profile, context]
+    d = Dataset[name, sum_of, 'code', '{"tags": {"mlflow.source.name": "myna"}}', _schema_of[f], profile, context, '{}']
     return log_inputs_of[id, [d]]
 
 --- ----------------------------------------------------------- logged models
@@ -1291,7 +1356,15 @@ fn create_logged[experiment_id, name, run_id, model_type]
         return error[w.reason, 'invalid']
     return m
 
+--- a logged model's files written, or not: its status. As a delete, it is
+--- done in its log's turn: read before a delete and written after it, the
+--- model would be back
 fn finalize_logged[id, status]
+    return revise[turn['_ml_logged', id], _no_logged[], _finalized, '`id`', '`status`']
+
+fn _finalized[last, id, status]
+    if status not in ['LOGGED_MODEL_PENDING', 'LOGGED_MODEL_READY', 'LOGGED_MODEL_UPLOAD_FAILED']
+        return error['a logged model\'s status is LOGGED_MODEL_PENDING, LOGGED_MODEL_READY or LOGGED_MODEL_UPLOAD_FAILED, not \'`status`\'', 'invalid']
     m = logged_model[id]
     if m.id eq ''
         return error['no logged model with id \'`id`\'', 'missing']
@@ -1303,13 +1376,19 @@ fn finalize_logged[id, status]
     return m
 
 fn delete_logged[id]
+    m = revise[turn['_ml_logged', id], _no_logged[], _deleted_logged, '`id`']
+    if not m.ok
+        return m
+    return id
+
+fn _deleted_logged[last, id]
     m = logged_model[id]
     if m.id eq ''
         return error['no logged model with id \'`id`\'', 'missing']
     w = _put_logged[m, false]
     if not w.ok
         return error[w.reason, 'invalid']
-    return id
+    return m
 
 --- the logged models a run made (MLflow 3's outputs), and the step
 fn log_outputs_of[id, model_ids, steps]
@@ -1723,6 +1802,15 @@ test steps_below_zero_and_each_value_s_model_are_kept[]
     n = log_metrics_of[r.id, [Metric['acc', 0.9, 0, 1], Metric['acc', 0.8, 1, 2]], '', [one.id, '']]
     assert[n eq 2 and len[history[r.id, 'acc']] eq 2]
     assert[len[model_metrics[one.id]] eq 1 and model_metrics[one.id][0].value eq 0.9]
+    --- a model's value knows the dataset it was measured on; one sent twice
+    --- alike, by a client that asked again, is one
+    for again in range[2]
+        n = log_metrics_of[r.id, [Metric['acc', 0.7, 2, 3], Metric['acc', 0.6, 2, 3]], one.id, [], ['prices', 'rents'], ['d1']]
+    ms = model_metrics_each[[one.id, 'm-none']]
+    on = for m in ms[0]
+        '`m.dataset` `m.digest` `m.metric.value`'
+    assert[on eq ['  0.9', 'prices d1 0.7', 'rents  0.6'], '`on`']
+    assert[len[ms[1]] eq 0]
     gone = rm[workspace.code[]]
 
 test names_values_and_files_as_mlflow_has_them[]
@@ -1758,4 +1846,32 @@ test names_values_and_files_as_mlflow_has_them[]
     assert[create_logged[run[two].experiment, 'late', '', ''].kind eq 'invalid']
     back = restore_experiment[run[two].experiment]
     assert[run[two].stage eq 'active']
+    gone = rm[workspace.code[]]
+
+test a_deleted_experiment_keeps_its_name_and_a_deleted_logged_model_stays_deleted[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    ready[]
+    e = create_experiment['one', '']
+    m = create_logged[e, 'ridge', '', '']
+    assert[finalize_logged[m.id, 'nonsense'].kind eq 'invalid']
+    done = finalize_logged[m.id, 'LOGGED_MODEL_READY']
+    assert[done.status eq 'LOGGED_MODEL_READY' and recall[turn['_ml_logged', m.id], _no_logged[]].status eq 'LOGGED_MODEL_READY']
+    assert[delete_logged[m.id] eq m.id and finalize_logged[m.id, 'LOGGED_MODEL_READY'].kind eq 'missing' and len[all_logged[]] eq 0]
+    r = create_run[e, 'first', 'ada', 1000]
+    assert[recall[turn['_ml_runs', ''], _no_run[]].id eq r.id, 'a run is made in the turn its experiment\'s runs are deleted in']
+    d = delete_experiment[e]
+    assert[rename_experiment[e, 'two'].kind eq 'invalid' and experiment[e].name eq 'one']
+    assert[create_run[e, 'late', 'ada', 1000].kind eq 'invalid' and len[all_runs[]] eq 1]
+    assert[delete_experiment[e].kind eq 'missing']
+    b = restore_experiment[e]
+    assert[rename_experiment[e, 'two'] eq e and experiment[e].name eq 'two']
+    --- a run deleted by itself is not brought back by a restore of the
+    --- experiment that was never deleted
+    x = delete_run[r.id]
+    assert[restore_experiment[e].kind eq 'missing' and run[r.id].stage eq 'deleted']
+    --- a value said to measure a logged model that is not there is refused
+    s = create_run[e, 'second', 'ada', 1000]
+    lost = log_metrics_of[s.id, [Metric['rmse', 0.5, 0, 1]], 'm-none']
+    assert[lost.kind eq 'missing' and len[latest_of[s.id]] eq 0]
     gone = rm[workspace.code[]]

@@ -692,10 +692,12 @@ fn assessments[trace]
     sources = _no_texts[]
     if trace ne ''
         for x in traces.assessments_of[trace]
-            names = push[names, x.name]
-            said_values = push[said_values, '`x.value`']
-            whys = push[whys, x.rationale]
-            sources = push[sources, x.source_id]
+            --- (one that another took the place of no longer counts)
+            if not x.aside
+                names = push[names, x.name]
+                said_values = push[said_values, traces.value_said[x]]
+                whys = push[whys, x.rationale]
+                sources = push[sources, x.source_id]
     return frame.new[name = names, value = said_values, rationale = whys, source = sources]
 
 --- feedback on the trace from the reader (an assessment of kind

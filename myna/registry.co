@@ -23,7 +23,7 @@ use myna.workspace
 use myna.tracking
 
 struct RegModel [id, name, description, created, updated, stage]
-struct ModelVersion [model, name, version, source, run, logged, status, stage, description, created, updated, user, live]
+struct ModelVersion [model, name, version, source, run, logged, status, stage, description, created, updated, user, live, copied]
 struct AliasOf [alias, version]
 struct Changed [model, version]
 
@@ -47,7 +47,7 @@ fn _no_model[]
     return RegModel['', '', '', 0, 0, '']
 
 fn _no_version[]
-    return ModelVersion['', '', 0, '', '', '', '', '', '', 0, 0, '', false]
+    return ModelVersion['', '', 0, '', '', '', '', '', '', 0, 0, '', false, '']
 
 --- what a change answers before any is made
 fn _unchanged[]
@@ -113,11 +113,24 @@ fn prompt_ids[]
         return none
     return tracking.texts_in[said.id]
 
+--- why a name may not be given to a model, '' where it may: `/` and `:`
+--- part a model's address (`models:/<name>/<version>`), so one named with
+--- either could not be asked for, and `.` and `..` are folders
+fn _name_refused[name]
+    if name eq ''
+        return 'a registered model needs a name'
+    if '/' in name or ':' in name
+        return 'a registered model\'s name holds neither / nor :, which part its address (models:/name/version): \'`name`\''
+    if name eq '.' or starts[name, '..']
+        return 'a registered model is not named \'`name`\''
+    return ''
+
 --- a model registered: its record, or why not
 fn create_model[name, description]
     clean = trim[name]
-    if clean eq ''
-        return error['a registered model needs a name', 'invalid']
+    no = _name_refused[clean]
+    if no ne ''
+        return error[no, 'invalid']
     c = revise[tracking.turn['_ml_models', ''], _unchanged[], _made_model, '`clean`', '`description`']
     if not c.ok
         return c
@@ -147,8 +160,9 @@ fn _held_model[name]
 --- a model renamed: versions, aliases and tags stay with it
 fn rename_model[name, new_name]
     clean = trim[new_name]
-    if clean eq ''
-        return error['a registered model needs a name', 'invalid']
+    no = _name_refused[clean]
+    if no ne ''
+        return error[no, 'invalid']
     c = revise[tracking.turn['_ml_models', ''], _unchanged[], _renamed_model, '`name`', '`clean`']
     if not c.ok
         return c
@@ -216,7 +230,7 @@ fn _put_version[v]
     return _put_version_live[v, v.live]
 
 fn _put_version_live[v, live]
-    return magpie.batch[tracking.opened['_ml_versions', ['model', 'version']], frame.new[model = [v.model], version = [v.version], source = [v.source], run = [v.run], logged = [v.logged], status = [v.status], stage = [v.stage], description = [v.description], created = [v.created], updated = [v.updated], user = [v.user], live = [live]]]
+    return magpie.batch[tracking.opened['_ml_versions', ['model', 'version']], frame.new[model = [v.model], version = [v.version], source = [v.source], run = [v.run], logged = [v.logged], status = [v.status], stage = [v.stage], description = [v.description], created = [v.created], updated = [v.updated], user = [v.user], live = [live], copied = [v.copied]]]
 
 --- every version of every model as the log holds it, deleted ones too
 fn _versions_frame[]
@@ -281,10 +295,18 @@ fn _versions_in[f, m, with_deleted]
     moved = tracking.ints_in[mine.updated]
     users = tracking.texts_in[mine.user]
     lives = tracking.truths_in[mine.live]
+    copies = tracking.column_texts[mine, 'copied']
     for i in range[len[nums]]
         if lives[i] or with_deleted
-            found = push[found, ModelVersion[m.id, m.name, nums[i], srcs[i], runs[i], lms[i], states[i], stages[i], notes[i], made[i], moved[i], users[i], lives[i]]]
+            found = push[found, ModelVersion[m.id, m.name, nums[i], srcs[i], runs[i], lms[i], states[i], stages[i], notes[i], made[i], moved[i], users[i], lives[i], copies[i]]]
     return found
+
+--- where a version is from, for a reader: the version it is a copy of
+--- (`models:/<name>/<version>`), else the files it was made of
+fn from_where[v]
+    if v.copied ne ''
+        return v.copied
+    return v.source
 
 --- one version, by its number
 fn version_of[name, number]
@@ -365,7 +387,7 @@ fn _version_named[source]
 
 --- a version made: the next number the model has never given. One made of
 --- another version takes that one's source, run and logged model, so it
---- holds when the other is deleted
+--- holds when the other is deleted, and keeps which one it is a copy of
 fn create_version[name, source, run_id, logged_id, description, user]
     m = _held_model[name]
     if not m.ok
@@ -387,17 +409,27 @@ fn create_version[name, source, run_id, logged_id, description, user]
         return place
     if run_of eq '' and starts[from, 'models:/']
         run_of = tracking.logged_model[slice[from, 8, len[from]]].run
-    return _add_version[m.name, from, run_of, logged_of, description, user]
+    --- (a version made of a run's files is that run's, whoever asks; a copy
+    --- of a version kept otherwise before is put right, not refused)
+    if starts[from, 'runs:/']
+        whose = split[slice[from, 6, len[from]], '/'][0]
+        if copied.model eq '' and run_of ne '' and run_of ne whose
+            return error['the source \'`from`\' is the run \'`whose`\'\'s, not \'`run_of`\'\'s', 'invalid']
+        run_of = whose
+    copy_of = ''
+    if copied.model ne ''
+        copy_of = source
+    return _add_version[m.name, from, run_of, logged_of, description, user, copy_of]
 
 --- a version added past the newest number the model ever gave, its
 --- source already checked
-fn _add_version[name, source, run_id, logged_id, description, user]
-    c = revise[tracking.turn['_ml_models', ''], _unchanged[], _added_version, '`name`', '`source`', '`run_id`', '`logged_id`', '`description`', '`user`']
+fn _add_version[name, source, run_id, logged_id, description, user, copy_of = '']
+    c = revise[tracking.turn['_ml_models', ''], _unchanged[], _added_version, '`name`', '`source`', '`run_id`', '`logged_id`', '`description`', '`user`', '`copy_of`']
     if not c.ok
         return c
     return c.version
 
-fn _added_version[last, name, source, run_id, logged_id, description, user]
+fn _added_version[last, name, source, run_id, logged_id, description, user, copy_of]
     m = _held_model[name]
     if not m.ok
         return m
@@ -412,7 +444,7 @@ fn _added_version[last, name, source, run_id, logged_id, description, user]
     lm = logged_id
     if lm eq '' and starts[source, 'models:/']
         lm = slice[source, 8, len[source]]
-    v = ModelVersion[m.id, m.name, top + 1, source, run_id, lm, 'READY', 'None', description, at, at, user, true]
+    v = ModelVersion[m.id, m.name, top + 1, source, run_id, lm, 'READY', 'None', description, at, at, user, true, copy_of]
     w = _put_version[v]
     if not w.ok
         return error[w.reason, 'invalid']
@@ -584,14 +616,21 @@ fn set_alias[name, alias, number]
         return error['\'latest\' names the newest version and cannot be an alias', 'invalid']
     if starts[lower[clean], 'v'] and _digits[slice[clean, 1, len[clean]]]
         return error['\'`clean`\' reads as a version number and cannot be an alias', 'invalid']
+    c = revise[tracking.turn['_ml_models', ''], _unchanged[], _aliased, '`name`', '`clean`', workspace.small[number]]
+    if not c.ok
+        return c
+    return clean
+
+--- an alias put in its turn, so that a version deleted at the same moment
+--- keeps none
+fn _aliased[last, name, alias, number]
     v = _held_version[name, number]
     if not v.ok
         return v
-    m = model_named[name]
-    w = _put_alias[m.id, clean, number, true]
+    w = _put_alias[v.model, alias, number, true]
     if not w.ok
         return error[w.reason, 'invalid']
-    return clean
+    return Changed[_no_model[], v]
 
 fn _digits[s]
     if s eq ''
@@ -667,15 +706,18 @@ fn register_prompt[name, template, note]
     m = model_named[name]
     if m.id eq ''
         made = create_model[name, '']
-        if not made.ok
-            return made
-        m = made
-        t = tracking.set_tag['registered_model', m.id, '', 'mlflow.prompt.is_prompt', 'true']
-        if not t.ok
-            return t
-    else
-        if not is_prompt[m]
-            return error['\'`name`\' is a registered model, not a prompt', 'invalid']
+        if made.ok
+            t = tracking.set_tag['registered_model', made.id, '', 'mlflow.prompt.is_prompt', 'true']
+            if not t.ok
+                return t
+        else
+            --- one made by another program at the same moment is the prompt
+            --- too, once it is tagged as one
+            if made.kind ne 'exists'
+                return made
+        m = model_named[name]
+    if not is_prompt[m]
+        return error['\'`name`\' is a registered model, not a prompt', 'invalid']
     v = _add_version[m.name, 'prompts:/`m.name`', '', '', note, '']
     if not v.ok
         return v
@@ -754,6 +796,9 @@ test models_versions_aliases_and_prompts[]
     r = tracking.create_run[e, 'ridge', 'ada', 0]
     m = create_model['price', 'predicts a price']
     assert[m.name eq 'price']
+    for odd in ['', ' ', 'a/b', 'a:b', '.', '..']
+        assert[create_model[odd, ''].kind eq 'invalid', odd]
+        assert[rename_model['price', odd].kind eq 'invalid', odd]
     again = create_model['price', '']
     assert[again.kind eq 'exists']
     v1 = register[r.id, '', 'price']
@@ -891,4 +936,34 @@ test models_and_versions_change_in_turn_and_never_past_what_cannot_be_read[]
     m = describe_model['price', 'what it sells for']
     g = delete_model['price']
     assert[g eq 'price' and recall[turn, _unchanged[]].model.stage eq 'deleted']
+    gone = rm[workspace.code[]]
+
+test a_version_is_of_the_run_whose_files_it_names[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    a = tracking.create_run['0', 'first', 'ada', 0]
+    b = tracking.create_run['0', 'second', 'ada', 0]
+    m = create_model['price', '']
+    --- said to be of another run, it was kept as that one's, and the model's
+    --- page led to a run that never made it
+    other = create_version['price', 'runs:/`a.id`/model', b.id, '', '', '']
+    assert[other.kind eq 'invalid' and len[versions_of['price']] eq 0]
+    unsaid = create_version['price', 'runs:/`a.id`/model', '', '', '', '']
+    assert[unsaid.run eq a.id]
+    said = create_version['price', 'runs:/`a.id`/model', a.id, '', '', '']
+    assert[said.run eq a.id and said.version eq 2]
+    gone = rm[workspace.code[]]
+
+test an_alias_is_put_in_the_turn_a_version_is_deleted_in[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'ridge', 'ada', 0]
+    v = register[r.id, '', 'price']
+    s = set_alias['price', 'best', 1]
+    assert[s eq 'best' and recall[tracking.turn['_ml_models', ''], _unchanged[]].version.version eq 1]
+    d = delete_version['price', 1]
+    late = set_alias['price', 'best', 1]
+    assert[late.kind eq 'missing' and len[aliases_of['price']] eq 0]
     gone = rm[workspace.code[]]

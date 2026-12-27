@@ -6,7 +6,13 @@
 ---                    previews of what came in and went out, its metadata
 ---                    as JSON text, the folder of its files, its stage
 ---   _ml_assessments  a row per trace and assessment: feedback or an
----                    expectation, its value as JSON text, who gave it
+---                    expectation, its value as JSON text, who gave it,
+---                    what else was said with it, why a check could give
+---                    none, which one it takes the place of, and whether
+---                    another took its own
+---   _ml_trace_runs   a row per trace and run it was linked to, besides
+---                    the one it was made in (an evaluation scores traces
+---                    that exist)
 ---
 --- A trace's spans are the file `traces.json` in its folder, in MLflow's
 --- own form, so MLflow's client writes and reads them there: one source
@@ -21,7 +27,7 @@ use myna.tracking
 
 struct TraceInfo [id, experiment, name, began, took, state, request_preview, response_preview, client_request_id, metadata, location, stage]
 struct SpanRow [id, parent, name, span_type, span_kind, began, ended, inputs, outputs, status, message, attributes, depth]
-struct Assessment [trace_id, id, name, assessment_type, source_type, source_id, value, rationale, span, created, live]
+struct Assessment [trace_id, id, name, assessment_type, source_type, source_id, value, rationale, span, created, live, meta, failed, overrides, aside, updated]
 struct Trace [info, spans]
 
 fn _log[name]
@@ -338,13 +344,111 @@ fn write_spans[t, spans]
     joined = join[pieces, ', ']
     return tracking.write_file[t.location, 'traces.json', '{"spans": [`joined`]}']
 
+--- ------------------------------------------------------- linked runs
+
+--- traces linked to a run they were not made in: how many, or why not. A
+--- trace still on its way (a client sends them as it goes on) is linked
+--- once it is there
+fn link_traces[trace_ids, run_id]
+    r = tracking.run[run_id]
+    if r.id eq ''
+        return error['no run with id \'`run_id`\'', 'missing']
+    ids = slice[[''], 0, 0]
+    for id in trace_ids
+        if id ne '' and id not in ids
+            ids = push[ids, id]
+    if len[ids] eq 0
+        return 0
+    if len[ids] gt 100
+        return error['at most 100 traces are linked to a run at a time, not `len[ids]`', 'invalid']
+    into = for id in ids
+        r.id
+    w = magpie.batch[tracking.opened['_ml_trace_runs', ['trace_id', 'run']], frame.new[trace_id = ids, run = into]]
+    if not w.ok
+        return error[w.reason, 'invalid']
+    return len[ids]
+
+--- the runs each trace was linked to, their log read once for all of them
+fn linked_each[trace_ids]
+    runs = map[]
+    if not _none_in[_log['_ml_trace_runs']]
+        f = magpie.latest[_log['_ml_trace_runs']]
+        if f.ok
+            ids = tracking.texts_in[f.trace_id]
+            into = tracking.texts_in[f.run]
+            for i in range[len[ids]]
+                id = ids[i]
+                if id in runs
+                    runs[id] = '`runs[id]` `into[i]`'
+                else
+                    runs[id] = into[i]
+    found = for id in trace_ids
+        _runs_of[runs, id]
+    return found
+
+fn _runs_of[runs, id]
+    if id in runs
+        return split[runs[id], ' ']
+    return slice[[''], 0, 0]
+
 --- ------------------------------------------------------- assessments
 
-fn _put_assessment[a, live]
-    return magpie.batch[tracking.opened['_ml_assessments', ['trace_id', 'id']], frame.new[trace_id = [a.trace_id], id = [a.id], name = [a.name], assessment_type = [a.assessment_type], source_type = [a.source_type], source_id = [a.source_id], value = [a.value], rationale = [a.rationale], span = [a.span], created = [a.created], live = [live]]]
+--- assessments' rows written in one batch
+fn _put_assessments[xs]
+    marks = for a in xs
+        a.trace_id
+    ids = for a in xs
+        a.id
+    names = for a in xs
+        a.name
+    sorts = for a in xs
+        a.assessment_type
+    who = for a in xs
+        a.source_type
+    whose = for a in xs
+        a.source_id
+    vals = for a in xs
+        a.value
+    whys = for a in xs
+        a.rationale
+    spans = for a in xs
+        a.span
+    made = for a in xs
+        a.created
+    lives = for a in xs
+        a.live
+    metas = for a in xs
+        a.meta
+    faults = for a in xs
+        a.failed
+    over = for a in xs
+        a.overrides
+    asides = for a in xs
+        a.aside
+    changed = for a in xs
+        a.updated
+    w = magpie.batch[tracking.opened['_ml_assessments', ['trace_id', 'id']], frame.new[trace_id = marks, id = ids, name = names, assessment_type = sorts, source_type = who, source_id = whose, value = vals, rationale = whys, span = spans, created = made, live = lives, meta = metas, failed = faults, overrides = over, aside = asides, updated = changed]]
+    if not w.ok
+        return error[w.reason, 'invalid']
+    return len[ids]
 
---- feedback or an expectation given on a trace: the value is JSON text
-fn assess[trace, name, assessment_type, value, source_type, source_id, rationale, span]
+--- why a value may not be an assessment's, '' where it may: JSON text,
+--- `null` only beside why the check that was to give one could not
+fn _value_refused[value, failed]
+    if trim[value] eq 'null'
+        if failed ne ''
+            return ''
+        return 'an assessment has a value, or the error of the check that was to give it one'
+    j = json[value]
+    if j.ok
+        return ''
+    return 'an assessment\'s value is JSON: \'`value`\''
+
+--- feedback or an expectation given on a trace: the value is JSON text,
+--- `meta` a JSON object of the texts said with it, `failed` the error
+--- (JSON text) of a check that could give no value, and `overrides` the
+--- assessment it takes the place of, which is kept and set aside
+fn assess[trace, name, assessment_type, value, source_type, source_id, rationale, span, meta = '{}', failed = '', overrides = '']
     t = trace_of[trace]
     if t.id eq ''
         return error['no trace with id \'`trace`\'', 'missing']
@@ -352,17 +456,113 @@ fn assess[trace, name, assessment_type, value, source_type, source_id, rationale
         return error['an assessment needs a name', 'invalid']
     if assessment_type not in ['feedback', 'expectation']
         return error['an assessment is feedback or an expectation, not \'`assessment_type`\'', 'invalid']
-    j = json[value]
-    if not j.ok
-        return error['an assessment\'s value is JSON: \'`value`\'', 'invalid']
+    no = _value_refused[value, failed]
+    if no ne ''
+        return error[no, 'invalid']
     who = source_type
     if who eq ''
         who = 'HUMAN'
-    a = Assessment[trace, 'a-`tracking.new_id[]`', trim[name], assessment_type, who, source_id, value, rationale, span, tracking.clock[], true]
-    w = _put_assessment[a, true]
+    at = tracking.clock[]
+    a = Assessment['`trace`', 'a-`tracking.new_id[]`', trim[name], '`assessment_type`', '`who`', '`source_id`', '`value`', '`rationale`', '`span`', at, true, '`meta`', '`failed`', '`overrides`', false, at]
+    return revise[tracking.turn['_ml_assessments', trace], _no_assessment[], _assessed, a]
+
+--- (each change to what was said of a trace is made in the trace's turn:
+--- one taken back while another takes its place would be there again)
+fn _assessed[last, a]
+    rows = [a]
+    if a.overrides ne ''
+        held = _assessment_held[a.trace_id, a.overrides]
+        if not held.ok
+            return held
+        held.aside = true
+        rows = [held, a]
+    w = _put_assessments[rows]
     if not w.ok
-        return error[w.reason, 'invalid']
+        return w
     return a
+
+--- one live assessment of a trace
+fn _assessment_held[trace, id]
+    for a in assessments_of[trace]
+        if a.id eq id
+            return a
+    return error['no assessment \'`id`\' on trace \'`trace`\'', 'missing']
+
+--- what was said, changed: of `given` the parts named (name, value,
+--- rationale, meta) take the place of what is held, and what `meta` does
+--- not name stays. Who said it, when and of which span stay as they are
+fn reassess[trace, id, parts, given]
+    asked = Assessment['`trace`', '`id`', '`given.name`', '`given.assessment_type`', '', '', '`given.value`', '`given.rationale`', '', 0, true, '`given.meta`', '`given.failed`', '', false, 0]
+    named = join[parts, ' ']
+    return revise[tracking.turn['_ml_assessments', trace], _no_assessment[], _reassessed, asked, '`named`']
+
+fn _reassessed[last, given, named]
+    parts = split[named, ' ']
+    id = given.id
+    held = _assessment_held[given.trace_id, id]
+    if not held.ok
+        return held
+    if 'name' in parts
+        if trim[given.name] eq ''
+            return error['an assessment needs a name', 'invalid']
+        held.name = trim[given.name]
+    if 'value' in parts
+        if given.assessment_type ne held.assessment_type
+            return error['the assessment \'`id`\' is of the kind `held.assessment_type`, not `given.assessment_type`', 'invalid']
+        no = _value_refused[given.value, given.failed]
+        if no ne ''
+            return error[no, 'invalid']
+        held.value = given.value
+        held.failed = given.failed
+    if 'rationale' in parts
+        held.rationale = given.rationale
+    if 'meta' in parts
+        meta = _laid_over[held.meta, given.meta]
+        if not meta.ok
+            return error[meta.reason, 'invalid']
+        held.meta = meta
+    at = tracking.clock[]
+    if not at.ok
+        return error[at.reason, 'invalid']
+    held.updated = at
+    w = _put_assessments[[held]]
+    if not w.ok
+        return w
+    return held
+
+--- a JSON object of texts with another's laid over it
+fn _laid_over[under, over]
+    pieces = []
+    low = json[under]
+    top = json[over]
+    if low.ok
+        for k in keys[low]
+            covered = false
+            if top.ok
+                covered = k in keys[top]
+            if not covered
+                said = '`low[k]`'
+                pieces = push[pieces, '`tracking.quoted[k]`: `tracking.quoted[said]`']
+    if top.ok
+        for k in keys[top]
+            said = '`top[k]`'
+            pieces = push[pieces, '`tracking.quoted[k]`: `tracking.quoted[said]`']
+    joined = join[pieces, ', ']
+    return '{`joined`}'
+
+--- an assessment's value for a reader: its JSON text, or, of a check that
+--- could give none, why not
+fn value_said[x]
+    if x.failed eq ''
+        return x.value
+    why = json[x.failed]
+    said = x.failed
+    if why.ok
+        for part in ['error_message', 'error_code']
+            w = why[part]
+            if w.ok and said eq x.failed
+                said = '`w`'
+    return 'no value: `said`'
 
 --- a trace's live assessments, the oldest first
 fn assessments_of[trace]
@@ -384,7 +584,8 @@ fn assessments_each[trace_ids]
     return found
 
 fn _no_assessment[]
-    return Assessment['', '', '', '', '', '', '', '', '', 0, false]
+    return Assessment['', '', '', '', '', '', '', '', '', 0, false, '{}', '', '', false, 0]
+
 
 fn _assessments_in[f, trace]
     found = slice[[_no_assessment[]], 0, 0]
@@ -401,19 +602,46 @@ fn _assessments_in[f, trace]
     spans = tracking.texts_in[mine.span]
     made = tracking.ints_in[mine.created]
     lives = tracking.truths_in[mine.live]
+    --- (a log from before these were kept has no such columns)
+    metas = tracking.column_texts[mine, 'meta']
+    faults = tracking.column_texts[mine, 'failed']
+    over = tracking.column_texts[mine, 'overrides']
+    asides = tracking.column_texts[mine, 'aside']
+    changed = tracking.column_texts[mine, 'updated']
     for i in range[len[ids]]
         if lives[i]
-            found = push[found, Assessment[trace, ids[i], names[i], sorts[i], who[i], whose[i], vals[i], whys[i], spans[i], made[i], true]]
+            meta = metas[i]
+            if meta eq ''
+                meta = '{}'
+            last = workspace.small[changed[i]]
+            if last eq 0
+                last = made[i]
+            found = push[found, Assessment[trace, ids[i], names[i], sorts[i], who[i], whose[i], vals[i], whys[i], spans[i], made[i], true, meta, faults[i], over[i], asides[i] eq 'true', last]]
     return found
 
+--- an assessment taken back; the one it had taken the place of counts
+--- again
 fn delete_assessment[trace, id]
-    for a in assessments_of[trace]
-        if a.id eq id
-            w = _put_assessment[a, false]
-            if not w.ok
-                return error[w.reason, 'invalid']
-            return id
-    return error['no assessment \'`id`\' on trace \'`trace`\'', 'missing']
+    a = revise[tracking.turn['_ml_assessments', trace], _no_assessment[], _taken_back, '`trace`', '`id`']
+    if not a.ok
+        return a
+    return id
+
+fn _taken_back[last, trace, id]
+    a = _assessment_held[trace, id]
+    if not a.ok
+        return a
+    a.live = false
+    rows = [a]
+    if a.overrides ne ''
+        under = _assessment_held[trace, a.overrides]
+        if under.ok
+            under.aside = false
+            rows = [under, a]
+    w = _put_assessments[rows]
+    if not w.ok
+        return w
+    return a
 
 --- -------------------------------------------- tracing from a program
 
@@ -517,6 +745,29 @@ test traces_spans_and_feedback[]
     assert[a.ok]
     assert[assess[id, 'x', 'feedback', 'not json', '', '', '', ''].kind eq 'invalid']
     assert[len[assessments_of[id]] eq 1]
+    --- (changed: the parts named, and nothing else of it)
+    c = reassess[id, a.id, ['value', 'meta'], Assessment['', '', '', 'feedback', '', '', '"in part"', 'not named', '', 0, true, '{"by": "ada"}', '', '', false, 0]]
+    assert[c.ok]
+    assert[c.value eq '"in part"']
+    assert[c.meta eq '{"by": "ada"}']
+    assert[c.rationale eq 'it cites the doc']
+    assert[c.updated gte c.created]
+    assert[reassess[id, a.id, ['value'], Assessment['', '', '', 'expectation', '', '', '1', '', '', 0, true, '{}', '', '', false, 0]].kind eq 'invalid']
+    assert[reassess[id, 'a-none', ['value'], c].kind eq 'missing']
+    --- (one that takes another's place, which counts again once the first
+    --- is taken back)
+    o = assess[id, 'correct', 'feedback', 'null', 'LLM_JUDGE', 'judge', '', '', '{}', '{"error_code": "TIMEOUT", "error_message": "no answer"}', a.id]
+    assert[o.ok]
+    aside = for x in assessments_of[id]
+        x.aside
+    assert[aside eq [true, false]]
+    assert[value_said[o] eq 'no value: no answer']
+    assert[value_said[c] eq '"in part"']
+    back = delete_assessment[id, o.id]
+    left = assessments_of[id]
+    assert[len[left] eq 1]
+    assert[not left[0].aside]
+    assert[assess[id, 'x', 'feedback', '1', '', '', '', '', '{}', '', 'a-none'].kind eq 'missing']
     d = delete_assessment[id, a.id]
     assert[len[assessments_of[id]] eq 0]
     e = tracking.experiment_named['rag']
@@ -525,6 +776,21 @@ test traces_spans_and_feedback[]
     n = delete_traces[e.id, [id], 0]
     assert[n eq 1]
     assert[len[traces_in[[e.id]]] eq 0]
+
+test what_was_said_before_more_was_kept_of_it_is_read[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    t = record_trace[TraceInfo['tr-1', '0', 'one', 1000, 5, 'OK', '', '', '', '{}', '', '']]
+    old = magpie.batch[tracking.opened['_ml_assessments', ['trace_id', 'id']], frame.new[trace_id = ['tr-1'], id = ['a-old'], name = ['old'], assessment_type = ['feedback'], source_type = ['HUMAN'], source_id = [''], value = ['true'], rationale = [''], span = [''], created = [1], live = [true]]]
+    assert[old.ok]
+    first = assessments_of['tr-1'][0]
+    assert[first.id eq 'a-old' and first.meta eq '{}' and first.failed eq '' and not first.aside and first.updated eq 1, '`first`']
+    n = assess['tr-1', 'new', 'feedback', '1', '', '', '', '', '{"by": "ada"}']
+    metas = for x in assessments_of['tr-1']
+        x.meta
+    assert[metas eq ['{}', '{"by": "ada"}'], '`metas`']
+    gone = rm[workspace.code[]]
 
 test traces_are_deleted_by_age_the_oldest_first_and_no_more_than_asked[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']

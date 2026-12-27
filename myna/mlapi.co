@@ -154,6 +154,15 @@ fn _each_pair[a, key]
         tracking.Pair[_s[t, 'key'], _s[t, 'value']]
     return found
 
+--- pairs with each value as long as MLflow's own server keeps one: it cuts
+--- a longer one and goes on, where a refusal would stop the training that
+--- logs it. (A parameter's 6000 characters, a run's or a trace's tag's
+--- 8000; the tags of experiments, models and versions are refused there too)
+fn _cut[ps, most]
+    found = for p in ps
+        tracking.Pair[p.key, slice[p.value, 0, most]]
+    return found
+
 --- a map of text in the arguments as pairs: trace tags and metadata
 fn _map_pairs[given, key]
     found = []
@@ -240,8 +249,12 @@ fn run_info_json[r]
     return '`out`, "artifact_uri": `_q[r.artifacts]`, "lifecycle_stage": `_q[r.stage]`, "run_id": `_q[r.id]`}'
 
 fn _dataset_json[d]
-    ctx = [tracking.Pair['mlflow.data.context', d.context]]
-    return '{"tags": `_pairs_json[ctx]`, "dataset": {"name": `_q[d.name]`, "digest": `_q[d.digest]`, "source_type": `_q[d.source_type]`, "source": `_q[d.source]`, "schema": `_q[d.schema]`, "profile": `_q[d.profile]`}}'
+    tags = slice[[tracking.Pair['', '']], 0, 0]
+    if d.context ne ''
+        tags = [tracking.Pair['mlflow.data.context', d.context]]
+    for t in _pairs_of_json[d.tags]
+        tags = push[tags, t]
+    return '{"tags": `_pairs_json[tags]`, "dataset": {"name": `_q[d.name]`, "digest": `_q[d.digest]`, "source_type": `_q[d.source_type]`, "source": `_q[d.source]`, "schema": `_q[d.schema]`, "profile": `_q[d.profile]`}}'
 
 fn run_json[r]
     return runs_json[[r]][0]
@@ -307,10 +320,20 @@ fn _logged_piece[m, tags, params, measured]
         data = push[data, '"params": `_pairs_json[params]`']
     if len[measured] gt 0
         pieces = for x in measured
-            '{"key": `_q[x.metric.key]`, "value": `num_json[x.metric.value]`, "timestamp": `x.metric.at`, "step": `x.metric.step`, "model_id": `_q[m.id]`, "run_id": `_q[x.run]`}'
+            _model_metric_json[m.id, x]
         data = push[data, '"metrics": `_list_json[pieces]`']
     joined = join[data, ', ']
     return '{"info": `info`}, "data": {`joined`}}'
+
+--- a value measured of a logged model, with the dataset it was measured on
+--- where one was told
+fn _model_metric_json[id, x]
+    out = '{"key": `_q[x.metric.key]`, "value": `num_json[x.metric.value]`, "timestamp": `x.metric.at`, "step": `x.metric.step`, "model_id": `_q[id]`, "run_id": `_q[x.run]`'
+    if x.dataset ne ''
+        out = '`out`, "dataset_name": `_q[x.dataset]`'
+    if x.digest ne ''
+        out = '`out`, "dataset_digest": `_q[x.digest]`'
+    return '`out`}'
 
 fn version_json[v]
     return versions_json[[v]][0]
@@ -328,7 +351,7 @@ fn versions_json[vs]
 
 fn _version_piece[v, tag_rows, aliases]
     number = '`v.version`'
-    out = '{"name": `_q[v.name]`, "version": `_q[number]`, "creation_timestamp": `v.created`, "last_updated_timestamp": `v.updated`, "current_stage": `_q[v.stage]`, "description": `_q[v.description]`, "source": `_q[v.source]`, "run_id": `_q[v.run]`, "status": `_q[v.status]`'
+    out = '{"name": `_q[v.name]`, "version": `_q[number]`, "creation_timestamp": `v.created`, "last_updated_timestamp": `v.updated`, "current_stage": `_q[v.stage]`, "description": `_q[v.description]`, "source": `_q[registry.from_where[v]]`, "run_id": `_q[v.run]`, "status": `_q[v.status]`'
     tags = tracking.tags_in[tag_rows, v.model, number]
     if len[tags] gt 0
         out = '`out`, "tags": `_pairs_json[tags]`'
@@ -442,7 +465,11 @@ fn _trace_piece[t, tags, said]
         given = for x in said
             assessment_json[x]
         out = '`out`, "assessments": `_list_json[given]`'
-    return '`out`, "request_preview": `_q[t.request_preview]`, "response_preview": `_q[t.response_preview]`}'
+    if t.request_preview ne ''
+        out = '`out`, "request_preview": `_q[t.request_preview]`'
+    if t.response_preview ne ''
+        out = '`out`, "response_preview": `_q[t.response_preview]`'
+    return '`out`}'
 
 fn _paged[key, pieces, next]
     out = '{"`key`": `_list_json[pieces]`'
@@ -537,8 +564,17 @@ fn api_experiment_restore[a]
         return w
     return '{}'
 
+--- an experiment that takes a change: held, and not deleted
+fn _experiment_live[id]
+    e = _experiment_held[id]
+    if not e.ok
+        return e
+    if e.stage eq 'deleted'
+        return error['the experiment \'`e.name`\' is deleted', 'invalid']
+    return e
+
 fn api_experiment_tag[a]
-    e = _experiment_held[_s[a, 'experiment_id']]
+    e = _experiment_live[_s[a, 'experiment_id']]
     if not e.ok
         return e
     w = tracking.set_tag['experiment', e.id, '', _s[a, 'key'], _s[a, 'value']]
@@ -547,10 +583,13 @@ fn api_experiment_tag[a]
     return '{}'
 
 fn api_experiment_untag[a]
-    e = _experiment_held[_s[a, 'experiment_id']]
+    e = _experiment_live[_s[a, 'experiment_id']]
     if not e.ok
         return e
-    w = tracking.delete_tag['experiment', e.id, '', _s[a, 'key']]
+    key = _s[a, 'key']
+    if key not in _keys_of[tracking.tags_of['experiment', e.id, '']]
+        return error['No tag with name: `key` in experiment with id `e.id`', 'missing']
+    w = tracking.delete_tag['experiment', e.id, '', key]
     if not w.ok
         return w
     return '{}'
@@ -575,7 +614,7 @@ fn api_run_create[a]
     exp = _s[a, 'experiment_id']
     if exp eq ''
         exp = '0'
-    tags = _pairs_in[a, 'tags']
+    tags = _cut[_pairs_in[a, 'tags'], 8000]
     name = _s[a, 'run_name']
     rest = []
     for t in tags
@@ -659,7 +698,7 @@ fn api_log_metric[a]
     m = _metric_of[a]
     if not m.ok
         return m
-    w = tracking.log_metrics_of[r.id, [m], _s[a, 'model_id']]
+    w = tracking.log_metrics_of[r.id, [m], '', [_s[a, 'model_id']], [_s[a, 'dataset_name']], [_s[a, 'dataset_digest']]]
     if not w.ok
         return w
     return '{}'
@@ -668,7 +707,7 @@ fn api_log_param[a]
     r = _run_held[a]
     if not r.ok
         return r
-    w = tracking.log_params_of[r.id, [_s[a, 'key']], [_s[a, 'value']]]
+    w = tracking.log_params_of[r.id, [_s[a, 'key']], [slice[_s[a, 'value'], 0, 6000]]]
     if not w.ok
         return w
     return '{}'
@@ -678,12 +717,13 @@ fn api_set_tag[a]
     if not r.ok
         return r
     key = _s[a, 'key']
+    value = slice[_s[a, 'value'], 0, 8000]
     if key eq 'mlflow.runName'
-        u = tracking.update_run[r.id, '', 0, _s[a, 'value']]
+        u = tracking.update_run[r.id, '', 0, value]
         if not u.ok
             return u
         return '{}'
-    w = tracking.tag_run[r.id, key, _s[a, 'value']]
+    w = tracking.tag_run[r.id, key, value]
     if not w.ok
         return w
     return '{}'
@@ -692,6 +732,8 @@ fn api_delete_tag[a]
     r = _run_held[a]
     if not r.ok
         return r
+    if r.stage eq 'deleted'
+        return error['the run \'`r.id`\' is deleted', 'invalid']
     key = _s[a, 'key']
     if key not in _keys_of[tracking.tags_of['run', r.id, '']]
         return error['No tag with name: `key` in run with id `r.id`', 'missing']
@@ -708,20 +750,24 @@ fn api_log_batch[a]
     --- is written: of a batch refused nothing is kept
     ms = []
     models = []
+    sets = []
+    digests = []
     for t in _items[a, 'metrics']
         one = _metric_of[t]
         if not one.ok
             return one
         ms = push[ms, one]
         models = push[models, _s[t, 'model_id']]
+        sets = push[sets, _s[t, 'dataset_name']]
+        digests = push[digests, _s[t, 'dataset_digest']]
     fit = tracking.metrics_fit[ms]
     if not fit.ok
         return fit
-    params = _each_pair[a, 'params']
+    params = _cut[_each_pair[a, 'params'], 6000]
     params_fit = tracking.params_fit[_keys_of[params], _values_of[params]]
     if not params_fit.ok
         return params_fit
-    tags = _pairs_in[a, 'tags']
+    tags = _cut[_pairs_in[a, 'tags'], 8000]
     rest = []
     for t in tags
         if t.key ne 'mlflow.runName'
@@ -732,7 +778,7 @@ fn api_log_batch[a]
     p = tracking.log_params_of[r.id, _keys_of[params], _values_of[params]]
     if not p.ok
         return p
-    m = tracking.log_metrics_of[r.id, ms, '', models]
+    m = tracking.log_metrics_of[r.id, ms, '', models, sets, digests]
     if not m.ok
         return m
     for t in tags
@@ -755,10 +801,13 @@ fn api_log_inputs[a]
         if not d.ok
             return error['a dataset input is sent as {"dataset": …, "tags": […]}', 'invalid']
         ctx = ''
+        rest = []
         for t in _pairs_in[x, 'tags']
             if t.key eq 'mlflow.data.context'
                 ctx = t.value
-        sets = push[sets, tracking.Dataset[_s[d, 'name'], _s[d, 'digest'], _s[d, 'source_type'], _s[d, 'source'], _s[d, 'schema'], _s[d, 'profile'], ctx]]
+            else
+                rest = push[rest, t]
+        sets = push[sets, tracking.Dataset[_s[d, 'name'], _s[d, 'digest'], _s[d, 'source_type'], _s[d, 'source'], _s[d, 'schema'], _s[d, 'profile'], ctx, _map_json[rest]]]
     w = tracking.log_inputs_of[r.id, sets]
     if not w.ok
         return w
@@ -830,11 +879,11 @@ fn _logged_held[id]
 fn api_logged_create[a]
     tracking.ready[]
     exp = _s[a, 'experiment_id']
-    params = _each_pair[a, 'params']
+    params = _cut[_each_pair[a, 'params'], 6000]
     fit = tracking.params_fit[_keys_of[params], _values_of[params]]
     if not fit.ok
         return fit
-    tags = _pairs_in[a, 'tags']
+    tags = _cut[_pairs_in[a, 'tags'], 8000]
     tags_fit = tracking.tags_fit['logged_model', _keys_of[tags], _values_of[tags]]
     if not tags_fit.ok
         return tags_fit
@@ -848,6 +897,18 @@ fn api_logged_create[a]
     if not t.ok
         return t
     return '{"model": `logged_json[tracking.logged_model[m.id]]`}'
+
+--- more of a logged model's parameters: MLflow's client sends the first
+--- hundred with the model and the rest after it, a hundred at a time
+fn api_logged_params[id, a]
+    m = _logged_held[id]
+    if not m.ok
+        return m
+    params = _cut[_each_pair[a, 'params'], 6000]
+    w = tracking.log_params_of[m.id, _keys_of[params], _values_of[params]]
+    if not w.ok
+        return w
+    return '{}'
 
 fn api_logged_get[id]
     m = _logged_held[id]
@@ -877,7 +938,7 @@ fn api_logged_tags[id, a]
     m = _logged_held[id]
     if not m.ok
         return m
-    tags = _pairs_in[a, 'tags']
+    tags = _cut[_pairs_in[a, 'tags'], 8000]
     t = tracking.put_tags['logged_model', id, '', _keys_of[tags], _values_of[tags], true]
     if not t.ok
         return t
@@ -887,6 +948,8 @@ fn api_logged_untag[id, key]
     m = _logged_held[id]
     if not m.ok
         return m
+    if key not in _keys_of[tracking.tags_of['logged_model', id, '']]
+        return error['No tag with key \'`key`\' found for model with ID \'`id`\'', 'missing']
     w = tracking.delete_tag['logged_model', id, '', key]
     if not w.ok
         return w
@@ -917,8 +980,34 @@ fn _order_clause[field, rising]
         return '`said` ASC'
     return '`said` DESC'
 
+--- a field of a key of an order, '' where the key was sent as a text
+fn _part_of[x, key]
+    if type[x] eq 'map'
+        return _s[x, key]
+    return ''
+
+--- a search's datasets: its metrics are those measured on one of them. An
+--- order may name the dataset its metric was measured on
 fn api_logged_search[a]
-    p = search.find_logged[_texts[a, 'experiment_ids'], _s[a, 'filter'], _logged_order[a], _most[a, 100], _s[a, 'page_token']]
+    sets = slice[[''], 0, 0]
+    digests = slice[[''], 0, 0]
+    for x in _items[a, 'datasets']
+        name = _s[x, 'dataset_name']
+        if name eq ''
+            return error['each of the datasets is named by its dataset_name', 'invalid']
+        sets = push[sets, name]
+        digests = push[digests, _s[x, 'dataset_digest']]
+    clauses = _logged_order[a]
+    order_sets = for clause in clauses
+        ''
+    order_digests = for clause in clauses
+        ''
+    if starts[trim[_s[a, 'order_by']], '[']
+        order_sets = for x in _items[a, 'order_by']
+            _part_of[x, 'dataset_name']
+        order_digests = for x in _items[a, 'order_by']
+            _part_of[x, 'dataset_digest']
+    p = search.find_logged[_texts[a, 'experiment_ids'], _s[a, 'filter'], clauses, _most[a, 100], _s[a, 'page_token'], sets, digests, order_sets, order_digests]
     if not p.ok
         return p
     return _paged['models', logged_each_json[p.logged], p.next]
@@ -998,8 +1087,22 @@ fn api_model_untag[a]
         return w
     return '{}'
 
+--- the version a request names: a whole number, and no other taken for
+--- one (1.9 is not version 1)
+fn _version_asked[a]
+    said = _need[trim[_s[a, 'version']], 'version']
+    if not said.ok
+        return said
+    n = _whole[a, 'version']
+    if not n.ok
+        return n
+    return workspace.small[n]
+
 fn api_alias_set[a]
-    w = registry.set_alias[_s[a, 'name'], _s[a, 'alias'], _int[a, 'version']]
+    number = _version_asked[a]
+    if not number.ok
+        return number
+    w = registry.set_alias[_s[a, 'name'], _s[a, 'alias'], number]
     if not w.ok
         return w
     return '{}'
@@ -1011,9 +1114,14 @@ fn api_alias_get[a]
     return '{"model_version": `version_json[v]`}'
 
 fn api_alias_delete[a]
-    w = registry.delete_alias[_s[a, 'name'], _s[a, 'alias']]
+    m = _model_held[_s[a, 'name']]
+    if not m.ok
+        return m
+    --- (one that is not there is deleted already, as MLflow answers it)
+    w = registry.delete_alias[m.name, _s[a, 'alias']]
     if not w.ok
-        return w
+        if w.kind ne 'missing'
+            return w
     return '{}'
 
 fn api_latest_versions[a]
@@ -1030,7 +1138,9 @@ fn _version_held[a]
     m = _model_held[name]
     if not m.ok
         return m
-    number = _int[a, 'version']
+    number = _version_asked[a]
+    if not number.ok
+        return number
     v = registry.version_of[name, number]
     if v.model eq ''
         said = _s[a, 'version']
@@ -1144,7 +1254,7 @@ fn api_trace_start[a]
     pieces = for p in meta
         '`_q[p.key]`: `_q[p.value]`'
     joined = join[pieces, ', ']
-    tags = _map_pairs[info, 'tags']
+    tags = _cut[_map_pairs[info, 'tags'], 8000]
     name = ''
     for t in tags
         if t.key eq 'mlflow.traceName'
@@ -1215,15 +1325,25 @@ fn api_trace_tag[id, a]
     t = _trace_held[id]
     if not t.ok
         return t
-    w = tracking.set_tag['trace', id, '', _s[a, 'key'], _s[a, 'value']]
+    w = tracking.set_tag['trace', id, '', _s[a, 'key'], slice[_s[a, 'value'], 0, 8000]]
     if not w.ok
         return w
+    return '{}'
+
+--- traces linked to a run they were not made in, as an evaluation of
+--- traces that exist does
+fn api_trace_link[a]
+    n = traces.link_traces[_texts[a, 'trace_ids'], _s[a, 'run_id']]
+    if not n.ok
+        return n
     return '{}'
 
 fn api_trace_untag[id, key]
     t = _trace_held[id]
     if not t.ok
         return t
+    if key not in _keys_of[tracking.tags_of['trace', id, '']]
+        return error['No trace tag with key \'`key`\' for trace with ID \'`id`\'', 'missing']
     w = tracking.delete_tag['trace', id, '', key]
     if not w.ok
         return w
@@ -1233,30 +1353,41 @@ fn api_trace_untag[id, key]
 --- list or a map is carried as its JSON text
 fn assessment_json[x]
     body = '"feedback": {"value": `x.value`}'
+    if x.failed ne ''
+        body = '"feedback": {"value": `x.value`, "error": `x.failed`}'
     if x.assessment_type eq 'expectation'
         body = '"expectation": {"value": `x.value`}'
         if slice[trim[x.value], 0, 1] in ['[', '{']
             body = '"expectation": {"serialized_value": {"serialization_format": "JSON_FORMAT", "value": `_q[x.value]`}}'
-    out = '{"assessment_id": `_q[x.id]`, "assessment_name": `_q[x.name]`, "trace_id": `_q[x.trace_id]`, "source": {"source_type": `_q[x.source_type]`, "source_id": `_q[x.source_id]`}, "create_time": `_q[iso_of[x.created]]`, "last_update_time": `_q[iso_of[x.created]]`, `body`'
+    out = '{"assessment_id": `_q[x.id]`, "assessment_name": `_q[x.name]`, "trace_id": `_q[x.trace_id]`, "source": {"source_type": `_q[x.source_type]`, "source_id": `_q[x.source_id]`}, "create_time": `_q[iso_of[x.created]]`, "last_update_time": `_q[iso_of[x.updated]]`, "valid": `not x.aside`, `body`'
+    if x.meta ne '{}'
+        out = '`out`, "metadata": `x.meta`'
+    if x.overrides ne ''
+        out = '`out`, "overrides": `_q[x.overrides]`'
     if x.rationale ne ''
         out = '`out`, "rationale": `_q[x.rationale]`'
     if x.span ne ''
         out = '`out`, "span_id": `_q[x.span]`'
     return '`out`}'
 
-fn api_assessment_create[id, a]
-    x = a.assessment
-    if not x.ok
-        return error['an assessment is sent as {"assessment": …}', 'invalid']
+--- an assessment as it was sent: its kind, its value as JSON text, the
+--- error of a check that could give none, and what else is said with it
+fn _assessment_sent[given]
     sort_of = 'feedback'
     value = 'null'
-    fb = x.feedback
+    failed = ''
+    fb = given.feedback
     if fb.ok
         e = encode[fb.value]
         if e.ok
             value = e
+        no = fb.error
+        if no.ok
+            said = encode[no]
+            if said.ok
+                failed = said
     else
-        ex = x.expectation
+        ex = given.expectation
         if ex.ok
             sort_of = 'expectation'
             packed = ex.serialized_value
@@ -1268,11 +1399,47 @@ fn api_assessment_create[id, a]
                     value = e2
     who = 'HUMAN'
     whose = ''
-    src = x.source
+    src = given.source
     if src.ok
         who = _s[src, 'source_type']
         whose = _s[src, 'source_id']
-    made = traces.assess[id, _s[x, 'assessment_name'], sort_of, value, who, whose, _s[x, 'rationale'], _s[x, 'span_id']]
+    return traces.Assessment['', '', _s[given, 'assessment_name'], sort_of, who, whose, value, _s[given, 'rationale'], _s[given, 'span_id'], 0, true, _map_json[_map_pairs[given, 'metadata']], failed, _s[given, 'overrides'], false, 0]
+
+fn api_assessment_create[id, a]
+    x = a.assessment
+    if not x.ok
+        return error['an assessment is sent as {"assessment": …}', 'invalid']
+    n = _assessment_sent[x]
+    made = traces.assess[id, n.name, n.assessment_type, n.value, n.source_type, n.source_id, n.rationale, n.span, n.meta, n.failed, n.overrides]
+    if not made.ok
+        return made
+    return '{"assessment": `assessment_json[made]`}'
+
+--- an assessment changed: the parts its `update_mask` names, as MLflow's
+--- client writes them (`assessmentName,feedback`, or a list of paths)
+fn api_assessment_update[id, aid, a]
+    x = a.assessment
+    if not x.ok
+        return error['an assessment is changed with {"assessment": …, "update_mask": …}', 'invalid']
+    asked = _texts[a, 'update_mask']
+    mask = a.update_mask
+    if mask.ok
+        if type[mask] eq 'map'
+            asked = _texts[mask, 'paths']
+    parts = slice[[''], 0, 0]
+    for part in split[join[asked, ','], ',']
+        p = trim[part]
+        if p in ['assessmentName', 'assessment_name']
+            parts = push[parts, 'name']
+        if p in ['feedback', 'expectation']
+            parts = push[parts, 'value']
+        if p eq 'rationale'
+            parts = push[parts, 'rationale']
+        if p eq 'metadata'
+            parts = push[parts, 'meta']
+    if len[parts] eq 0
+        return error['update_mask names what of the assessment is changed: assessmentName, feedback, expectation, rationale, metadata', 'invalid']
+    made = traces.reassess[id, aid, parts, _assessment_sent[x]]
     if not made.ok
         return made
     return '{"assessment": `assessment_json[made]`}'
@@ -1587,6 +1754,16 @@ fn h_logged_search[req]
         return respond[error_status[v.kind], error_json[v.kind, v.reason]]
     return json[json[v]]
 
+fn h_logged_params[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
+    a = args_of[req.body, encode[req.query]]
+    v = api_logged_params[req.params.id, a]
+    if not v.ok
+        return respond[error_status[v.kind], error_json[v.kind, v.reason]]
+    return json[json[v]]
+
 fn h_logged_get[req]
     no = tokens.refusal[req.headers, 'read']
     if no ne ''
@@ -1877,6 +2054,16 @@ fn h_trace_delete[req]
         return respond[error_status[v.kind], error_json[v.kind, v.reason]]
     return json[json[v]]
 
+fn h_trace_link[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
+    a = args_of[req.body, encode[req.query]]
+    v = api_trace_link[a]
+    if not v.ok
+        return respond[error_status[v.kind], error_json[v.kind, v.reason]]
+    return json[json[v]]
+
 fn h_trace_batch[req]
     no = tokens.refusal[req.headers, 'read']
     if no ne ''
@@ -1933,6 +2120,16 @@ fn h_assessment_get[req]
         return refused[no]
     a = args_of[req.body, encode[req.query]]
     v = api_assessment_get[req.params.id, req.params.aid]
+    if not v.ok
+        return respond[error_status[v.kind], error_json[v.kind, v.reason]]
+    return json[json[v]]
+
+fn h_assessment_update[req]
+    no = tokens.refusal[req.headers, 'write']
+    if no ne ''
+        return refused[no]
+    a = args_of[req.body, encode[req.query]]
+    v = api_assessment_update[req.params.id, req.params.aid, a]
     if not v.ok
         return respond[error_status[v.kind], error_json[v.kind, v.reason]]
     return json[json[v]]
@@ -2124,6 +2321,10 @@ test an_empty_tag_is_deleted_and_a_deleted_run_takes_none[]
     assert[api_set_tag[json['{"run_id": "`r.id`", "key": "late", "value": "x"}']].kind eq 'invalid']
     assert[api_set_tag[json['{"run_id": "`r.id`", "key": "mlflow.runName", "value": "x"}']].kind eq 'invalid']
     assert[api_run_update[json['{"run_id": "`r.id`", "status": "FINISHED"}']].kind eq 'invalid']
+    back = tracking.restore_run[r.id]
+    kept = api_set_tag[json['{"run_id": "`r.id`", "key": "kept", "value": "x"}']]
+    d = tracking.delete_run[r.id]
+    assert[api_delete_tag[json['{"run_id": "`r.id`", "key": "kept"}']].kind eq 'invalid']
     gone = rm[workspace.code[]]
 
 test logged_models_are_ordered_as_the_client_sends_it[]
@@ -2140,6 +2341,57 @@ test logged_models_are_ordered_as_the_client_sends_it[]
     assert['`up.models[0].info.name`' eq 'low']
     as_text = json[api_logged_search[json['{"experiment_ids": ["0"], "order_by": ["name DESC"]}']]]
     assert['`as_text.models[0].info.name`' eq 'low']
+    gone = rm[workspace.code[]]
+
+test a_model_s_metric_keeps_the_dataset_it_was_measured_on_and_is_searched_by_it[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'first', 'ada', 1000]
+    ids = for name in ['one', 'two', 'three']
+        tracking.create_logged['0', name, r.id, ''].id
+    --- one is best on the training rows, two on the test rows; three was
+    --- measured on none
+    a = api_log_metric[json['{"run_id": "`r.id`", "model_id": "`ids[0]`", "key": "acc", "value": 0.99, "timestamp": 1, "dataset_name": "train", "dataset_digest": "d1"}']]
+    b = api_log_batch[json['{"run_id": "`r.id`", "metrics": [{"key": "acc", "value": 0.6, "timestamp": 2, "model_id": "`ids[0]`", "dataset_name": "test", "dataset_digest": "d2"}, {"key": "acc", "value": 0.7, "timestamp": 1, "model_id": "`ids[1]`", "dataset_name": "train"}, {"key": "acc", "value": 0.8, "timestamp": 2, "model_id": "`ids[1]`", "dataset_name": "test", "dataset_digest": "d3"}, {"key": "acc", "value": 0.95, "timestamp": 1, "model_id": "`ids[2]`"}]}']]
+    assert[a eq '{}' and b eq '{}']
+    one = json[api_logged_get[ids[0]]]
+    ms = for m in one.model.data.metrics
+        '`m.value` `m.dataset_name` `m.dataset_digest`'
+    assert[ms eq ['0.99 train d1', '0.6 test d2'], '`ms`']
+    three = json[api_logged_get[ids[2]]]
+    assert[not three.model.data.metrics[0].dataset_name.ok, 'none is told where none was']
+    order = '"order_by": [{"field_name": "metrics.acc", "ascending": false}]'
+    of_test = '"order_by": [{"field_name": "metrics.acc", "ascending": false, "dataset_name": "test"}]'
+    of_one = '"order_by": [{"field_name": "metrics.acc", "ascending": false, "dataset_name": "test", "dataset_digest": "d2"}]'
+    train = '"datasets": [{"dataset_name": "train"}]'
+    d3 = '"datasets": [{"dataset_name": "test", "dataset_digest": "d3"}]'
+    for said in [[order, 'three two one'], [of_test, 'two one three'], [of_one, 'one three two'], ['`train`, `order`', 'one two'], ['`d3`, `order`', 'two'], ['`train`, "filter": "metrics.acc < 0.9"', 'two'], ['"datasets": [{"dataset_name": "none"}]', '']]
+        found = json[api_logged_search[json['{"experiment_ids": ["0"], `said[0]`}']]]
+        names = slice[[''], 0, 0]
+        if found.models.ok
+            for m in found.models
+                names = push[names, '`m.info.name`']
+        assert[join[names, ' '] eq said[1], '`said[0]`: `names`']
+    assert[api_logged_search[json['{"experiment_ids": ["0"], "datasets": [{"dataset_digest": "d1"}]}']].kind eq 'invalid']
+    gone = rm[workspace.code[]]
+
+test a_logged_model_takes_more_parameters_after_it_is_made[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    made = json[api_logged_create[json['{"experiment_id": "0", "name": "tree", "params": [{"key": "depth", "value": "3"}]}']]]
+    id = '`made.model.info.model_id`'
+    --- a model of more than a hundred was refused: the client had made it
+    --- and could not send the rest
+    more = api_logged_params[id, json['{"model_id": "`id`", "params": [{"key": "leaves", "value": "31"}, {"key": "rate", "value": "0.1"}]}']]
+    held = for p in tracking.params_of[id]
+        '`p.key` `p.value`'
+    assert[more eq '{}' and len[held] eq 3 and 'depth 3' in held and 'rate 0.1' in held, '`held`']
+    assert[api_logged_params['m-none', json['{"params": []}']].kind eq 'missing']
+    --- a tag that is not there is not answered as taken off
+    t = api_logged_tags[id, json['{"tags": [{"key": "team", "value": "lab"}]}']]
+    assert[t eq '{}' and api_logged_untag[id, 'team'] eq '{}' and api_logged_untag[id, 'team'].kind eq 'missing']
     gone = rm[workspace.code[]]
 
 test an_expectation_that_is_a_list_is_kept_and_no_more_traces_go_than_asked[]
@@ -2184,6 +2436,90 @@ test a_trace_is_read_with_what_was_said_of_it[]
     assert[not found.traces[1].assessments.ok]
     gone = rm[workspace.code[]]
 
+test a_trace_is_linked_to_a_run_it_was_not_made_in[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    made_in = tracking.create_run['0', 'app', 'ada', 1000]
+    scored = tracking.create_run['0', 'evaluation', 'ada', 2000]
+    t = traces.record_trace[traces.TraceInfo['tr-1', '0', 'one', 1000, 5, 'OK', '', '', '', '{"mlflow.sourceRun": "`made_in.id`"}', '', '']]
+    t = traces.record_trace[traces.TraceInfo['tr-2', '0', 'two', 2000, 5, 'OK', 'asked', '', '', '{}', '', '']]
+    --- an evaluation of traces that exist asks for them by its run
+    done = api_trace_link[json['{"run_id": "`scored.id`", "trace_ids": ["tr-1", "tr-1"]}']]
+    assert[done eq '{}']
+    for r in [made_in, scored]
+        found = json[api_trace_search[json['{"experiment_ids": ["0"], "filter": "attributes.run_id = \'`r.id`\'"}']]]
+        assert[len[found.traces] eq 1 and '`found.traces[0].trace_id`' eq 'tr-1', r.name]
+    assert[api_trace_link[json['{"run_id": "none", "trace_ids": ["tr-1"]}']].kind eq 'missing']
+    many = for i in range[101]
+        '"tr-`i`"'
+    listed = join[many, ', ']
+    assert[api_trace_link[json['{"run_id": "`scored.id`", "trace_ids": [`listed`]}']].kind eq 'invalid']
+    --- what a trace has no words of is not answered as an empty text, and a
+    --- tag that is not there is not answered as taken off
+    info = json[api_trace_get['tr-2']]['trace'].trace_info
+    assert['`info.request_preview`' eq 'asked' and not info.response_preview.ok]
+    assert[api_trace_untag['tr-2', 'nope'].kind eq 'missing']
+    gone = rm[workspace.code[]]
+
+test a_value_too_long_is_cut_as_mlflow_cuts_it[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    pieces = for i in range[950]
+        '0123456789'
+    long = join[pieces, '']
+    made = json[api_run_create[json['{"run_name": "first", "tags": [{"key": "how", "value": "`long`"}]}']]]
+    id = '`made.run.info.run_id`'
+    --- a training that logged its pipeline's words, or a long list of
+    --- columns, was stopped by the refusal
+    one = api_log_param[json['{"run_id": "`id`", "key": "pipeline", "value": "`long`"}']]
+    again = api_log_param[json['{"run_id": "`id`", "key": "pipeline", "value": "`long`"}']]
+    more = api_log_batch[json['{"run_id": "`id`", "params": [{"key": "cols", "value": "`long`"}], "tags": [{"key": "note", "value": "`long`"}]}']]
+    said = api_set_tag[json['{"run_id": "`id`", "key": "said", "value": "`long`"}']]
+    assert[one.ok and again.ok and more.ok and said.ok]
+    for p in tracking.params_of[id]
+        assert[p.value eq slice[long, 0, 6000], p.key]
+    kept = for t in tracking.tags_of['run', id, '']
+        '`t.key` `len[t.value]`'
+    for w in ['how 8000', 'note 8000', 'said 8000']
+        assert[w in kept, '`kept`']
+    --- an experiment's tag is refused, as MLflow refuses it
+    far = join[[long, long, long], '']
+    assert[api_experiment_tag[json['{"experiment_id": "0", "key": "note", "value": "`far`"}']].kind eq 'invalid']
+    gone = rm[workspace.code[]]
+
+test what_was_said_of_a_trace_is_kept_whole_changed_and_overridden[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    t = traces.record_trace[traces.TraceInfo['tr-1', '0', 'one', 1000, 5, 'OK', '', '', '', '{}', '', '']]
+    a = json[api_assessment_create['tr-1', json['{"assessment": {"assessment_name": "score", "feedback": {"value": 0.5}, "metadata": {"judge": "a \\"b\\"", "run": "7"}}}']]]
+    id = '`a.assessment.assessment_id`'
+    assert['`a.assessment.metadata.judge`' eq 'a "b"' and '`a.assessment.valid`' eq 'true']
+    --- the parts named change, the rest stays
+    u = json[api_assessment_update['tr-1', id, json['{"assessment": {"feedback": {"value": 0.75}, "metadata": {"run": "8", "by": "ada"}}, "update_mask": "feedback,metadata"}']]]
+    assert['`u.assessment.feedback.value`' eq '0.75' and '`u.assessment.assessment_name`' eq 'score']
+    m = u.assessment.metadata
+    assert['`m.judge`' eq 'a "b"' and '`m.run`' eq '8' and '`m.by`' eq 'ada']
+    assert[api_assessment_update['tr-1', id, json['{"assessment": {"expectation": {"value": 1}}, "update_mask": "expectation"}']].kind eq 'invalid']
+    assert[api_assessment_update['tr-1', id, json['{"assessment": {"rationale": "why"}}']].kind eq 'invalid']
+    assert[api_assessment_update['tr-1', 'a-none', json['{"assessment": {"rationale": "why"}, "update_mask": "rationale"}']].kind eq 'missing']
+    --- one that takes its place: the first is kept, and no longer counts,
+    --- until the second is taken back
+    b = json[api_assessment_create['tr-1', json['{"assessment": {"assessment_name": "score", "feedback": {"value": 1.0}, "overrides": "`id`"}}']]]
+    over = '`b.assessment.assessment_id`'
+    assert['`b.assessment.overrides`' eq id and traces.assessments_of['tr-1'][0].aside and not traces.assessments_of['tr-1'][1].aside]
+    d = api_assessment_delete['tr-1', over]
+    assert[len[traces.assessments_of['tr-1']] eq 1 and not traces.assessments_of['tr-1'][0].aside]
+    assert[api_assessment_create['tr-1', json['{"assessment": {"assessment_name": "score", "feedback": {"value": 1.0}, "overrides": "a-none"}}']].kind eq 'missing']
+    --- a judge that could not say: its error is the answer. With neither a
+    --- value nor an error nothing was said
+    e = json[api_assessment_create['tr-1', json['{"assessment": {"assessment_name": "judge", "feedback": {"error": {"error_code": "RATE_LIMIT", "error_message": "later"}}}}']]]
+    assert['`e.assessment.feedback.error.error_code`' eq 'RATE_LIMIT']
+    assert[api_assessment_create['tr-1', json['{"assessment": {"assessment_name": "judge", "feedback": {}}}']].kind eq 'invalid']
+    gone = rm[workspace.code[]]
+
 test a_write_that_failed_is_not_answered_as_done[]
     assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
     gone = rm[workspace.code[]]
@@ -2200,4 +2536,48 @@ test a_write_that_failed_is_not_answered_as_done[]
     opened = shell['chmod u+w \'`data`\' \'`tags`\' \'`models`\'']
     for d in done
         assert[not d.ok]
+    gone = rm[workspace.code[]]
+
+test a_version_is_named_by_a_whole_number[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    r = tracking.create_run['0', 'first', 'ada', 1000]
+    m = registry.create_model['price', '']
+    v = api_version_create[json['{"name": "price", "source": "runs:/`r.id`/model", "run_id": "`r.id`"}']]
+    --- read as 1, a version nobody named was deleted
+    for said in ['1.9', 'x', '']
+        assert[api_version_delete[json['{"name": "price", "version": "`said`"}']].kind eq 'invalid', said]
+        assert[api_alias_set[json['{"name": "price", "alias": "best", "version": "`said`"}']].kind eq 'invalid', said]
+    assert[len[registry.versions_of['price']] eq 1 and len[registry.aliases_of['price']] eq 0]
+    assert[api_version_get[json['{"name": "price", "version": "-1"}']].kind eq 'missing']
+    --- an alias deleted twice is deleted, as MLflow answers it
+    s = api_alias_set[json['{"name": "price", "alias": "best", "version": 1}']]
+    for k in range[2]
+        assert[api_alias_delete[json['{"name": "price", "alias": "best"}']] eq '{}']
+    assert[api_alias_delete[json['{"name": "none such", "alias": "best"}']].kind eq 'missing']
+    gone = rm[workspace.code[]]
+
+test a_deleted_experiment_takes_no_tag_and_a_dataset_has_the_context_it_was_logged_with[]
+    assert[workspace.scratch[], 'a test removes its workspace: run the tests with ./test.sh, which sets MYNA_DATA']
+    gone = rm[workspace.code[]]
+    tracking.ready[]
+    e = tracking.create_experiment['one', '']
+    t = api_experiment_tag[json['{"experiment_id": "`e`", "key": "team", "value": "a"}']]
+    assert[api_experiment_untag[json['{"experiment_id": "`e`", "key": "none"}']].kind eq 'missing']
+    assert[api_experiment_untag[json['{"experiment_id": "`e`", "key": "team"}']] eq '{}']
+    r = tracking.create_run[e, 'first', 'ada', 1000]
+    ds = '{"dataset": {"name": "d", "digest": "1", "source_type": "local", "source": "s"}}'
+    dt = '{"dataset": {"name": "d", "digest": "2", "source_type": "local", "source": "s"}, "tags": [{"key": "mlflow.data.context", "value": "training"}, {"key": "split", "value": "0.8"}]}'
+    i = api_log_inputs[json['{"run_id": "`r.id`", "datasets": [`ds`, `dt`]}']]
+    got = json[api_run_get[json['{"run_id": "`r.id`"}']]]
+    for d in got.run.inputs.dataset_inputs
+        said = encode[d.tags]
+        if '`d.dataset.digest`' eq '1'
+            assert[said eq '[]', 'it was given a context of no words: `said`']
+        else
+            assert['training' in said and '0.8' in said, 'a tag of it is lost: `said`']
+    d = tracking.delete_experiment[e]
+    assert[api_experiment_tag[json['{"experiment_id": "`e`", "key": "late", "value": "x"}']].kind eq 'invalid']
+    assert[api_experiment_untag[json['{"experiment_id": "`e`", "key": "team"}']].kind eq 'invalid']
     gone = rm[workspace.code[]]
