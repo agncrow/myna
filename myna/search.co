@@ -12,6 +12,7 @@
 --- backticked keys, numbers compared as numbers, NaN failing every
 --- comparison and sorting last with what is missing, `IS NULL` and `OR`
 --- refused with the reason, and a page token checked.
+use frame
 use myna.workspace
 use myna.tracking
 use myna.registry
@@ -707,11 +708,19 @@ fn _set_fields[fs, sets]
         out = push[out, text_field['dataset', 'context', d.context]]
     return out
 
+--- whether one of a search's conditions is of a kind, and whether it or
+--- one of its orders is
 fn _wants[conds, of]
     for c in conds
         if c.of eq of
             return true
     return false
+
+fn _asks_for[conds, orders, of]
+    for o in orders
+        if o.of eq of
+            return true
+    return _wants[conds, of]
 
 --- the runs of experiments a search finds: a filter, a view ('active',
 --- 'deleted', 'all' or MLflow's words), an order, a page
@@ -733,9 +742,19 @@ fn find_runs[experiment_ids, filter, shown, order_by, most, token]
     start = page_start[token]
     if not start.ok
         return start
-    pf = tracking.params_frame[]
-    lf = tracking.latest_frame[]
-    tf = tracking.tags_frame['run']
+    --- (the runs' parameters, metrics and tags are each read where the
+    --- filter or the order asks for one: a page that lists every run asks
+    --- for none of them)
+    words = slice[[''], 0, 0]
+    pf = frame.new[run = words, key = words, value = words]
+    if _asks_for[conds, orders, 'param']
+        pf = tracking.params_frame[]
+    lf = frame.new[run = words, key = words, value = slice[[0.0], 0, 0]]
+    if _asks_for[conds, orders, 'metric']
+        lf = tracking.latest_frame[]
+    tf = frame.new[id = words, key = words, value = words]
+    if _asks_for[conds, orders, 'tag']
+        tf = tracking.tags_frame['run']
     every = tracking.runs_in[experiment_ids, shown]
     sets = []
     if _wants[conds, 'dataset']

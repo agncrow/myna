@@ -215,7 +215,19 @@ fn _list_json[pieces]
     return '[`joined`]'
 
 fn experiment_json[e]
-    tags = tracking.tags_of['experiment', e.id, '']
+    return experiments_json[[e]][0]
+
+--- experiments as MLflow's client reads them, their tags read once for all
+--- of them
+fn experiments_json[es]
+    ids = for e in es
+        e.id
+    tags = tracking.tags_each['experiment', ids]
+    pieces = for i in range[len[es]]
+        _experiment_piece[es[i], tags[i]]
+    return pieces
+
+fn _experiment_piece[e, tags]
     out = '{"experiment_id": `_q[e.id]`, "name": `_q[e.name]`, "artifact_location": `_q[e.location]`, "lifecycle_stage": `_q[e.stage]`, "last_update_time": `e.updated`, "creation_time": `e.created`'
     if len[tags] gt 0
         out = '`out`, "tags": `_pairs_json[tags]`'
@@ -493,9 +505,7 @@ fn api_experiment_search[a]
     p = search.find_experiments[_s[a, 'filter'], shown, _texts[a, 'order_by'], _most[a, 1000], _s[a, 'page_token']]
     if not p.ok
         return p
-    pieces = for e in p.experiments
-        experiment_json[e]
-    return _paged['experiments', pieces, p.next]
+    return _paged['experiments', experiments_json[p.experiments], p.next]
 
 fn api_experiment_update[a]
     e = _experiment_held[_s[a, 'experiment_id']]
@@ -1917,6 +1927,8 @@ test the_api_answers_as_mlflow_does[]
     got = json[api_experiment_get[json['{"experiment_id": "`exp`"}']]]
     assert['`got.experiment.name`' eq 'check']
     assert['`got.experiment.tags[0].value`' eq 'b']
+    every = json[api_experiment_search[json['{"order_by": ["name DESC"]}']]]
+    assert[len[every.experiments] eq 2 and '`every.experiments[0].tags[0].value`' eq 'b' and not every.experiments[1].tags.ok, 'each its own tags']
     r = json[api_run_create[json['{"experiment_id": "`exp`", "user_id": "ada", "start_time": 5, "tags": [{"key": "mlflow.runName", "value": "first"}, {"key": "mlflow.source.name", "value": "a.py"}]}']]]
     id = '`r.run.info.run_id`'
     assert['`r.run.info.run_name`' eq 'first']
