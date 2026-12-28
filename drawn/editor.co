@@ -1469,14 +1469,24 @@ test crow_is_coloured_by_what_each_character_is[]
 fn _frame[given]
     json['{"t": 0, "width": 800, "height": 600, "ratio": 1, "xr": false, "views": [{"eye": "none", "x": 0, "y": 0, "width": 800, "height": 600, "projection": [], "camera": []}], "input": [`given`], "pointers": [], "controllers": [], "said": []}']
 
+--- the events of keys all told in one frame, as the program hears them: the
+--- keys take turns, so a run of typing or one other key in each frame from
+--- that one on
+fn _heard[given]
+    heard = lory.events[lory.begin[_frame[given]]]
+    for i in range[10]
+        heard = concat[heard, lory.events[lory.begin[_frame['']]]]
+    heard
+
 --- (each test calls `typed` once: a test block that calls it twice, the
 --- second time with the record the first answered, stops the interpreter
 --- with "an int met a float in 'add'" — Crow's test harness only; the
 --- program runs alike interpreted and compiled)
 test a_frames_text_and_keys_edit_the_text_and_ctrl_s_saves[]
     box = [10.0, 10.0, 400.0, 300.0]
-    c = lory.begin[_frame['{"type": "text", "text": "ab"}, {"type": "key", "key": "Enter", "code": "Enter"}, {"type": "text", "text": "c"}, {"type": "key", "key": "s", "code": "KeyS", "meta": true}']]
-    got = typed[c, of_text[''], lory.events[c], box, true]
+    heard = _heard['{"type": "text", "text": "ab"}, {"type": "key", "key": "Enter", "code": "Enter"}, {"type": "text", "text": "c"}, {"type": "key", "key": "s", "code": "KeyS", "meta": true}']
+    c = lory.begin[_frame['']]
+    got = typed[c, of_text[''], heard, box, true]
     got.ed.lines eq ['ab', 'c']
     got.saved eq true
     got.ran eq ''
@@ -1521,8 +1531,8 @@ test ctrl_enter_asks_to_run_and_with_shift_to_run_all[]
 
 test an_editor_without_the_keyboard_takes_no_keys[]
     box = [10.0, 10.0, 400.0, 300.0]
-    c = lory.begin[_frame['{"type": "text", "text": "ab"}, {"type": "key", "key": "s", "code": "KeyS", "ctrl": true}']]
-    other = typed[c, of_text[''], lory.events[c], box, false]
+    heard = _heard['{"type": "text", "text": "ab"}, {"type": "key", "key": "s", "code": "KeyS", "ctrl": true}']
+    other = typed[lory.begin[_frame['']], of_text[''], heard, box, false]
     other.ed.lines eq ['']
     other.saved eq false
 
@@ -2046,8 +2056,9 @@ test a_copy_with_nothing_selected_answers_nothing[]
 
 test the_keys_undo_redo_and_select_all[]
     box = [10.0, 10.0, 400.0, 300.0]
-    c = lory.begin[_frame['{"type": "text", "text": "a"}, {"type": "text", "text": "b"}, {"type": "key", "key": "Enter", "code": "Enter"}, {"type": "text", "text": "c"}, {"type": "key", "key": "z", "code": "KeyZ", "meta": true}, {"type": "key", "key": "z", "code": "KeyZ", "ctrl": true}, {"type": "key", "key": "Z", "code": "KeyZ", "meta": true, "shift": true}, {"type": "key", "key": "a", "code": "KeyA", "ctrl": true}']]
-    got = typed[c, of_text[''], lory.events[c], box, true]
+    heard = _heard['{"type": "text", "text": "a"}, {"type": "text", "text": "b"}, {"type": "key", "key": "Enter", "code": "Enter"}, {"type": "text", "text": "c"}, {"type": "key", "key": "z", "code": "KeyZ", "meta": true}, {"type": "key", "key": "z", "code": "KeyZ", "ctrl": true}, {"type": "key", "key": "Z", "code": "KeyZ", "meta": true, "shift": true}, {"type": "key", "key": "a", "code": "KeyA", "ctrl": true}']
+    c = lory.begin[_frame['']]
+    got = typed[c, of_text[''], heard, box, true]
     --- (c undone, the line break undone, the line break redone)
     got.ed.lines eq ['ab', '']
     selection[got.ed] eq 'ab\n'
@@ -2056,8 +2067,9 @@ test the_keys_undo_redo_and_select_all[]
 
 test ctrl_y_redoes_and_the_arrows_go_far_with_the_keys_held[]
     box = [10.0, 10.0, 400.0, 300.0]
-    c = lory.begin[_frame['{"type": "text", "text": "x"}, {"type": "key", "key": "z", "code": "KeyZ", "ctrl": true}, {"type": "key", "key": "y", "code": "KeyY", "ctrl": true}, {"type": "key", "key": "ArrowUp", "code": "ArrowUp", "meta": true}, {"type": "key", "key": "ArrowRight", "code": "ArrowRight", "alt": true, "shift": true}']]
-    got = typed[c, at[of_text['one two\nthree'], 1, 5], lory.events[c], box, true]
+    heard = _heard['{"type": "text", "text": "x"}, {"type": "key", "key": "z", "code": "KeyZ", "ctrl": true}, {"type": "key", "key": "y", "code": "KeyY", "ctrl": true}, {"type": "key", "key": "ArrowUp", "code": "ArrowUp", "meta": true}, {"type": "key", "key": "ArrowRight", "code": "ArrowRight", "alt": true, "shift": true}']
+    c = lory.begin[_frame['']]
+    got = typed[c, at[of_text['one two\nthree'], 1, 5], heard, box, true]
     got.ed.lines eq ['one two', 'threex']
     --- (Cmd+Up went to the text's start, Alt+Shift+Right selected a word)
     selection[got.ed] eq 'one'
@@ -2065,8 +2077,9 @@ test ctrl_y_redoes_and_the_arrows_go_far_with_the_keys_held[]
 
 test the_keys_open_the_search_type_into_it_and_step_through_it[]
     box = [10.0, 10.0, 400.0, 300.0]
-    c = lory.begin[_frame['{"type": "key", "key": "f", "code": "KeyF", "ctrl": true}, {"type": "text", "text": "o"}, {"type": "text", "text": "n"}, {"type": "key", "key": "Enter", "code": "Enter"}']]
-    got = typed[c, of_text['One two\nthree one\nONE'], lory.events[c], box, true]
+    heard = _heard['{"type": "key", "key": "f", "code": "KeyF", "ctrl": true}, {"type": "text", "text": "o"}, {"type": "text", "text": "n"}, {"type": "key", "key": "Enter", "code": "Enter"}']
+    c = lory.begin[_frame['']]
+    got = typed[c, of_text['One two\nthree one\nONE'], heard, box, true]
     got.ed.finding eq true
     got.ed.needle eq 'on'
     --- (the text is as it was: what is typed is the search's)
@@ -2080,8 +2093,9 @@ test the_keys_open_the_search_type_into_it_and_step_through_it[]
 test escape_closes_the_search_and_a_press_does_too[]
     box = [10.0, 10.0, 400.0, 300.0]
     ed = find_opened[of_text['abc']]
-    c = lory.begin[_frame['{"type": "key", "key": "Escape", "code": "Escape"}, {"type": "text", "text": "z"}']]
-    got = typed[c, ed, lory.events[c], box, true]
+    heard = _heard['{"type": "key", "key": "Escape", "code": "Escape"}, {"type": "text", "text": "z"}']
+    c = lory.begin[_frame['']]
+    got = typed[c, ed, heard, box, true]
     got.ed.finding eq false
     --- (typed after the search closed: the text's)
     got.ed.lines eq ['zabc']

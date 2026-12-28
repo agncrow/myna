@@ -331,8 +331,9 @@ test the_search_opening_and_closing_is_told_to_the_page[]
     a.focus = true
     a.rows = 1
     a.drew = true
-    s = step[lory.begin[_frame[0, '{"type": "key", "key": "f", "code": "KeyF", "meta": true}, {"type": "text", "text": "o"}', '']], a]
+    s = step[lory.begin[_frame[0, '{"type": "key", "key": "f", "code": "KeyF", "meta": true}', '']], a]
     s.lines eq ['@find 1']
+    s = step[lory.begin[_frame[0, '{"type": "text", "text": "o"}', '']], s.a]
     s.a.ed.needle eq 'o'
     s.a.ed.lines eq ['one two one']
     --- (Escape closes it; a frame that changes nothing tells nothing)
