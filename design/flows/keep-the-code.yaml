@@ -289,7 +289,7 @@ flow:
       as: function
       with: [code-versions, current, shown, reader-role, reader]
       row: code-versions
-      ask-first: "Make the file hold this commit's text again?"
+      ask-first: "Make the file hold this commit's text again? What it holds now is lost unless a commit has it."
       gives: history
       clears: [editing, text-editing, ran]
       again: [cells, file-text, about]

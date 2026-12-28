@@ -1961,7 +1961,7 @@ derive code_restore_showing
 view _code_restore_while[]
     if not code_restore_showing
         return stack[hidden = true, class = 'kit-gone']
-    return button['Restore', click = code_restore_pressed, disabled = code_versions_picked eq '', confirm = 'Make the file hold this commit\'s text again?', id = 'code-restore', tip = 'Make the file hold the commit picked again']
+    return button['Restore', click = code_restore_pressed, disabled = code_versions_picked eq '', confirm = 'Make the file hold this commit\'s text again? What it holds now is lost unless a commit has it.', id = 'code-restore', tip = 'Make the file hold the commit picked again']
 
 --- code-history-group drawn as a drawer: open while any of its parts is shown
 derive code_history_group_open
